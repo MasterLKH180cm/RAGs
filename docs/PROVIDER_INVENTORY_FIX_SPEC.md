@@ -21,8 +21,11 @@ quality claim.
 2. Router request validation, returned vector validation and the typed embedding
    reply must agree with the supported 1..16,384 embedding-dimension contract.
    Reject out-of-range dimensions, mismatched vector lengths and non-finite or
-   non-numeric values before accepting a result. Collection records retain their
-   independent 4,096-dimension limit.
+   non-numeric values before accepting a result. When a one-input response
+   supplies an `index`, require the integer `0` rather than silently accepting a
+   different input's vector or a boolean. Omitted indexes remain compatible.
+   PostgreSQL document vectors retain their 16,000-dimension storage limit;
+   collection records retain their independent 4,096-dimension limit.
 3. Publish a maintained technical inventory with links to implementation sources
    and deeper guides. Include generation, all embedding presets, tokenizers,
    retrieval/chunking, storage, SDK/API, MCP, native tools, workflows, memory,
