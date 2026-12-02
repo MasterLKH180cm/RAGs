@@ -189,6 +189,21 @@ jobs:
             --report reports/testing/readme-onboarding.json
       - name: Enforce complete-package line and branch floors
         run: python scripts/check_coverage.py
+      - name: Compare tokenization with the fixed baseline
+        id: tokenization_optimization
+        run: |
+          git fetch --no-tags --depth=1 origin 5f90a7f80f6bc10065aa0c262a6eb95f1bdd23d8
+          python scripts/benchmark_tokenization.py \
+            --baseline-ref 5f90a7f80f6bc10065aa0c262a6eb95f1bdd23d8 \
+            --iterations 7 --warmup 1 \
+            --report reports/testing/tokenization-optimization.json
+      - name: Publish tokenizer optimization evidence
+        if: ${{ always() && (steps.tokenization_optimization.outcome == 'success' || steps.tokenization_optimization.outcome == 'failure') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: rags-tokenization-optimization-evidence
+          path: reports/testing/tokenization-optimization.json
+          if-no-files-found: error
       - name: Publish test inventory, JUnit and coverage evidence
         uses: actions/upload-artifact@v4
         if: always()

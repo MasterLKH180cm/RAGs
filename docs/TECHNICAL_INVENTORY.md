@@ -154,6 +154,16 @@ SHA-256，不公開檔案路徑。自動 padding、truncation 與額外 BOS/EOS 
 HTTP 輸入不能任意指定伺服器檔案；須匹配操作員已核准的資產設定。
 替換資產後應重新啟動並依新 fingerprint reindex；tiktoken 首次使用也可能需要快取 encoding 資產。
 
+2026-12-02 的來源 window 最佳化只縮小 Unicode、UTF-8 bytes 與 tiktoken
+每次截取時驗證的候選範圍，仍在產生第一個 window 前驗證完整來源。
+固定 synthetic chunking 工作負載的 median 分別為 **80.66 → 8.39 ms**、
+**16.76 → 3.87 ms**、**980.55 → 972.76 ms**；tiktoken 沒有可主張的實質加速，
+三者 peak Python allocation 均未減少。完整 `ChunkPlan`、來源座標、tokenizer／index
+fingerprint，以及實際 ingestion／reindex／query 的 revision 與租戶隔離契約維持相同。
+工作負載大小、精確 baseline、來源 hashes、重跑指令與限制見
+[最佳化報告](OPTIMIZATION_20261202.md) 及 [完整量測 JSON](tokenization-optimization-20261202.json)；
+這些數字不代表 embedding、資料庫、模型推論或整體檢索吞吐量。
+
 來源：[tokenization.py](../rags/tokenization.py)、[tokenizer_backends.py](../rags/tokenizer_backends.py)、
 [MODEL_SELECTION.md](MODEL_SELECTION.md)。
 
@@ -424,10 +434,19 @@ parallel 2–4 branches、versioned graph fingerprint、durable checkpoints、CA
 不要將「mock／loopback HTTP contract 通過」寫成「已對所有 catalog 模型完成推論」。
 實際 trained encoder／研究執行的證據與模型品質結論也應分開記錄。
 
-這次修正依 [provider compatibility spec](PROVIDER_INVENTORY_FIX_SPEC.md) 處理
+先前 provider 修正依 [provider compatibility spec](PROVIDER_INVENTORY_FIX_SPEC.md) 處理
 Ollama 初始化、Router 維度與回應 index 契約。驗證入口為
-[CI workflow](../.github/workflows/ci.yml)、[test policy](TEST_REVIEW.md)、
+[CI workflow](../.github/workflows/ci.yml)、[November 21 歷史測試報告](TEST_REVIEW.md)、
 [model selection tests](../tests/test_model_selection.py)、
 [embedding integration tests](../tests/test_embedding_selection_integration.py)。
+
+本輪依 [2026-12-02 最佳化規格](OPTIMIZATION_20261202_SPEC.md) 執行；
+[本機來源快照報告](OPTIMIZATION_20261202.md) 記錄 **1,915 unit + 904 integration =
+2,819 passed**，選取案例零 skip／失敗，另有 **88 案例未選取**（85 external、3 額外 E2E）。
+完整 68 個 production Python 檔案的 coverage 為 **85.421934% lines / 78.934117% branches**，
+原有 **80% / 72%** 門檻與 exclusions 規則維持不變。外部模型、PostgreSQL／pgvector、
+browser、部署及跨專案 MCP／workflow 的結果，須查看對應 PR 精確 commit 的 CI artifacts；
+不能由這組 core 數量推定通過，也不構成 frozen model-quality benchmark 或模型品質升級證據。
+
 每次新增 provider、preset、tokenizer、tool 或硬限制時，應同步更新本清單、
 CLI／API catalog 與對應操作指南；歷史測試報告保留原本的 source snapshot，不覆寫成新的推論證據。

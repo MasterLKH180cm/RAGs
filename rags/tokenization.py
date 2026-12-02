@@ -161,6 +161,11 @@ class UnicodeTokenizer(_SpanTokenizer):
         _text(text)
         return len(text)
 
+    def _truncate_from(self, text: str, start: int, budget: int) -> str:
+        # iter_spans already validates the complete source. Each unit is one
+        # character, so later windows need neither copy nor validate its suffix.
+        return self.truncate(text[start:start + budget], budget)
+
     def truncate(self, text: str, budget: int) -> str:
         _text(text)
         _integer(budget, "budget")
@@ -198,6 +203,11 @@ class UTF8ByteTokenizer(_SpanTokenizer):
     def count(self, text: str) -> int:
         _text(text)
         return len(text.encode("utf-8"))
+
+    def _truncate_from(self, text: str, start: int, budget: int) -> str:
+        # Every valid character consumes at least one UTF-8 byte. This prefix
+        # contains every possible fitting character, without copying the tail.
+        return self.truncate(text[start:start + budget], budget)
 
     def truncate(self, text: str, budget: int) -> str:
         _text(text)
@@ -259,6 +269,11 @@ class TiktokenTokenizer(_SpanTokenizer):
             return self._encoding.decode(values, errors="strict")
         except (KeyError, ValueError, UnicodeDecodeError, TypeError) as exc:
             raise ValueError("Token sequence does not decode to valid Unicode text") from exc
+
+    def _truncate_from(self, text: str, start: int, budget: int) -> str:
+        # Match truncate's actual vocabulary bound before slicing/validating,
+        # preserving its BPE context while avoiding a copy of the whole suffix.
+        return self.truncate(text[start:start + budget * self._max_bytes], budget)
 
     def truncate(self, text: str, budget: int) -> str:
         _text(text)

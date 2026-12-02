@@ -1,0 +1,359 @@
+{
+  "schema_version": "token-window-optimization-v1",
+  "passed": true,
+  "measured_at": "2026-12-02T08:36:25.607790+00:00",
+  "baseline_commit": "5f90a7f80f6bc10065aa0c262a6eb95f1bdd23d8",
+  "source_hashes": {
+    "baseline_tokenization_sha256": "f741db69084fe07b8d221208aecce638c53ad811be5fdd53b3c380855ed3f24e",
+    "optimized_tokenization_sha256": "82d43b2ae9255b8953a430583cfc729e0bb62b076d9ed591891f4f97a28ece89",
+    "shared_chunking_sha256": "1405478e8c1d5eee68129e4fcc272b6b3a69f9549c05d2e270404799fd830145",
+    "benchmark_script_sha256": "70fd7f76fae50cdb2e50efb22676220a271b95017ac29258dcb3ca12a59a9081"
+  },
+  "scope": "warm in-process chunk_document with baseline or optimized tokenizer; same chunking implementation",
+  "limitations": [
+    "synthetic input, concurrency 1",
+    "no cold-start or tokenizer-initialization comparison",
+    "no embedding, database, network or model-inference throughput claim",
+    "tracemalloc measures Python allocations, not total RSS or all native-library allocations",
+    "small sample sizes describe this run, not a production latency SLO"
+  ],
+  "environment": {
+    "python": "3.12.16",
+    "system": "Linux",
+    "machine": "x86_64",
+    "cpu_count": 9,
+    "affinity_cpu_count": 9
+  },
+  "method": {
+    "iterations": 7,
+    "warmup_per_version": 1,
+    "unmeasured_parity_passes_per_version": 1,
+    "alternating_pair_order": true,
+    "percentile_method": "linear_interpolation",
+    "timing_instrumentation": "perf_counter and process_time; correctness hashing outside timed region",
+    "work_and_memory_instrumentation": "separate untimed executions",
+    "quick_fixture": false
+  },
+  "cases": [
+    {
+      "backend": "unicode",
+      "tokenizer_profile": {
+        "backend": "unicode",
+        "id": "unicode-codepoints-v1",
+        "unit": "unicode_codepoints",
+        "count_kind": "fallback_units",
+        "version": 1
+      },
+      "source_characters": 160000,
+      "source_utf8_bytes": 247276,
+      "source_sha256": "3826d1a93d467ba9b2bf95d2d6487cd218b276d46c6ca10d117206ed82332887",
+      "chunk_config": {
+        "strategy": "fixed",
+        "max_tokens": 256,
+        "overlap_tokens": 32,
+        "parent_max_tokens": 1024,
+        "semantic_threshold": 0.35,
+        "context_max_tokens": 96
+      },
+      "chunks": 715,
+      "plan_sha256": "8a3adde09a211209f11314fc15cd29d38d2d29324347657be3c8b2a7796087e0",
+      "output_parity": true,
+      "baseline": {
+        "wall_ms": {
+          "samples": 7,
+          "median_ms": 80.65895100025955,
+          "p95_ms": 88.92711310027153,
+          "min_ms": 74.93474600050831,
+          "max_ms": 91.23599200029275,
+          "raw_ms": [
+            75.75340000039432,
+            91.23599200029275,
+            81.12021500073752,
+            76.74426999983552,
+            74.93474600050831,
+            83.539729000222,
+            80.65895100025955
+          ]
+        },
+        "cpu_ms": {
+          "samples": 7,
+          "median_ms": 80.66772599999994,
+          "p95_ms": 88.92606469999998,
+          "min_ms": 74.82153399999991,
+          "max_ms": 91.23408799999999,
+          "raw_ms": [
+            75.76200700000003,
+            91.23408799999999,
+            80.7649130000001,
+            76.75166099999997,
+            74.82153399999991,
+            83.540677,
+            80.66772599999994
+          ]
+        },
+        "validation_work": {
+          "validation_calls": 5720,
+          "validated_characters": 58319936,
+          "plan_sha256": "8a3adde09a211209f11314fc15cd29d38d2d29324347657be3c8b2a7796087e0"
+        },
+        "peak_python_allocated_bytes": 1419360
+      },
+      "optimized": {
+        "wall_ms": {
+          "samples": 7,
+          "median_ms": 8.389799999349634,
+          "p95_ms": 8.777423700212239,
+          "min_ms": 7.517600999563001,
+          "max_ms": 8.864112000082969,
+          "raw_ms": [
+            8.389799999349634,
+            7.517600999563001,
+            8.148935999997775,
+            8.338673999787716,
+            8.57515100051387,
+            8.864112000082969,
+            8.519022999280423
+          ]
+        },
+        "cpu_ms": {
+          "samples": 7,
+          "median_ms": 8.395515000000021,
+          "p95_ms": 8.772615900000002,
+          "min_ms": 7.521973000000015,
+          "max_ms": 8.870133000000058,
+          "raw_ms": [
+            8.395515000000021,
+            7.521973000000015,
+            8.154374999999936,
+            8.344993999999994,
+            8.545075999999874,
+            8.870133000000058,
+            8.525007000000029
+          ]
+        },
+        "validation_work": {
+          "validation_calls": 5720,
+          "validated_characters": 1279904,
+          "plan_sha256": "8a3adde09a211209f11314fc15cd29d38d2d29324347657be3c8b2a7796087e0"
+        },
+        "peak_python_allocated_bytes": 1419360
+      },
+      "median_wall_speedup": 9.61393013021909,
+      "validation_character_reduction": 45.56586744005801
+    },
+    {
+      "backend": "utf8_bytes",
+      "tokenizer_profile": {
+        "backend": "utf8_bytes",
+        "id": "utf8-bytes-v1",
+        "unit": "utf8_bytes",
+        "count_kind": "conservative_bytes",
+        "version": 1
+      },
+      "source_characters": 40000,
+      "source_utf8_bytes": 61824,
+      "source_sha256": "42081f74c8e76b01c69ec02b86bf918430a5659c9370d67b39bfe72c6b420f84",
+      "chunk_config": {
+        "strategy": "fixed",
+        "max_tokens": 256,
+        "overlap_tokens": 32,
+        "parent_max_tokens": 1024,
+        "semantic_threshold": 0.35,
+        "context_max_tokens": 96
+      },
+      "chunks": 276,
+      "plan_sha256": "50d5d559f8c5953c092c95cb4d68d4e4be448f4f40d3b3c8f19ab739fe55349e",
+      "output_parity": true,
+      "baseline": {
+        "wall_ms": {
+          "samples": 7,
+          "median_ms": 16.758718000346562,
+          "p95_ms": 24.45959739998215,
+          "min_ms": 15.487210000173945,
+          "max_ms": 26.86422999977367,
+          "raw_ms": [
+            17.75700300004246,
+            15.986419000000751,
+            26.86422999977367,
+            18.84878800046863,
+            15.487210000173945,
+            16.5749859997959,
+            16.758718000346562
+          ]
+        },
+        "cpu_ms": {
+          "samples": 7,
+          "median_ms": 16.764052000000085,
+          "p95_ms": 24.466409800000093,
+          "min_ms": 15.49381900000002,
+          "max_ms": 26.870770000000157,
+          "raw_ms": [
+            17.762920999999878,
+            16.00330400000005,
+            26.870770000000157,
+            18.85623599999997,
+            15.49381900000002,
+            16.582570000000185,
+            16.764052000000085
+          ]
+        },
+        "validation_work": {
+          "validation_calls": 2208,
+          "validated_characters": 5804221,
+          "plan_sha256": "50d5d559f8c5953c092c95cb4d68d4e4be448f4f40d3b3c8f19ab739fe55349e"
+        },
+        "peak_python_allocated_bytes": 445056
+      },
+      "optimized": {
+        "wall_ms": {
+          "samples": 7,
+          "median_ms": 3.871871000228566,
+          "p95_ms": 4.133206000278733,
+          "min_ms": 3.5049800007982412,
+          "max_ms": 4.139197000768036,
+          "raw_ms": [
+            3.632754999671306,
+            3.5049800007982412,
+            4.139197000768036,
+            3.871871000228566,
+            4.119226999137027,
+            3.9246119995368645,
+            3.8360210000973893
+          ]
+        },
+        "cpu_ms": {
+          "samples": 7,
+          "median_ms": 3.8772419999999475,
+          "p95_ms": 4.138882600000149,
+          "min_ms": 3.510897999999818,
+          "max_ms": 4.144585000000145,
+          "raw_ms": [
+            3.637195999999898,
+            3.510897999999818,
+            4.144585000000145,
+            3.8772419999999475,
+            4.125577000000158,
+            3.929961000000093,
+            3.8408620000001115
+          ]
+        },
+        "validation_work": {
+          "validation_calls": 2208,
+          "validated_characters": 344062,
+          "plan_sha256": "50d5d559f8c5953c092c95cb4d68d4e4be448f4f40d3b3c8f19ab739fe55349e"
+        },
+        "peak_python_allocated_bytes": 445056
+      },
+      "median_wall_speedup": 4.328325504480199,
+      "validation_character_reduction": 16.869694996831967
+    },
+    {
+      "backend": "tiktoken",
+      "tokenizer_profile": {
+        "backend": "tiktoken",
+        "model": null,
+        "encoding": "cl100k_base",
+        "id": "tiktoken:cl100k_base",
+        "unit": "model_tokens",
+        "count_kind": "exact_encoding",
+        "version": "0.14.0"
+      },
+      "source_characters": 80000,
+      "source_utf8_bytes": 123641,
+      "source_sha256": "70fe97cb7977c37b7775894177fdcbf97ebd2368f4ac08c659b9dae13494b69d",
+      "chunk_config": {
+        "strategy": "fixed",
+        "max_tokens": 256,
+        "overlap_tokens": 32,
+        "parent_max_tokens": 1024,
+        "semantic_threshold": 0.35,
+        "context_max_tokens": 96
+      },
+      "chunks": 243,
+      "plan_sha256": "45ed0f5c21b27c183ed91ff71ccc256e5df55b7e5eca9f532108ae7d9d1e903a",
+      "output_parity": true,
+      "baseline": {
+        "wall_ms": {
+          "samples": 7,
+          "median_ms": 980.5516249998618,
+          "p95_ms": 1054.0335902997867,
+          "min_ms": 923.180814999796,
+          "max_ms": 1063.880990999678,
+          "raw_ms": [
+            933.8523780006653,
+            923.180814999796,
+            977.0075220003491,
+            1063.880990999678,
+            980.5516249998618,
+            1031.0563220000404,
+            1025.6785579995267
+          ]
+        },
+        "cpu_ms": {
+          "samples": 7,
+          "median_ms": 980.5350170000011,
+          "p95_ms": 1053.9836396000007,
+          "min_ms": 922.3756509999994,
+          "max_ms": 1063.8178310000014,
+          "raw_ms": [
+            932.6438230000002,
+            922.3756509999994,
+            976.5730679999987,
+            1063.8178310000014,
+            980.5350170000011,
+            1031.0371929999994,
+            1025.548625999999
+          ]
+        },
+        "validation_work": {
+          "validation_calls": 2913,
+          "validated_characters": 16823246,
+          "plan_sha256": "45ed0f5c21b27c183ed91ff71ccc256e5df55b7e5eca9f532108ae7d9d1e903a"
+        },
+        "peak_python_allocated_bytes": 1600804
+      },
+      "optimized": {
+        "wall_ms": {
+          "samples": 7,
+          "median_ms": 972.7623720000338,
+          "p95_ms": 985.107600199899,
+          "min_ms": 916.6151649997119,
+          "max_ms": 986.0989099997823,
+          "raw_ms": [
+            916.6151649997119,
+            926.2696079995294,
+            982.7945440001713,
+            968.0347169996821,
+            972.7623720000338,
+            986.0989099997823,
+            976.3605520001875
+          ]
+        },
+        "cpu_ms": {
+          "samples": 7,
+          "median_ms": 968.896581000001,
+          "p95_ms": 985.0862165000001,
+          "min_ms": 915.5299389999998,
+          "max_ms": 986.0665879999999,
+          "raw_ms": [
+            915.5299389999998,
+            925.0984859999995,
+            982.7986830000004,
+            968.014257,
+            968.896581000001,
+            986.0665879999999,
+            976.3025190000008
+          ]
+        },
+        "validation_work": {
+          "validation_calls": 2913,
+          "validated_characters": 13417665,
+          "plan_sha256": "45ed0f5c21b27c183ed91ff71ccc256e5df55b7e5eca9f532108ae7d9d1e903a"
+        },
+        "peak_python_allocated_bytes": 1600804
+      },
+      "median_wall_speedup": 1.0080073543385657,
+      "validation_character_reduction": 1.253813237996328
+    }
+  ]
+}
