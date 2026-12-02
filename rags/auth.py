@@ -25,6 +25,7 @@ PERMISSIONS = frozenset({
 })
 ROLES = {
     "reader": frozenset(("rags:read", "rags:query")),
+    "mcp_reader": frozenset(("rags:read", "rags:query", "rags:mcp")),
     "editor": frozenset(("rags:read", "rags:query", "rags:write", "rags:reindex")),
     "agent_runner": frozenset(("rags:read", "rags:query", "rags:generate",
                                 "rags:agent", "rags:memory")),

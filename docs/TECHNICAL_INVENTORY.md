@@ -24,6 +24,7 @@ RAGs 負責知識資料與檢索；獨立執行平面的規格見
 | Tokenizer | 5 個 backend、8 個選項；來源切塊、生成上下文、embedding 輸入可分別設定 | [tokenization.py](../rags/tokenization.py)、[model_catalog.py](../rags/model_catalog.py) |
 | 檢索與切塊 | 27 個策略 ID：18 個原生、9 個選用整合；6 個 chunker | [registry.py](../rags/registry.py)、[chunking.py](../rags/chunking.py) |
 | MCP | stdio server，2 個受驗證 HTTP API 支援的知識工具 | [mcp_server.py](../rags/mcp_server.py) |
+| MCP 連線管理 | 由 companion Agentic 的 API/UI 管理核准 target、subject/tool grants 與版本；RAGs 作為知識來源 | [Managed MCP](MCP_MANAGEMENT.md) |
 | 儲存 | SQLite 本機開發；PostgreSQL 17 + pgvector 0.8.7 部署；精確向量搜尋 | [Architecture](ARCHITECTURE.md)、[compose.yaml](../compose.yaml) |
 | 功能權限 | 68 個 feature permission；啟用權限不等於依賴、模型或索引已就緒 | [features.py](../rags/features.py) |
 
@@ -312,6 +313,22 @@ RAG server 名稱為 `rags`，以 `python -m rags.mcp_server` 啟動，transport
 `start_research_workflow`、`get_workflow_status`、`get_workflow_events` 三個工具；
 其工作流 SSE events 不是 MCP transport，也不是 LLM token streaming。
 
+### 由 Agentic 管理 RAG MCP 連線
+
+外部 MCP 連線與工具權限由 Agentic 執行平面集中管理：操作員設定固定 target、
+上游憑證引用及工具信任上限，具 `mcp:manage` 的管理者透過 UI/API 建立連線、
+探索工具並設定 connection/tool subject allowlists。執行者仍需 `mcp:use` 與明確 grants。
+Agentic 的 `mcp.call` 將核准 revision、schema 與 target contract 存入 workflow，
+每次 dispatch 重新檢查現行權限。DB 中的 grants、停用與刪除可直接生效；
+重新探索或切換 target 會清除工具 grants。操作員 target／認證／角色／feature 設定
+仍需一致重啟 Agentic API 與 worker；上游帳戶或憑證權限變更應提高 target `config_version`。
+
+RAG MCP 的 bearer 固定上游 tenant：每個租戶來源應使用獨立 target 與匹配的
+`allowed_tenants`／RAG 憑證，不能以呼叫參數改選租戶。stdio executable、RAGs 套件
+與 MCP 依賴須同時存在於 Agentic API／worker 的環境；只有 RAG 容器內安裝並不足夠。
+此整合沒有新增 RAG HTTP/SSE MCP transport，也不會把外部工具自動匯入 RAG
+native agent。完整設定與實際雙服務驗證範圍見 [Managed MCP](MCP_MANAGEMENT.md)。
+
 ### RAG 原生 function calling
 
 `ToolRegistry` 將 Pydantic schema 轉成 OpenAI `type:function` declarations。
@@ -359,7 +376,7 @@ parallel 2–4 branches、versioned graph fingerprint、durable checkpoints、CA
 | 資料庫選擇 | 設定 PostgreSQL 後，失敗不會回退到 SQLite；Agentic 與 RAG 使用獨立 database／application role |
 | 索引邊界 | 沒有 ANN/HNSW 或分散式 vector index 的效能承諾；Collections lexical BM25 在兩個 backend 共用公式 |
 | Migration | 操作員執行 SQLite → 空 PostgreSQL importer；一個交易複製來源／衍生資料、Collections 與代理狀態；不自動遷移 |
-| API roles | `reader`、`editor`、`agent_runner`、`admin` 四角色，11 個 scopes；租戶與授權在檢索前套用 |
+| API roles | `reader`、`mcp_reader`、`editor`、`agent_runner`、`admin` 五角色，11 個 scopes；`mcp_reader` 僅有 `rags:read`／`rags:query`／`rags:mcp`，不授予寫入、管理或模型生成；租戶與授權在檢索前套用 |
 | API key | Bearer；legacy 未設定 role mapping 的 key 有管理等級權限；production Admin 要求完整明確 role map |
 | OAuth | RFC 7662 HTTPS token introspection 的 resource server；不是自行實作 JWT validator 或 IdP 登入服務 |
 | Admin sessions | 預設停用；HTTPS、HttpOnly cookie、CSRF、same-origin、CSP；30 分鐘、每程序最多 256 sessions，重啟失效 |
