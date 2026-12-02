@@ -7,6 +7,7 @@ import shlex
 import sys
 
 from rags.model_catalog import EMBEDDINGS, TOKENIZERS, catalog, embedding_preset, tokenizer_preset
+from rags.model_profiles import MAX_EMBEDDING_DIMENSIONS
 from rags.tokenization import TokenizerConfig
 
 
@@ -94,7 +95,7 @@ def selection_environment(args) -> dict[str, str]:
         raise ValueError("Only embedding prefixes may contain newlines; configuration cannot contain NUL or CR")
     if not 1 <= len(values["RAGS_EMBEDDING_MODEL"]) <= 160:
         raise ValueError("Model ID must contain 1..160 characters")
-    if args.dimensions is not None and not 1 <= args.dimensions <= 16384:
+    if args.dimensions is not None and not 1 <= args.dimensions <= MAX_EMBEDDING_DIMENSIONS:
         raise ValueError("Dimensions must be 1..16384")
     provider = values["RAGS_EMBEDDING_PROVIDER"]
     if provider == "local" and values["RAGS_EMBEDDING_MODEL"] != "offline-hash-v1":

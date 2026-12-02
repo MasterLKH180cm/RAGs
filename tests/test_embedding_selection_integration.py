@@ -3,11 +3,13 @@ from contextlib import contextmanager
 from dataclasses import replace
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import os
 from threading import Thread
 
 from fastapi.testclient import TestClient
 import pytest
 
+from rags import cli
 from rags.api import create_app
 from rags.auth import PERMISSIONS, Principal
 from rags.collection_service import CollectionService
@@ -142,3 +144,61 @@ def test_native_ollama_rejects_server_window_without_persisting_truncated_text(t
             assert rejected.status_code == 422
         assert all(call["body"]["truncate"] is False and call["authorization"] is None for call in calls)
         assert Store(settings.db_path).get_document("tenant", "large") is None
+
+
+def test_generated_ollama_profile_ingests_queries_and_preserves_source_on_server_rejection(tmp_path, monkeypatch):
+    for key in tuple(os.environ):
+        if key.startswith(("RAGS_", "OPENAI_", "ANTHROPIC_")):
+            monkeypatch.delenv(key)
+    assert cli.main(["init", "--profile", "ollama", "--directory", str(tmp_path)]) == 0
+    values = cli.read_env_file(tmp_path / ".env")
+    for key, value in values.items():
+        monkeypatch.setenv(key, value)
+    original = Settings.from_env()
+    assert original.embedding_provider == "ollama"
+    assert original.embedding_endpoint == "http://127.0.0.1:11434"
+    assert original.embedding_auth_mode == "none" and not original.embedding_credential
+    assert original.embedding_tokenizer_config is None and original.embedding_max_tokens is None
+    assert original.generation_endpoint == "http://127.0.0.1:11434/v1"
+    assert original.model_provider == "openai" and original.chat_model == "llama3.2"
+    provider = Providers(original)
+    assert provider.embedding_window_policy == "server_native_reject_oversize_with_byte_ceiling"
+    assert provider.embedding_token_limit == 100_000
+
+    text = "Records are retained for thirty days."
+    question = "How long are records retained?"
+    rejected_text = "word " * 30
+    with endpoint() as (url, calls):
+        # Only the port changes from the installed profile. A real bounded HTTP
+        # server enforces its input window; no model weights or hosted key are used.
+        monkeypatch.setenv("RAGS_EMBEDDING_BASE_URL", url)
+        monkeypatch.setenv("OPENAI_API_KEY", "unused-hosted-key")
+        settings = Settings.from_env()
+        auth = {"Authorization": "Bearer " + values["RAGS_API_KEY"]}
+        with TestClient(create_app(settings)) as client:
+            inserted = client.post("/documents", headers=auth, json={
+                "document_id": "retention", "title": "Retention", "text": text})
+            assert inserted.status_code == 201, inserted.text
+            revision = inserted.json()["revision"]
+            result = client.post("/query", headers=auth, json={
+                "question": question, "mode": "dense", "generate": False})
+            assert result.status_code == 200, result.text
+            citations = result.json()["citations"]
+            assert len(citations) == 1
+            assert citations[0]["document_id"] == "retention"
+            assert citations[0]["revision"] == revision and citations[0]["text"] == text
+            rejected = client.post("/documents", headers=auth, json={
+                "document_id": "retention", "title": "Retention", "text": rejected_text,
+                "expected_revision": revision})
+            assert rejected.status_code == 422, rejected.text
+            assert rejected.json()["detail"]["code"] == "invalid_model_input"
+        stored = Store(settings.db_path).get_document("local", "retention")
+        assert stored["revision"] == revision and stored["body"] == text
+    assert calls == [
+        {"path": "/api/embed", "authorization": None,
+         "body": {"model": "nomic-embed-text", "input": "search_document: " + text, "truncate": False}},
+        {"path": "/api/embed", "authorization": None,
+         "body": {"model": "nomic-embed-text", "input": "search_query: " + question, "truncate": False}},
+        {"path": "/api/embed", "authorization": None,
+         "body": {"model": "nomic-embed-text", "input": "search_document: " + rejected_text, "truncate": False}},
+    ]

@@ -1,4 +1,4 @@
-"""Operator-selected chat protocols and pure local authentication validation.
+"""Operator-selected model protocols and pure local authentication validation.
 
 An OpenAI-compatible wire format does not imply identical request semantics.
 Keep provider capabilities explicit and validate structured output locally.
@@ -13,6 +13,9 @@ from urllib.parse import urlsplit
 INKLING_MODEL = "thinkingmachines/Inkling-2-Mini"
 TINKER_BASE_URL = "https://tinker.thinkingmachines.dev/services/tinker-prod/oai/api/v1"
 EFFORTS = {"none", "minimal", "low", "medium", "high", "xhigh", "max"}
+# Provider contract only: pgvector and Collections enforce their own lower
+# storage limits before persisting a vector.
+MAX_EMBEDDING_DIMENSIONS = 16_384
 
 
 def validate_model_auth_mode(value: str) -> str:

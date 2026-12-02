@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Protocol
 
 from rags.features import FeatureFlags, strategy_features
+from rags.model_profiles import MAX_EMBEDDING_DIMENSIONS
 from rags.registry import CapabilityError
 from rags.tokenization import resolve_tokenizer
 
@@ -191,7 +192,7 @@ class ProviderBridge:
         self.embedding_calls += 1
         self.query_embedding_calls += int(query)
         value = self.provider.query_embedding(text) if query else self.provider.embedding(text)
-        if (not isinstance(value, (list, tuple)) or not 1 <= len(value) <= 16384
+        if (not isinstance(value, (list, tuple)) or not 1 <= len(value) <= MAX_EMBEDDING_DIMENSIONS
                 or any(type(v) not in (int, float) or not math.isfinite(v) for v in value)):
             raise CapabilityError("invalid_embedding", "Research provider returned invalid vectors", 502)
         if self.dimension is not None and len(value) != self.dimension:

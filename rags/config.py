@@ -11,7 +11,7 @@ from rags.chunking import ChunkConfig
 from rags.collection_models import CollectionConfig
 from rags.features import FeatureFlags
 from rags.model_profiles import (
-    TINKER_BASE_URL, chat_profile, effort_from_env,
+    MAX_EMBEDDING_DIMENSIONS, TINKER_BASE_URL, chat_profile, effort_from_env,
     validate_local_no_auth_endpoint, validate_model_auth_mode,
 )
 from rags.tokenization import TokenizerConfig
@@ -122,7 +122,7 @@ class Settings:
         if self.embedding_revision is not None and self.embedding_provider != "sentence_transformers":
             raise ValueError("Embedding revision applies to Sentence Transformers; use SPACE_ID for remote deployments")
         if self.embedding_dimensions is not None and (
-            type(self.embedding_dimensions) is not int or not 1 <= self.embedding_dimensions <= 16_384
+            type(self.embedding_dimensions) is not int or not 1 <= self.embedding_dimensions <= MAX_EMBEDDING_DIMENSIONS
             or self.embedding_provider not in {"openai", "router", "sentence_transformers", "ollama"}
         ):
             raise ValueError("Embedding dimensions require a supported provider and an integer from 1 to 16384")

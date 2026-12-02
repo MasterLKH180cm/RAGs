@@ -14,7 +14,7 @@ import httpx
 from rags import provider_transport
 from rags.config import Settings
 from rags.embedding_runtime import EmbeddingWindow, disable_encoder_telemetry, fastembed_window, sentence_encoder, sentence_execution, sentence_prompt, sentence_window
-from rags.model_profiles import chat_profile, normalized_usage, strict_json
+from rags.model_profiles import MAX_EMBEDDING_DIMENSIONS, chat_profile, normalized_usage, strict_json
 from rags.registry import CapabilityError
 from rags.agents.deadline import remaining_timeout
 
@@ -381,7 +381,7 @@ class Providers:
 
     def _validated_embedding(self, vector) -> list[float]:
         remaining_timeout(30)
-        if not isinstance(vector, list) or not 1 <= len(vector) <= 16_384 or any(
+        if not isinstance(vector, list) or not 1 <= len(vector) <= MAX_EMBEDDING_DIMENSIONS or any(
             not _finite_number(value) for value in vector
         ):
             raise CapabilityError("invalid_embedding", "Provider returned an invalid embedding vector", 502)
