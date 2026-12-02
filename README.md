@@ -477,8 +477,21 @@ onboarding examples against a temporary loopback service, including authenticati
 and restart persistence. It uses the installed package and does not download
 models. Actual PostgreSQL, encoders, upstream research engines, browser and
 live-model checks are separate gates; the commands above do not run all of them.
-See [test policy and evidence](docs/TEST_REVIEW.md), [collection validation](docs/COLLECTIONS_VALIDATION.md)
-and the [uv workflow](docs/README_REFERENCE.md#uv-environment-workflow).
+The [2026-12-02 regression and optimization report](docs/OPTIMIZATION_20261202.md)
+records **2,819 passing core cases**, zero selected skips, and complete-package
+coverage of **85.42% lines / 78.93% branches** across 68 production Python files.
+For its fixed synthetic chunking workloads, bounded tokenizer windows reduced
+median plan-construction time from **80.66 to 8.39 ms** for Unicode and
+**16.76 to 3.87 ms** for UTF-8 bytes, with identical complete chunk plans.
+Tiktoken showed no material timing gain, and measured peak Python allocations
+were unchanged. These are local source-snapshot results; external model,
+database, browser and deployment results come from the corresponding PR's CI
+artifacts for its exact commit. The report includes source hashes, measurement
+limits and reproduction commands, alongside the [complete benchmark JSON](docs/tokenization-optimization-20261202.json).
+
+See the [historical November 21 test review](docs/TEST_REVIEW.md),
+[collection validation](docs/COLLECTIONS_VALIDATION.md) and the
+[uv workflow](docs/README_REFERENCE.md#uv-environment-workflow).
 
 ## Documentation
 
@@ -496,6 +509,7 @@ and the [uv workflow](docs/README_REFERENCE.md#uv-environment-workflow).
 | Manage RAG MCP access through Agentic's UI/API | [Managed MCP knowledge source](docs/MCP_MANAGEMENT.md) |
 | RAPTOR, LightRAG, GraphRAG, HippoRAG, Self-RAG and CRAG | [Research engines and requirements](docs/RESEARCH_ENGINES.md) |
 | Deployment, migration, backup and recorded validation | [Operations and validation reference](docs/README_REFERENCE.md) |
+| Current core regression, bounded tokenizer optimization and reproducible measurements | [2026-12-02 review](docs/OPTIMIZATION_20261202.md) · [Raw benchmark](docs/tokenization-optimization-20261202.json) |
 | Code review findings, fixes and validation evidence | [Whole-repository review](docs/CODE_SMELL_REVIEW.md) |
 
 Licensed under the [MIT License](LICENSE).
