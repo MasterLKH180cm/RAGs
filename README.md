@@ -18,7 +18,7 @@ or generated answers, configure a trained embedding model or generation provider
 and evaluate it on your data.
 
 [Quick start](#quick-start) · [Choose an interface](#choose-an-interface) ·
-[Models](#use-a-model-provider) · [Production](#deploy-with-postgresql) ·
+[Models](#use-a-model-provider) · [Technical inventory](docs/TECHNICAL_INVENTORY.md) · [Production](#deploy-with-postgresql) ·
 [Troubleshooting](#troubleshooting) · [Documentation](#documentation)
 
 ## Choose an interface
@@ -323,6 +323,8 @@ and the [uv workflow](docs/README_REFERENCE.md#uv-environment-workflow).
 
 | Topic | Guide |
 | --- | --- |
+| Models, embeddings, tokenizers, MCP/tools and implementation limits | [Technical inventory / 技術規格清單](docs/TECHNICAL_INVENTORY.md) |
+| Interactive model selection, custom providers and tokenizer configuration | [Model selection](docs/MODEL_SELECTION.md) |
 | SDK, CLI, filters, embedding spaces and dataset forks | [Collections](docs/COLLECTIONS.md) |
 | Architecture, retrieval modes and capability boundaries | [Architecture](docs/ARCHITECTURE.md) · [Twenty-family coverage](docs/README_REFERENCE.md#twenty-family-coverage) |
 | Source chunking, citations, admission and historical queries | [Detailed reference](docs/README_REFERENCE.md#chunking-and-token-budgets) |

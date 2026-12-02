@@ -59,7 +59,7 @@ def test_init_profile_creates_private_credentials_and_feature_flags(tmp_path, pr
     assert agent.router_ready is (profile == "inkling-local")
     assert config.db_path.startswith(("postgresql://", "postgres://")) == (profile == "postgres")
     assert ("REPLACE_ME" in config.db_path) == (profile == "postgres")
-    assert config.embedding_provider == ("openai" if profile in {"openai", "ollama"} else "local")
+    assert config.embedding_provider == (profile if profile in {"openai", "ollama"} else "local")
     with pytest.raises(FileExistsError):
         cli.init_config(tmp_path, profile)
 

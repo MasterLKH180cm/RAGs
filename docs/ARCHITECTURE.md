@@ -1,5 +1,8 @@
 # RAGs architecture
 
+The source-linked [technical inventory](TECHNICAL_INVENTORY.md) lists current
+model/provider choices, tokenizers, MCP/tool contracts and per-layer limits.
+
 This document describes the implemented service. The [v0.4 specification](SPEC_V04.md) adds explicit feature configuration and PostgreSQL/pgvector, extending the [v0.3 specification](SPEC_V03.md) and [v0.2 requirements](SPEC_V02.md); the [v0.3 review](IMPLEMENTATION_REVIEW_V03.md) and historical [v0.2 review](IMPLEMENTATION_REVIEW.md) distinguish actual execution, measured quality and remaining integrations. The [README](README_REFERENCE.md#architecture-and-flows) contains the service, ingestion and retrieval flowcharts.
 
 The current review corrections follow the [data](REVIEW_DATA_FIX_SPEC.md) and

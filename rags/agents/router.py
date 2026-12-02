@@ -13,7 +13,7 @@ import httpx
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from rags.agents.config import AgentPlatformConfig
-from rags.model_profiles import chat_profile, normalized_usage, strict_json
+from rags.model_profiles import MAX_EMBEDDING_DIMENSIONS, chat_profile, normalized_usage, strict_json
 from rags.provider_transport import ResponseRejected, bounded_post
 from rags.registry import CapabilityError
 
@@ -75,7 +75,7 @@ class ModelReply(BaseModel):
 
 class EmbeddingReply(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    vector: list[float] = Field(min_length=1, max_length=16000)
+    vector: list[float] = Field(min_length=1, max_length=MAX_EMBEDDING_DIMENSIONS)
     model: str
     usage: dict[str, int] = Field(default_factory=dict)
 
@@ -122,7 +122,7 @@ class ModelRouter:
             raise ValueError("Embedding input exceeds the configured length limit")
         if type(timeout_seconds) not in (int, float) or not 0.05 <= timeout_seconds <= 90.:
             raise ValueError("Embedding timeout must be 0.05..90 seconds")
-        if dimensions is not None and (type(dimensions) is not int or not 1 <= dimensions <= 16_384):
+        if dimensions is not None and (type(dimensions) is not int or not 1 <= dimensions <= MAX_EMBEDDING_DIMENSIONS):
             raise ValueError("Embedding dimensions must be an integer from 1 to 16384")
         if input_type is not None and (not isinstance(input_type, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_./@+-]{0,159}", input_type)):
             raise ValueError("Embedding input_type must be a bounded identifier")
@@ -149,8 +149,11 @@ class ModelRouter:
             data = payload["data"]
             if not isinstance(data, list) or len(data) != 1 or not isinstance(data[0], dict):
                 raise ValueError("Expected one embedding result")
+            index = data[0].get("index", 0)
+            if type(index) is not int or index != 0:
+                raise ValueError("Embedding result does not match its input")
             vector = data[0]["embedding"]
-            if not isinstance(vector, list) or not 1 <= len(vector) <= 16384 or any(
+            if not isinstance(vector, list) or not 1 <= len(vector) <= MAX_EMBEDDING_DIMENSIONS or any(
                 type(value) not in (int, float) or not math.isfinite(value) for value in vector
             ):
                 raise ValueError("Invalid embedding vector")

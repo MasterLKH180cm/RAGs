@@ -138,6 +138,22 @@ configuration matches the operator's configured document tokenizer.
 
 ## Native Ollama
 
+For a new local deployment, pull the two models and initialize the Ollama profile:
+
+```bash
+ollama pull nomic-embed-text
+ollama pull llama3.2
+rags init --profile ollama
+rags serve --env-file .env
+```
+
+The generated profile selects native Nomic embeddings with `search_query: ` and
+`search_document: ` prefixes and explicit local no-auth. Generation uses the
+separate OpenAI-compatible `http://127.0.0.1:11434/v1` endpoint with `llama3.2`.
+The initializer never downloads models or overwrites an existing configuration.
+
+To choose another embedding model for an existing base configuration:
+
 ```bash
 ollama pull bge-m3
 rags configure --embedding ollama-bge-m3 --tokenizer unicode --output ollama.models.env
@@ -146,11 +162,34 @@ rags serve --env-file .env --model-config ollama.models.env
 
 This embedding adapter uses `http://127.0.0.1:11434/api/embed`, with
 `truncate:false`. It sends no ambient hosted key in explicit no-auth mode.
-The native API is distinct from the existing OpenAI-compatible `/v1` profile.
+The server enforces its actual model window; the local 100,000-byte ceiling only
+bounds complete-input transport size, including the task prefix.
 Remove a previous dedicated embedding key/key-file selection before using
 no-auth mode; conflicting credentials are rejected rather than silently ignored.
 Use an explicit authenticated deployment when the endpoint is outside literal
 loopback. A container's `127.0.0.1` refers to that container, not its host.
+
+### Upgrade a previously generated Ollama profile
+
+Older `rags init --profile ollama` files selected `openai` embeddings at `/v1`
+without a model-specific tokenizer/window contract. Existing files are preserved
+on upgrade. Stop the service, remove `RAGS_EMBEDDING_API_KEY` and
+`RAGS_EMBEDDING_API_KEY_FILE` from that file and the process environment, then
+select the native Nomic preset in a fresh terminal:
+
+```bash
+rags configure --embedding ollama-nomic --output ollama-native.models.env
+rags doctor --env-file .env --model-config ollama-native.models.env --no-db
+rags serve --env-file .env --model-config ollama-native.models.env
+```
+
+The overlay changes the embedding provider, endpoint and task prefixes while
+retaining the base generation configuration. These changes create a different
+embedding identity: explicitly reindex existing documents and create new
+collections before querying their vectors, following
+[the index-switch procedure](#safely-switch-an-existing-index).
+`doctor --no-db` checks configuration without proving that Ollama or its models
+are running. Native input rejection preserves the previous document/index state.
 
 ## Custom models, task roles and dimensions
 

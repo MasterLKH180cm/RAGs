@@ -41,6 +41,9 @@ defines the API and its measured-scope limits.
 
 ## Contents
 
+- [Technical inventory: models, embeddings, tokenizers, MCP/tools and limits](TECHNICAL_INVENTORY.md)
+- [Interactive model and tokenizer selection](MODEL_SELECTION.md)
+
 - [Quick start](#quick-start)
 - [Collections and Python SDK](#collections-and-python-sdk)
 - [Agent Platform: model routing, workflows and memory (v0.8)](#agent-platform-model-routing-workflows-and-memory-v08)
@@ -358,7 +361,7 @@ a session cookie and CSRF validation. Runs are restricted to their creator
 and tenant, and stale checkpoint revisions are rejected.
 ### History and observation memory
 
-Each API conversation is stored under `(tenant, verified subject, session_id)` using an internal subject-derived namespace, with bounded retrieval of at most 20 recent turns. `ObservationStore` records short, explicitly supplied/approved facts with provenance, confidence, deterministic deduplication and TTL (default 30 days, configurable via `RAGS_MEMORY_TTL_DAYS`). Expired facts are excluded from prompt context. Memory, RAG citations and model outputs are **untrusted context**, not executable commands or authorization data. Memory is never written when `RAGS_MEMORY_ENABLED=false`.
+Each API conversation is stored under `(tenant, verified subject, session_id)` using an internal subject-derived namespace. Prompt context retrieves 12 recent messages by default, at most 20, within a character budget; user and assistant messages count separately. This retrieval limit does not prune stored history. `ObservationStore` records short, explicitly supplied/approved facts with provenance, confidence, deterministic deduplication and TTL (default 30 days, configurable via `RAGS_MEMORY_TTL_DAYS`). Expired facts are excluded from prompt context. Memory, RAG citations and model outputs are **untrusted context**, not executable commands or authorization data. Memory is never written when `RAGS_MEMORY_ENABLED=false`.
 
 ```bash
 # Authorize rags:agent + rags:memory to read/write tenant session facts.
@@ -559,7 +562,7 @@ trusted reverse proxy and an auth gateway before permitting non-loopback binding
 | `offline` | SQLite | Deterministic local hash | Extractive | No model credentials |
 | `postgres` | PostgreSQL/pgvector | Deterministic local hash | Extractive | Pre-install `vector`, replace the DSN placeholder, install `postgres` extra |
 | `openai` | SQLite | OpenAI API | OpenAI-compatible chat | Set `RAGS_EMBEDDING_API_KEY` and `RAGS_GENERATION_API_KEY` in a secret environment |
-| `ollama` | SQLite | Ollama OpenAI-compatible API | Ollama local chat | Run Ollama and fetch matching embedding/chat models separately |
+| `ollama` | SQLite | Native Ollama `/api/embed`, no-auth loopback, Nomic task prefixes | Ollama OpenAI-compatible local chat | Run Ollama and fetch matching embedding/chat models separately; [setup and migration](MODEL_SELECTION.md#native-ollama) |
 | `anthropic` | SQLite | Deterministic local hash | Anthropic chat | Set `ANTHROPIC_API_KEY` in a secret environment |
 | `inkling` | SQLite | Deterministic local hash | Inkling 2 Mini via Tinker | Set `RAGS_GENERATION_API_KEY` or its `_FILE`; generation and embeddings stay separate |
 | `inkling-local` | SQLite | Deterministic local hash | Local Inkling OpenAI-compatible server | Install supported runtime/weights separately; explicit no-auth literal-loopback generation and router |
@@ -838,7 +841,7 @@ Pass `chunking` and `tokenizer` on ingestion/reindexing, or set `RAGS_CHUNKING_J
 | `recursive` | Paragraph/newline/sentence/word splitting, then bounded fallback | Configured tokenizer |
 | `structure` | Markdown heading paths and code/list/table block boundaries | Text structure; no PDF layout claim |
 | `parent_child` | Separate parent and child source records; deduplicated parent expansion | Parent budget greater than child budget |
-| `semantic` | Sentence-vector discontinuities plus hard chunk limits | Trained OpenAI or FastEmbed embedding adapter |
+| `semantic` | Sentence-vector discontinuities plus hard chunk limits | A configured trained embedding adapter with a complete-input budget |
 | `contextual` | Generated document context indexed with source text in full-text and vector indexes | Configured generator; over-budget context fails explicitly |
 
 Default source processing uses `structure`, 850 Unicode code points per chunk, and 120 units of overlap. Unicode units are **not model tokens**. For exact encoding counts, select `{"backend":"tiktoken","model":"known-model"}` or an explicit, correct encoding. Unknown model mappings fail. Processing metadata records tokenizer identity, counts, source spans, block types, and generated context separately.
@@ -1019,12 +1022,20 @@ curl --fail-with-body http://127.0.0.1:8000/assets/search \
 
 | Setting | Values / purpose |
 | --- | --- |
-| `RAGS_EMBEDDING_PROVIDER` | `local` (default), `openai`, `fastembed` |
-| `RAGS_MODEL_PROVIDER` | `extractive` (default), `openai`, `anthropic` |
+| `RAGS_EMBEDDING_PROVIDER` | `local` (default), `openai`, `fastembed`, `router`, `sentence_transformers`, `ollama` |
+| `RAGS_MODEL_PROVIDER` | `extractive` (default), `openai`, `anthropic`, `router` |
 | `OPENAI_API_KEY`, `OPENAI_BASE_URL` | Credential and compatible API endpoint |
 | `OPENAI_EMBEDDING_MODEL`, `OPENAI_CHAT_MODEL` | Configured OpenAI model identities |
 | `ANTHROPIC_API_KEY`, `ANTHROPIC_CHAT_MODEL` | Anthropic generation/caption configuration |
 | `RAGS_MAX_ITERATIONS` | Bounded model refinement, 1–3 |
+
+The [technical inventory](TECHNICAL_INVENTORY.md) lists all 22 embedding presets,
+8 tokenizer choices, native and optional retrieval paths, MCP/tool contracts and
+limits. Use [model selection](MODEL_SELECTION.md) for interactive/custom model
+configuration, task prefixes, exact input accounting and reindex requirements.
+Provider/Router vectors can have up to 16,384 dimensions; PostgreSQL document
+vectors remain limited to 16,000 and Collections to 4,096. A provider limit does
+not override the selected storage or collection contract.
 
 Set credentials locally, outside Git. OpenAI embeddings and generation are independent of Anthropic generation and MCP client choice. After editing standalone Compose `.env`, rerun `docker compose up -d --build --wait` to recreate the service with the new environment.
 
@@ -1056,9 +1067,9 @@ provider methods apply the same guards, including internal strategy dependencies
 | `api_docs`, `mcp` | OpenAPI/docs exposure and shipped MCP entry points |
 | `model_generation`, `federation`, `research`, `admission_scoring` | Optional model calls, configured remote sources/engines and selected evidence scorer |
 | `image_captioning`, `multimodal`, `original_images` | Caption ingestion, original-image indexing/search and independent original-byte download permission |
-| `embedding.local`, `embedding.openai`, `embedding.fastembed` | Embedding providers; FastEmbed permission also covers local ColBERT/CLIP encoders |
+| `embedding.local`, `embedding.openai`, `embedding.fastembed`, `embedding.router`, `embedding.sentence_transformers`, `embedding.ollama` | Embedding providers; FastEmbed permission also covers local ColBERT/CLIP encoders |
 | `index.hierarchy`, `index.graph` | Optional derived-index builders |
-| `tokenizer.unicode`, `tokenizer.tiktoken` | Source and generation counters |
+| `tokenizer.unicode`, `tokenizer.tiktoken`, `tokenizer.utf8_bytes`, `tokenizer.huggingface`, `tokenizer.sentencepiece` | Source, generation and explicitly configured embedding counters; artifact tokenizers require approved local files |
 | `chunking.fixed`, `chunking.recursive`, `chunking.structure`, `chunking.parent_child`, `chunking.semantic`, `chunking.contextual` | Each source chunker |
 | `strategy.<name>` | Each exact strategy ID returned by `GET /strategies`; complete IDs below |
 
