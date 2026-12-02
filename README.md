@@ -29,6 +29,7 @@ and evaluate it on your data.
 | Ingest long documents, preserve source spans and manage revisions | **Document API** — [ingest and query a document](#ingest-and-query-a-document). |
 | Use collections inside a local Python process | **PersistentClient** — [local SDK example](docs/COLLECTIONS.md#start-locally). |
 | Call retrieval from an MCP client | **Read-only MCP bridge** — [configuration](docs/README_REFERENCE.md#mcp-and-api-reference). |
+| Manage MCP connections and tool permissions in a UI | **Agentic MCP Connections** — [use RAGs as a managed knowledge source](docs/MCP_MANAGEMENT.md). |
 | Run approved tools, model routing and resumable workflows | **Agent Platform** — [agent guide](docs/README_REFERENCE.md#agent-platform-model-routing-workflows-and-memory-v08). Use [agentic-system](https://github.com/MasterLKH180cm/agentic-system) for its separate API and worker. |
 
 Collections and documents share authentication and evidence policies. They keep
@@ -353,6 +354,7 @@ See [tokenizer configuration](docs/MODEL_SELECTION.md#tokenizers-are-three-indep
 | Interface | Tools / behavior | Execution boundary |
 | --- | --- | --- |
 | MCP server `rags` | `search_knowledge`, `list_knowledge_documents` | Authenticated HTTP-backed **stdio** bridge; read-only knowledge operations |
+| Managed external MCP connections | Companion Agentic API/UI and `mcp.call` | Agentic owns target/subject/tool permissions and revision-checked execution; RAGs remains the knowledge source |
 | Native agent tool | `knowledge_search` | `rags:query`; sparse/dense/hybrid retrieval, at most 5 hits |
 | Native agent tool | `remember_observation` | `rags:memory`; mandatory human approval before writing |
 | Native function-calling loop | Pydantic schemas → OpenAI `tools` → validated calls → tool results | Operator-registered tools; schema, scope, approval and runtime checks |
@@ -366,6 +368,15 @@ must cooperate with cancellation and idempotency; the runtime cannot forcibly
 terminate arbitrary Python code. The companion
 [Agentic System](https://github.com/MasterLKH180cm/agentic-system#technical-specifications)
 executes validated JSON plans through its own typed workflow tools.
+Its MCP Connections UI manages operator-approved external sources, including
+this RAG stdio server, with per-connection/tool subject grants and durable
+revision checks. Connection grants and revocation apply without restarting
+Agentic; executable/endpoint/credential authority changes require consistent
+API and worker deployment configuration. A tenant-specific RAG credential must
+remain bound to its matching target. The stdio executable and installed RAGs
+package must exist in both Agentic process environments. This integration does
+not add a RAG HTTP MCP endpoint or automatically import tools into RAG native
+agents. See [managed MCP setup and reload behavior](docs/MCP_MANAGEMENT.md).
 See [MCP setup](docs/README_REFERENCE.md#mcp-and-api-reference) and
 [native agent contracts](docs/README_REFERENCE.md#bounded-agents-scopes-and-apis).
 
@@ -385,7 +396,7 @@ See [MCP setup](docs/README_REFERENCE.md#mcp-and-api-reference) and
 | Documents / uploads | Text ≤200,000 characters; upload ≤2,000,000 bytes; TXT/Markdown/CSV/JSON/PDF, PDF ≤150 pages |
 | Image assets | Paired CLIP text/vision encoders; JPEG/PNG/WebP ≤2 MB and 25 MP; query ≤77 CLIP tokens including special tokens |
 | Workflows and memory | Code-defined `then`/`branch`/`parallel`, durable checkpoints and human intervention; owner-scoped message history and observations with TTL |
-| Authentication | Tenant-scoped API keys, 4 roles / 11 scopes, optional RFC 7662 OAuth2 introspection; authorization precedes retrieval |
+| Authentication | Tenant-scoped API keys, 5 roles / 11 scopes, including a dedicated `mcp_reader` for retrieval without write, administration or model-generation grants; optional RFC 7662 OAuth2 introspection; authorization precedes retrieval |
 | Features and administration | 68 feature permissions; six-view Admin UI with model-selection command previews |
 | Observability | Optional bounded OTLP/HTTP JSON export, operational metrics and application audit records |
 | Runtime / interfaces | Python ≥3.11, FastAPI, Pydantic 2, uv/Hatchling; Python SDK, HTTP API, CLI, Admin UI and stdio MCP |
@@ -482,6 +493,7 @@ and the [uv workflow](docs/README_REFERENCE.md#uv-environment-workflow).
 | Administration, metrics and telemetry | [Dashboard and OpenTelemetry](docs/README_REFERENCE.md#admin-dashboard-and-opentelemetry-v07) |
 | Settings, feature permissions and provider endpoints | [Configuration reference](docs/README_REFERENCE.md#feature-and-operational-configuration) |
 | MCP and HTTP endpoint map | [API reference](docs/README_REFERENCE.md#mcp-and-api-reference) · [local interactive docs](http://127.0.0.1:8000/docs) |
+| Manage RAG MCP access through Agentic's UI/API | [Managed MCP knowledge source](docs/MCP_MANAGEMENT.md) |
 | RAPTOR, LightRAG, GraphRAG, HippoRAG, Self-RAG and CRAG | [Research engines and requirements](docs/RESEARCH_ENGINES.md) |
 | Deployment, migration, backup and recorded validation | [Operations and validation reference](docs/README_REFERENCE.md) |
 | Code review findings, fixes and validation evidence | [Whole-repository review](docs/CODE_SMELL_REVIEW.md) |

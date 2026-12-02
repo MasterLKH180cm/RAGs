@@ -70,6 +70,53 @@ def test_static_roles_prevent_writes_deletes_reindex_originals_and_mcp(base_sett
         assert client.get("/documents/shared-id", headers=headers("admin-a")).status_code == 404
 
 
+def test_mcp_reader_allows_tenant_retrieval_but_denies_writes_admin_and_generation(base_settings, monkeypatch):
+    cfg = replace(
+        base_settings, admin_enabled=True, model_provider="openai", openai_key="unused-test-model-key",
+        keys={"admin-a": "tenant-a", "mcp-a": "tenant-a", "mcp-b": "tenant-b", "reader-a": "tenant-a"},
+        key_roles={"admin-a": ("admin",), "mcp-a": ("mcp_reader",),
+                   "mcp-b": ("mcp_reader",), "reader-a": ("reader",)},
+    )
+    app = create_app(cfg)
+    monkeypatch.setattr(app.state.service.provider, "json_task",
+                        lambda *_a, **_kw: pytest.fail("MCP reader invoked model generation"))
+    mcp_headers = headers("mcp-a", **{"X-RAGS-Interface": "mcp"})
+    with TestClient(app, base_url="https://testserver") as client:
+        assert add(client).status_code == 201
+        capabilities = client.get("/capabilities", headers=mcp_headers)
+        assert capabilities.status_code == 200, capabilities.text
+        assert set(capabilities.json()["permissions"]) == {"rags:read", "rags:query", "rags:mcp"}
+        assert capabilities.json()["features"]["mcp"] is True
+        assert capabilities.json()["features"]["model_generation"] is False
+        documents = client.get("/documents", headers=mcp_headers)
+        assert documents.status_code == 200, documents.text
+        assert [document["id"] for document in documents.json()] == ["shared-id"]
+        result = client.post("/query", headers=mcp_headers,
+                             json={"question": "Secret alpha policy", "mode": "sparse", "generate": False})
+        assert result.status_code == 200, result.text
+        assert result.json()["citations"]
+        other_headers = headers("mcp-b", **{"X-RAGS-Interface": "mcp", "X-RAGS-Tenant": "tenant-a"})
+        assert client.get("/documents", headers=other_headers).json() == []
+        assert client.post("/query", headers=other_headers, json={
+            "question": "Secret alpha policy", "mode": "sparse", "generate": False,
+        }).json()["citations"] == []
+        for method, path, body in (
+            ("POST", "/documents", {"title": "Forbidden", "text": "Must not be stored."}),
+            ("DELETE", "/documents/shared-id", None),
+            ("POST", "/documents/shared-id/reindex", {"expected_revision": "invalid"}),
+            ("POST", "/query", {"question": "retention", "mode": "sparse", "generate": True}),
+            ("POST", "/query", {"question": "retention", "mode": "fusion", "generate": False}),
+        ):
+            response = client.request(method, path, headers=mcp_headers, json=body)
+            assert response.status_code == 403, (method, path, response.text)
+            assert response.json()["detail"]["code"] == "insufficient_scope"
+        login = client.post("/admin/api/session", headers=headers("mcp-a", Origin="https://testserver"))
+        assert login.status_code == 403 and login.json()["detail"]["code"] == "insufficient_scope"
+        assert not client.cookies
+        assert client.get("/documents", headers=headers("reader-a", **{"X-RAGS-Interface": "mcp"})).status_code == 403
+        assert len(client.get("/documents", headers=mcp_headers).json()) == 1
+
+
 def test_oauth2_tenant_claims_enforce_data_isolation_and_authentication(base_settings, monkeypatch):
     raw = {
         "admin-a": ("tenant-a", "rags:read rags:query rags:write rags:delete rags:reindex rags:generate rags:mcp"),

@@ -129,17 +129,26 @@ The original tenant API key model allowed all document operations within the ten
 ### API key roles
 
 ```bash
-export RAGS_KEYS_JSON='{"REPLACE_WITH_READER_KEY":"tenant-a","REPLACE_WITH_EDITOR_KEY":"tenant-a"}'
-export RAGS_KEY_ROLES_JSON='{"REPLACE_WITH_READER_KEY":["reader"],"REPLACE_WITH_EDITOR_KEY":["editor"]}'
+export RAGS_KEYS_JSON='{"REPLACE_WITH_READER_KEY":"tenant-a","REPLACE_WITH_MCP_KEY":"tenant-a","REPLACE_WITH_EDITOR_KEY":"tenant-a"}'
+export RAGS_KEY_ROLES_JSON='{"REPLACE_WITH_READER_KEY":["reader"],"REPLACE_WITH_MCP_KEY":["mcp_reader"],"REPLACE_WITH_EDITOR_KEY":["editor"]}'
 ```
 
 | Role | Scope grants |
 | --- | --- |
 | reader | `rags:read`, `rags:query` |
+| mcp_reader | reader + `rags:mcp`; dedicated read-only MCP credential |
 | editor | reader + `rags:write`, `rags:reindex` |
+| agent_runner | reader + `rags:generate`, `rags:agent`, `rags:memory` |
 | admin | all, including `rags:delete`, `rags:generate`, `rags:original_image`, `rags:mcp` |
 
 If `RAGS_KEY_ROLES_JSON` is absent, **every legacy key has admin-equivalent permissions**. When set, it must cover all keys and use known roles. Use secret storage for the mapping.
+
+Use a dedicated `mcp_reader` key for the stdio bridge, including connections
+managed by Agentic. It can list and retrieve tenant knowledge through MCP with
+`generate:false`, but cannot modify sources, use the admin dashboard or invoke
+model generation. The ordinary `reader` role remains HTTP-only. Extractive
+responses require no model-generation permission; generation-backed retrieval
+strategies still require `rags:generate` even with `generate:false`.
 
 ### OAuth2 access-token introspection (RFC 7662)
 
@@ -1200,6 +1209,32 @@ uv run --no-sync python -m rags.mcp_server
 ```
 
 For the explicit SQLite setup, use its development `RAGS_API_KEY` instead. Start the HTTP service first and prepare `.venv` with `uv sync --locked --extra mcp` (include any other extras you need to retain). The process waits for an MCP client over stdio. See [Codex configuration](codex-mcp.toml) and [Claude Code configuration](claude-mcp.json); replace the sample absolute repository path so the client uses this prepared environment.
+
+### Managed connections and permissions in Agentic
+
+The companion [Agentic System](https://github.com/MasterLKH180cm/agentic-system)
+provides the **MCP Connections** management UI and `/mcp/*` APIs. Register this
+RAG bridge as an operator-approved stdio target there, discover its tools, and
+grant the intended requester at both connection and tool levels. Each RAG target
+uses a tenant-bound upstream credential; its `allowed_tenants` must match that
+identity. Discovery executes in the Agentic API process and calls execute in the
+worker, so the absolute Python executable and installed RAGs/MCP packages must
+exist in both environments. A separate RAG container's environment is not shared
+automatically.
+
+Connection/tool grants, disable and deletion use durable revision checks and
+apply to subsequent or queued Agentic calls without process reload. Rediscovery
+and target switches clear grants. Operator target/credential authority changes
+require consistent API/worker restart and, where the same reference now denotes
+a different account or authority, a bumped target `config_version`. These changes
+do not require restarting RAGs unless its own service configuration changes.
+
+RAGs remains the knowledge source: it gains neither an HTTP/SSE MCP endpoint nor
+automatic external-tool imports into its native agent. See
+[managed MCP setup, scopes and reload boundaries](MCP_MANAGEMENT.md) for the
+complete tenant binding example and real two-project acceptance flow.
+
+### HTTP endpoint map
 
 | Routes | Purpose |
 | --- | --- |

@@ -115,6 +115,28 @@ def test_key_roles_and_legacy_compatibility(monkeypatch):
     assert principal.permissions == auth.PERMISSIONS
 
 
+def test_mcp_reader_env_role_is_least_privilege_and_preserves_reader(monkeypatch):
+    monkeypatch.setenv("RAGS_KEYS_JSON", '{"mcp-key":"tenant-a","reader-key":"tenant-a"}')
+    monkeypatch.setenv("RAGS_KEY_ROLES_JSON", '{"mcp-key":["mcp_reader"],"reader-key":["reader"]}')
+    settings = Settings.from_env()
+    service = auth.Authenticator(mode=settings.auth_mode, keys=settings.keys,
+                                 key_roles=settings.key_roles, oauth2=None)
+    principal = service.authenticate("Bearer mcp-key")
+    assert principal.tenant == "tenant-a"
+    assert principal.permissions == frozenset({"rags:read", "rags:query", "rags:mcp"})
+    auth.authorization_for_path(principal, path="/documents", method="GET", is_mcp=True)
+    auth.authorization_for_path(principal, path="/query", method="POST", is_mcp=True)
+    for permission in auth.PERMISSIONS - principal.permissions:
+        with pytest.raises(HTTPException) as denied:
+            principal.require(permission)
+        assert denied.value.status_code == 403
+    reader = service.authenticate("Bearer reader-key")
+    assert reader.permissions == frozenset({"rags:read", "rags:query"})
+    with pytest.raises(HTTPException) as denied:
+        auth.authorization_for_path(reader, path="/documents", method="GET", is_mcp=True)
+    assert denied.value.status_code == 403
+
+
 @pytest.mark.parametrize("header", [None, "", "Basic secret", "Bearer", "Bearer ",
                                      "Bearer abc def", "Bearer \nsecret", "Bearer "+("x"*4097)])
 def test_invalid_bearer_syntax_is_401(header):
