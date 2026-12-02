@@ -18,7 +18,7 @@ or generated answers, configure a trained embedding model or generation provider
 and evaluate it on your data.
 
 [Quick start](#quick-start) · [Choose an interface](#choose-an-interface) ·
-[Models](#use-a-model-provider) · [Technical inventory](docs/TECHNICAL_INVENTORY.md) · [Production](#deploy-with-postgresql) ·
+[Models](#use-a-model-provider) · [Technical specifications](#technical-specifications) · [Production](#deploy-with-postgresql) ·
 [Troubleshooting](#troubleshooting) · [Documentation](#documentation)
 
 ## Choose an interface
@@ -246,6 +246,156 @@ remain visible. The local Qwen generation recipe is a separate model use case.
 Use the [live benchmark contract](docs/MODEL_BENCHMARK_SPEC.md) for measured latency,
 throughput and quality; a missing-credential or hardware preflight is not a
 performance result.
+
+## Technical specifications
+
+This section describes the shipped implementation in **`rags-platform 0.9.0`**.
+Model IDs are configuration choices and defaults, not a claim that every model
+has been downloaded, benchmarked or granted access by its provider. The
+[complete source-linked inventory](docs/TECHNICAL_INVENTORY.md) records the
+individual contracts and validation boundaries.
+
+### Generation models and routing
+
+| `RAGS_MODEL_PROVIDER` | Default model / route | Contract |
+| --- | --- | --- |
+| `extractive` | Local evidence excerpts | Default; no generation credentials or model downloads |
+| `openai` | `gpt-4.1-mini` | OpenAI-compatible `/chat/completions`; explicit endpoint/model configuration |
+| `anthropic` | `claude-sonnet-4-5` | Native `/messages` adapter with its own credential |
+| `router` | Approved `main` alias | Operator-controlled Gateway using one OpenAI-compatible transport |
+
+Generation and embedding endpoints, models and credentials are independent.
+Generation protocols are `auto`, `openai` and `tinker`; `auto` selects Tinker
+only for the exact `thinkingmachines/Inkling-2-Mini` model ID. Hosted/local Inkling,
+Qwen and LiteLLM use the [deployment profiles above](#use-a-model-provider).
+Gateway availability depends on its configured upstream; this repository does
+not implement a separate native adapter for every upstream vendor.
+Ordinary generation validates text responses locally and does not advertise a
+native strict JSON Schema output contract or LLM token streaming.
+
+Source: [model profiles](rags/model_profiles.py), [providers](rags/providers.py)
+and [Router](rags/agents/router.py).
+
+### Embedding providers and all 22 presets
+
+Choose a preset with `rags configure --embedding PRESET`, use the interactive
+`rags configure`, or supply a compatible custom `--provider` and `--model`.
+The six provider values are `local`, `fastembed`, `sentence_transformers`,
+`openai`, `ollama` and `router`.
+
+| Preset | Provider | Model ID | Default dimensions |
+| --- | --- | --- | ---: |
+| `offline` | `local` | `offline-hash-v1` | 384 |
+| `bge-small-en` | `fastembed` | `BAAI/bge-small-en-v1.5` | 384 |
+| `bge-base-en` | `fastembed` | `BAAI/bge-base-en-v1.5` | 768 |
+| `bge-small-zh` | `fastembed` | `BAAI/bge-small-zh-v1.5` | 512 |
+| `multilingual-minilm` | `fastembed` | `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2` | 384 |
+| `multilingual-e5-large` | `fastembed` | `intfloat/multilingual-e5-large` | 1024 |
+| `jina-code` | `fastembed` | `jinaai/jina-embeddings-v2-base-code` | 768 |
+| `nomic-v1.5` | `fastembed` | `nomic-ai/nomic-embed-text-v1.5` | 768 |
+| `qwen3-0.6b` | `fastembed` | `Qwen/Qwen3-Embedding-0.6B` | 1024 |
+| `st-minilm` | `sentence_transformers` | `sentence-transformers/all-MiniLM-L6-v2` | 384 |
+| `st-mpnet` | `sentence_transformers` | `sentence-transformers/all-mpnet-base-v2` | 768 |
+| `st-multilingual-e5-base` | `sentence_transformers` | `intfloat/multilingual-e5-base` | 768 |
+| `st-multilingual-e5-small` | `sentence_transformers` | `intfloat/multilingual-e5-small` | 384 |
+| `st-bge-m3` | `sentence_transformers` | `BAAI/bge-m3` (dense output) | 1024 |
+| `openai-small` | `openai` | `text-embedding-3-small` | 1536 |
+| `openai-large` | `openai` | `text-embedding-3-large` | 3072 |
+| `openai-ada` | `openai` | `text-embedding-ada-002` | 1536 |
+| `ollama-nomic` | `ollama` | `nomic-embed-text` | 768 |
+| `ollama-mxbai` | `ollama` | `mxbai-embed-large` | 1024 |
+| `ollama-bge-m3` | `ollama` | `bge-m3` | 1024 |
+| `ollama-embeddinggemma` | `ollama` | `embeddinggemma` | 768 |
+| `gateway` | `router` | Approved `embeddings` alias | Upstream-dependent |
+
+`offline` is a hashing demonstration and `gateway` is a routing choice. The
+listed dimensions describe known default outputs; arbitrary dimension changes
+still require model support. FastEmbed needs the `encoders` extra; standard text
+Sentence Transformers models need the `sentence-transformers` extra and a
+supported preprocessing path. Both need model weights. Ollama requires a running
+server and pulled models; native `/api/embed` requests use `truncate:false`.
+The shipped presets select explicit loopback no-auth and supply the model's
+declared task prefixes. Remote deployments require explicit authentication.
+The server enforces its model window; the local 100,000-byte ceiling only bounds
+transport input. Hosted models and Gateway aliases need explicit configuration.
+
+The known OpenAI embedding IDs use `cl100k_base` with an 8,191-token input budget.
+Custom compatible/Gateway embeddings require a complete-input tokenizer and
+usable budget. E5/Nomic/Qwen and other task-aware presets supply their declared
+query/document prefixes. Switching model identity requires document reindexing
+or a new collection. See [selection and migration](docs/MODEL_SELECTION.md) and
+the authoritative [catalog](rags/model_catalog.py).
+
+### Tokenizers and their three roles
+
+| CLI choice | Backend | Counting behavior / requirement |
+| --- | --- | --- |
+| `unicode` | `unicode` | Unicode code points; offline units, not model tokens |
+| `utf8-bytes` | `utf8_bytes` | Conservative UTF-8 byte budget |
+| `cl100k-base` | `tiktoken` | `cl100k_base` encoding |
+| `o200k-base` | `tiktoken` | `o200k_base` encoding |
+| `p50k-base` | `tiktoken` | `p50k_base` encoding |
+| `r50k-base` | `tiktoken` | `r50k_base` encoding |
+| `huggingface` | `huggingface` | Approved local `tokenizer.json`; `tokenizers` extra |
+| `sentencepiece` | `sentencepiece` | Approved local `.model`; `tokenizers` extra |
+
+These are **8 choices across 5 backends**. `RAGS_TOKENIZER_JSON` controls source
+chunking, `RAGS_GENERATION_TOKENIZER_JSON` controls context packing, and
+`RAGS_EMBEDDING_TOKENIZER_JSON` plus `RAGS_EMBEDDING_MAX_TOKENS` configure a custom
+embedding input budget. `configure --tokenizer` selects the source tokenizer.
+Local artifacts are bounded to 64 MiB, fingerprinted from their loaded bytes,
+and do not run remote code. Counts preserve original source spans; Unicode units
+must not substitute for an exact embedding token counter.
+See [tokenizer configuration](docs/MODEL_SELECTION.md#tokenizers-are-three-independent-decisions).
+
+### MCP and native tool calling
+
+| Interface | Tools / behavior | Execution boundary |
+| --- | --- | --- |
+| MCP server `rags` | `search_knowledge`, `list_knowledge_documents` | Authenticated HTTP-backed **stdio** bridge; read-only knowledge operations |
+| Native agent tool | `knowledge_search` | `rags:query`; sparse/dense/hybrid retrieval, at most 5 hits |
+| Native agent tool | `remember_observation` | `rags:memory`; mandatory human approval before writing |
+| Native function-calling loop | Pydantic schemas → OpenAI `tools` → validated calls → tool results | Operator-registered tools; schema, scope, approval and runtime checks |
+
+Launch MCP with `python -m rags.mcp_server` after starting the HTTP service.
+MCP capability discovery and calls both enforce permissions. The bridge has no
+MCP HTTP/SSE transport or generic external-server discovery.
+Native agents allow up to 12 registered tools, default to 6 steps / 12 calls /
+60 seconds, and cap those limits at 8 / 16 / 90. Trusted effectful callbacks
+must cooperate with cancellation and idempotency; the runtime cannot forcibly
+terminate arbitrary Python code. The companion
+[Agentic System](https://github.com/MasterLKH180cm/agentic-system#technical-specifications)
+executes validated JSON plans through its own typed workflow tools.
+See [MCP setup](docs/README_REFERENCE.md#mcp-and-api-reference) and
+[native agent contracts](docs/README_REFERENCE.md#bounded-agents-scopes-and-apis).
+
+### Retrieval, storage and platform limits
+
+| Area | Implemented specification |
+| --- | --- |
+| Retrieval: basic / query expansion | `naive`, `sparse`, `dense`, `hybrid`, `fusion`, `hyde`, `contextual` |
+| Retrieval: hierarchy / model loops | `parent_child`, `hierarchical`, `graph`, `corrective`, `adaptive`, `agentic`, `self_reflective` |
+| Retrieval: structured / distributed / media | `structured`, `federated`, `temporal`, `caption` |
+| Optional retrieval integrations | `multivector`, `colbert`, `raptor`, `full_graphrag`, `lightrag`, `hipporag`, `self_rag`, `crag`, `multimodal_native` |
+| Chunking | `fixed`, `recursive`, `structure`, `parent_child`, `semantic`, `contextual`; service default `structure`, 850 units / 120 overlap |
+| Evidence and context | Admission/refusal, source revisions and offsets, bounded context packing; the BGE reranker scores admission without reordering candidates |
+| Documents and Collections | Documents retain chunk/revision lineage; Collections hold one vector per record, metadata/filtering, atomic batches, forks and search/ask |
+| Database | SQLite locally; PostgreSQL 17 + pgvector 0.8.7 in Compose; exact cosine search, no implicit database fallback |
+| Vector dimensions | Provider/Router ≤16,384; PostgreSQL document vectors ≤16,000; Collections ≤4,096 |
+| Documents / uploads | Text ≤200,000 characters; upload ≤2,000,000 bytes; TXT/Markdown/CSV/JSON/PDF, PDF ≤150 pages |
+| Image assets | Paired CLIP text/vision encoders; JPEG/PNG/WebP ≤2 MB and 25 MP; query ≤77 CLIP tokens including special tokens |
+| Workflows and memory | Code-defined `then`/`branch`/`parallel`, durable checkpoints and human intervention; owner-scoped message history and observations with TTL |
+| Authentication | Tenant-scoped API keys, 4 roles / 11 scopes, optional RFC 7662 OAuth2 introspection; authorization precedes retrieval |
+| Features and administration | 68 feature permissions; six-view Admin UI with model-selection command previews |
+| Observability | Optional bounded OTLP/HTTP JSON export, operational metrics and application audit records |
+| Runtime / interfaces | Python ≥3.11, FastAPI, Pydantic 2, uv/Hatchling; Python SDK, HTTP API, CLI, Admin UI and stdio MCP |
+
+The **27 strategy IDs** comprise 18 native mechanisms and 9 optional paths.
+Research integrations and trained encoders require their own runtimes and
+configuration; native mechanism names do not establish full paper parity.
+See the [complete inventory](docs/TECHNICAL_INVENTORY.md),
+[research execution boundaries](docs/RESEARCH_COMPLETION.md) and
+[Collections limits](docs/COLLECTIONS.md) for the detailed contracts.
 
 ## Deploy with PostgreSQL
 

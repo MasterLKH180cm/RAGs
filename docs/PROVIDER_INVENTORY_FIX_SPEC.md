@@ -46,3 +46,15 @@ quality claim.
 - Review the exact published head and merge only after required CI and review
   findings are resolved. The companion execution-plane inventory must point to
   the corrected RAG implementation for its model and tokenizer catalog.
+
+## README publication requirements
+
+The repository README must contain the technical specifications directly, with
+navigation to its in-page section and deeper links to the complete inventory.
+List generation providers and shipped defaults, all 22 embedding preset IDs and
+model IDs, all 8 tokenizer choices and their independent configuration roles,
+MCP transport/tool names, native function calling, retrieval/chunking, storage,
+workflows, authentication, observability and material limits. Preserve the quick
+start and its executable markers. Mark optional runtimes and distinguish catalog
+availability from trained inference or quality evidence. Validate source counts,
+Markdown links/anchors and live README onboarding; retain existing CI/review gates.
