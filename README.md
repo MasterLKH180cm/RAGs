@@ -248,6 +248,8 @@ Use the [live benchmark contract](docs/MODEL_BENCHMARK_SPEC.md) for measured lat
 throughput and quality; a missing-credential or hardware preflight is not a
 performance result.
 
+The vision extra uses Pillow 13.0.0. The optional CPU model runtime uses Transformers 5.15.1. Operators upgrading calibrated admission should select the matching Qwen profile and review its measured refusal rate. [Dependency and model validation](docs/OPTIONAL_RUNTIME_SECURITY.md)
+
 ## Technical specifications
 
 This section describes the shipped implementation in **`rags-platform 0.9.0`**.

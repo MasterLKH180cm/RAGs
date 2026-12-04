@@ -2317,6 +2317,7 @@ e2e = [
 ]
 encoders = [
     { name = "fastembed" },
+    { name = "pillow" },
 ]
 mcp = [
     { name = "mcp" },
@@ -2346,6 +2347,7 @@ requires-dist = [
     { name = "httpx", specifier = ">=0.27,<1" },
     { name = "huggingface-hub", marker = "extra == 'answerability'", specifier = "==1.33.0" },
     { name = "mcp", marker = "extra == 'mcp'", specifier = ">=1.19,<2" },
+    { name = "pillow", marker = "extra == 'encoders'", specifier = ">=13,<14" },
     { name = "pillow", marker = "extra == 'vision'", specifier = ">=13,<14" },
     { name = "playwright", marker = "extra == 'e2e'", specifier = "==1.62.0" },
     { name = "psycopg", extras = ["binary"], marker = "extra == 'postgres'", specifier = ">=3.2,<4" },
