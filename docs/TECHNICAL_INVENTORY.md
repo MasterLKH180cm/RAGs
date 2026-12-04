@@ -281,7 +281,7 @@ Admission 支援 compatibility 與明確設定的 required profile、relevance�
 [admission.py](../rags/admission.py)、[answerability.py](../rags/answerability.py)、
 [admission reference](README_REFERENCE.md#evidence-admission-and-refusal)。
 
-目前 vision 使用 Pillow 13.0.0。CPU 推論使用 Transformers 5.15.1、Tokenizers 0.22.2 與 Hugging Face Hub 1.33.0。Qwen3-1.7B 的新版評分器使用專屬校準檔。依實測，16 題無答案題中正確拒答 9 題，低於 13 題的驗收門檻。[套件安全與模型驗證](OPTIONAL_RUNTIME_SECURITY.md)
+目前 vision 使用 Pillow 13.0.0。CPU 推論使用 Transformers 5.15.1、Tokenizers 0.22.2 與 Hugging Face Hub 1.33.0。Qwen3-1.7B 每份校準檔皆固定權重、提問方式、tokenizer、版本與門檻。第一次移植至 Transformers 5 的 profile 在歷史評量正確拒答 9/16。[各版留存與拒答實測、研究鎖檔與重跑方式](RESEARCH_REMEDIATION_RESULTS.md)
 
 ## 8. 文件、Collections 與多模態資料
 

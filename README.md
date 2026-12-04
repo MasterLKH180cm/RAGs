@@ -248,7 +248,7 @@ Use the [live benchmark contract](docs/MODEL_BENCHMARK_SPEC.md) for measured lat
 throughput and quality; a missing-credential or hardware preflight is not a
 performance result.
 
-The vision extra uses Pillow 13.0.0. The optional CPU model runtime uses Transformers 5.15.1. Operators upgrading calibrated admission should select the matching Qwen profile and review its measured refusal rate. [Dependency and model validation](docs/OPTIONAL_RUNTIME_SECURITY.md)
+The vision extra uses Pillow 13.0.0. The optional CPU model runtime uses Transformers 5.15.1. When enabling calibrated evidence admission, select a profile whose checkpoint, prompt and runtime match the installation. Review its measured retention, refusal and paraphrase results for your workload. [Profile setup, evaluation and research runtime versions](docs/RESEARCH_REMEDIATION_RESULTS.md)
 
 ## Technical specifications
 
