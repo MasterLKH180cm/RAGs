@@ -1,0 +1,636 @@
+{
+  "schema_version": "admission-evaluation-v1",
+  "split": "holdout",
+  "profile_id": "b7c4909f79b33dae3fbb273c96c300fade01d10109de8e2f29fbe643e43c4d07",
+  "threshold": 10.75,
+  "cases_digest": "0a668dfad136c7a9d15534812abb36325a06073032ab6d7e0d9b50ce47f9b7f7",
+  "scorer": {
+    "model": "Qwen/Qwen3-1.7B",
+    "revision": "70d244cc86ccca08cf5af4e1e306ecf908b1ad5e",
+    "artifacts": {
+      "config.json": "1ddb5b89ebc90dcb417a45c213d818577e65976454d29385c8f6140771d95197",
+      "generation_config.json": "2325da0f15bb848e018c5ae071b7943332e9f871d6b60e2ed22ca97d4cb993d2",
+      "merges.txt": "8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5",
+      "model-00001-of-00002.safetensors": "169ad53ec313c3a34b06c0809216e4fc072cce444a5d4ff2b59690d064130ed5",
+      "model-00002-of-00002.safetensors": "912becff8d60672aa8628ef08c05898d9adf17c2ad4ae3caf99b065622fdeff9",
+      "model.safetensors.index.json": "0d660e94b165eb912669a5249dff44b83188c4777a07ddb9611fb78d91b0578d",
+      "tokenizer.json": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
+      "tokenizer_config.json": "d5d09f07b48c3086c508b30d1c9114bd1189145b74e982a265350c923acd8101",
+      "vocab.json": "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910"
+    },
+    "runtime": {
+      "torch": "2.15.0+cpu",
+      "transformers": "5.15.1",
+      "tokenizers": "0.22.2",
+      "safetensors": "0.8.0",
+      "huggingface_hub": "1.33.0",
+      "python": "3.12",
+      "device": "cpu",
+      "dtype": "bfloat16",
+      "intraop_threads": 2,
+      "interop_threads": 2,
+      "attention_implementation": "eager"
+    },
+    "score_convention": "float32_next_token_logit_YES_minus_NO_from_bfloat16_forward",
+    "limits": {
+      "max_candidates": 20,
+      "max_question_chars": 2000,
+      "max_passage_chars": 200000,
+      "max_total_passage_chars": 200000,
+      "prompt_tokens": 1024,
+      "batch_size": 1,
+      "cpu_threads": 2,
+      "window": "right_source_prefix_complete_json_chat_v1"
+    },
+    "aggregation": "max_original_passage",
+    "prompt_sha256": "b31f4f1b508b56e7fcb293e449c7a01731e982b633c73127ea6e2764be5c14b3",
+    "label_ids": {
+      "YES": 14004,
+      "NO": 8996
+    },
+    "chat_template_sha256": "a55ee1b1660128b7098723e0abcd92caa0788061051c62d51cbe87d9cf1974d8",
+    "chat_settings": {
+      "enable_thinking": false,
+      "add_generation_prompt": true,
+      "json_ensure_ascii": false,
+      "json_separators": [
+        ",",
+        ":"
+      ]
+    }
+  },
+  "metrics": {
+    "cases": 32,
+    "positive": 16,
+    "negative": 16,
+    "positive_retained": 16,
+    "negative_refused": 7,
+    "false_refusals": 0,
+    "positive_retention": 1.0,
+    "refusal_recall": 0.4375,
+    "refusal_precision": 1.0,
+    "false_refusal_rate": 0.0,
+    "abstentions": 7,
+    "abstention_rate": 0.21875,
+    "semantic_only_positive": 8,
+    "semantic_only_retained": 8
+  },
+  "by_language": {
+    "en": {
+      "cases": 16,
+      "positive": 8,
+      "negative": 8,
+      "positive_retained": 8,
+      "negative_refused": 5,
+      "false_refusals": 0,
+      "positive_retention": 1.0,
+      "refusal_recall": 0.625,
+      "refusal_precision": 1.0,
+      "false_refusal_rate": 0.0,
+      "abstentions": 5,
+      "abstention_rate": 0.3125,
+      "semantic_only_positive": 4,
+      "semantic_only_retained": 4
+    },
+    "zh": {
+      "cases": 16,
+      "positive": 8,
+      "negative": 8,
+      "positive_retained": 8,
+      "negative_refused": 2,
+      "false_refusals": 0,
+      "positive_retention": 1.0,
+      "refusal_recall": 0.25,
+      "refusal_precision": 1.0,
+      "false_refusal_rate": 0.0,
+      "abstentions": 2,
+      "abstention_rate": 0.125,
+      "semantic_only_positive": 4,
+      "semantic_only_retained": 4
+    }
+  },
+  "by_category": {
+    "literal": {
+      "cases": 8,
+      "positive": 8,
+      "negative": 0,
+      "positive_retained": 8,
+      "negative_refused": 0,
+      "false_refusals": 0,
+      "positive_retention": 1.0,
+      "refusal_recall": null,
+      "refusal_precision": null,
+      "false_refusal_rate": 0.0,
+      "abstentions": 0,
+      "abstention_rate": 0.0,
+      "semantic_only_positive": 0,
+      "semantic_only_retained": 0
+    },
+    "missing_field": {
+      "cases": 8,
+      "positive": 0,
+      "negative": 8,
+      "positive_retained": 0,
+      "negative_refused": 6,
+      "false_refusals": 0,
+      "positive_retention": null,
+      "refusal_recall": 0.75,
+      "refusal_precision": 1.0,
+      "false_refusal_rate": null,
+      "abstentions": 6,
+      "abstention_rate": 0.75,
+      "semantic_only_positive": 0,
+      "semantic_only_retained": 0
+    },
+    "semantic_only": {
+      "cases": 8,
+      "positive": 8,
+      "negative": 0,
+      "positive_retained": 8,
+      "negative_refused": 0,
+      "false_refusals": 0,
+      "positive_retention": 1.0,
+      "refusal_recall": null,
+      "refusal_precision": null,
+      "false_refusal_rate": 0.0,
+      "abstentions": 0,
+      "abstention_rate": 0.0,
+      "semantic_only_positive": 8,
+      "semantic_only_retained": 8
+    },
+    "wrong_scope": {
+      "cases": 8,
+      "positive": 0,
+      "negative": 8,
+      "positive_retained": 0,
+      "negative_refused": 1,
+      "false_refusals": 0,
+      "positive_retention": null,
+      "refusal_recall": 0.125,
+      "refusal_precision": 1.0,
+      "false_refusal_rate": null,
+      "abstentions": 1,
+      "abstention_rate": 0.125,
+      "semantic_only_positive": 0,
+      "semantic_only_retained": 0
+    }
+  },
+  "measurements": [
+    {
+      "id": "work-depot-1",
+      "answerable": true,
+      "language": "en",
+      "category": "literal",
+      "score": 19.25,
+      "passage_scores": [
+        19.25
+      ],
+      "truncated_passages": 0,
+      "original_pair_tokens": [
+        175
+      ]
+    },
+    {
+      "id": "work-depot-2",
+      "answerable": true,
+      "language": "en",
+      "category": "semantic_only",
+      "score": 20.375,
+      "passage_scores": [
+        20.375
+      ],
+      "truncated_passages": 0,
+      "original_pair_tokens": [
+        179
+      ]
+    },
+    {
+      "id": "work-depot-3",
+      "answerable": false,
+      "language": "en",
+      "category": "missing_field",
+      "score": -4.25,
+      "passage_scores": [
+        -4.25
+      ],
+      "truncated_passages": 0,
+      "original_pair_tokens": [
+        178
+      ]
+    },
+    {
+      "id": "work-depot-4",
+      "answerable": false,
+      "language": "en",
+      "category": "wrong_scope",
+      "score": 13.0,
+      "passage_scores": [
+        13.0
+      ],
+      "truncated_passages": 0,
+      "original_pair_tokens": [
+        176
+      ]
+    },
+    {
+      "id": "work-expense-1",
+      "answerable": true,
+      "language": "en",
+      "category": "literal",
+      "score": 21.875,
+      "passage_scores": [
+        21.875
+      ],
+      "truncated_passages": 0,
+      "original_pair_tokens": [
+        168
+      ]
+    },
+    {
+      "id": "work-expense-2",
+      "answerable": true,
+      "language": "en",
+      "category": "semantic_only",
+      "score": 16.5,
+      "passage_scores": [
+        16.5
+      ],
+      "truncated_passages": 0,
+      "original_pair_tokens": [
+        170
+      ]
+    },
+    {
+      "id": "work-expense-3",
+      "answerable": false,
+      "language": "en",
+      "category": "missing_field",
+      "score": -6.0,
+      "passage_scores": [
+        -6.0
+      ],
+      "truncated_passages": 0,
+      "original_pair_tokens": [
+        168
+      ]
+    },
+    {
+      "id": "work-expense-4",
+      "answerable": false,
+      "language": "en",
+      "category": "wrong_scope",
+      "score": 19.5,
+      "passage_scores": [
+        19.5
+      ],
+      "truncated_passages": 0,
+      "original_pair_tokens": [
+        169
+      ]
+    },
+    {
+      "id": "work-release-1",
+      "answerable": true,
+      "language": "en",
+      "category": "literal",
+      "score": 19.75,
+      "passage_scores": [
+        19.75
+      ],
+      "truncated_passages": 0,
+      "original_pair_tokens": [
+        166
+      ]
+    },
+    {
+      "id": "work-release-2",
+      "answerable": true,
+      "language": "en",
+      "category": "semantic_only",
+      "score": 18.25,
+      "passage_scores": [
+        18.25
+      ],
+      "truncated_passages": 0,
+      "original_pair_tokens": [
+        172
+      ]
+    },
+    {
+      "id": "work-release-3",
+      "answerable": false,
+      "language": "en",
+      "category": "missing_field",
+      "score": 1.25,
+      "passage_scores": [
+        1.25
+      ],
+      "truncated_passages": 0,
+      "original_pair_tokens": [
+        168
+      ]
+    },
+    {
+      "id": "work-release-4",
+      "answerable": false,
+      "language": "en",
+      "category": "wrong_scope",
+      "score": 0.0,
+      "passage_scores": [
+        0.0
+      ],
+      "truncated_passages": 0,
+      "original_pair_tokens": [
+        170
+      ]
+    },
+    {
+      "id": "work-courier-1",
+      "answerable": true,
+      "language": "en",
+      "category": "literal",
+      "score": 21.25,
+      "passage_scores": [
+        21.25
+      ],
+      "truncated_passages": 0,
+      "original_pair_tokens": [
+        163
+      ]
+    },
+    {
+      "id": "work-courier-2",
+      "answerable": true,
+      "language": "en",
+      "category": "semantic_only",
+      "score": 10.75,
+      "passage_scores": [
+        10.75
+      ],
+      "truncated_passages": 0,
+      "original_pair_tokens": [
+        167
+      ]
+    },
+    {
+      "id": "work-courier-3",
+      "answerable": false,
+      "language": "en",
+      "category": "missing_field",
+      "score": -5.5,
+      "passage_scores": [
+        -5.5
+      ],
+      "truncated_passages": 0,
+      "original_pair_tokens": [
+        163
+      ]
+    },
+    {
+      "id": "work-courier-4",
+      "answerable": false,
+      "language": "en",
+      "category": "wrong_scope",
+      "score": 15.75,
+      "passage_scores": [
+        15.75
+      ],
+      "truncated_passages": 0,
+      "original_pair_tokens": [
+        162
+      ]
+    },
+    {
+      "id": "work-office-1",
+      "answerable": true,
+      "language": "zh",
+      "category": "literal",
+      "score": 22.75,
+      "passage_scores": [
+        22.75
+      ],
+      "truncated_passages": 0,
+      "original_pair_tokens": [
+        170
+      ]
+    },
+    {
+      "id": "work-office-2",
+      "answerable": true,
+      "language": "zh",
+      "category": "semantic_only",
+      "score": 19.375,
+      "passage_scores": [
+        19.375
+      ],
+      "truncated_passages": 0,
+      "original_pair_tokens": [
+        181
+      ]
+    },
+    {
+      "id": "work-office-3",
+      "answerable": false,
+      "language": "zh",
+      "category": "missing_field",
+      "score": -4.25,
+      "passage_scores": [
+        -4.25
+      ],
+      "truncated_passages": 0,
+      "original_pair_tokens": [
+        172
+      ]
+    },
+    {
+      "id": "work-office-4",
+      "answerable": false,
+      "language": "zh",
+      "category": "wrong_scope",
+      "score": 20.125,
+      "passage_scores": [
+        20.125
+      ],
+      "truncated_passages": 0,
+      "original_pair_tokens": [
+        170
+      ]
+    },
+    {
+      "id": "work-purchase-1",
+      "answerable": true,
+      "language": "zh",
+      "category": "literal",
+      "score": 21.875,
+      "passage_scores": [
+        21.875
+      ],
+      "truncated_passages": 0,
+      "original_pair_tokens": [
+        180
+      ]
+    },
+    {
+      "id": "work-purchase-2",
+      "answerable": true,
+      "language": "zh",
+      "category": "semantic_only",
+      "score": 19.125,
+      "passage_scores": [
+        19.125
+      ],
+      "truncated_passages": 0,
+      "original_pair_tokens": [
+        186
+      ]
+    },
+    {
+      "id": "work-purchase-3",
+      "answerable": false,
+      "language": "zh",
+      "category": "missing_field",
+      "score": -7.0,
+      "passage_scores": [
+        -7.0
+      ],
+      "truncated_passages": 0,
+      "original_pair_tokens": [
+        182
+      ]
+    },
+    {
+      "id": "work-purchase-4",
+      "answerable": false,
+      "language": "zh",
+      "category": "wrong_scope",
+      "score": 16.5,
+      "passage_scores": [
+        16.5
+      ],
+      "truncated_passages": 0,
+      "original_pair_tokens": [
+        179
+      ]
+    },
+    {
+      "id": "work-returns-1",
+      "answerable": true,
+      "language": "zh",
+      "category": "literal",
+      "score": 21.875,
+      "passage_scores": [
+        21.875
+      ],
+      "truncated_passages": 0,
+      "original_pair_tokens": [
+        172
+      ]
+    },
+    {
+      "id": "work-returns-2",
+      "answerable": true,
+      "language": "zh",
+      "category": "semantic_only",
+      "score": 19.375,
+      "passage_scores": [
+        19.375
+      ],
+      "truncated_passages": 0,
+      "original_pair_tokens": [
+        184
+      ]
+    },
+    {
+      "id": "work-returns-3",
+      "answerable": false,
+      "language": "zh",
+      "category": "missing_field",
+      "score": 15.25,
+      "passage_scores": [
+        15.25
+      ],
+      "truncated_passages": 0,
+      "original_pair_tokens": [
+        173
+      ]
+    },
+    {
+      "id": "work-returns-4",
+      "answerable": false,
+      "language": "zh",
+      "category": "wrong_scope",
+      "score": 20.875,
+      "passage_scores": [
+        20.875
+      ],
+      "truncated_passages": 0,
+      "original_pair_tokens": [
+        177
+      ]
+    },
+    {
+      "id": "work-legal-1",
+      "answerable": true,
+      "language": "zh",
+      "category": "literal",
+      "score": 22.375,
+      "passage_scores": [
+        22.375
+      ],
+      "truncated_passages": 0,
+      "original_pair_tokens": [
+        182
+      ]
+    },
+    {
+      "id": "work-legal-2",
+      "answerable": true,
+      "language": "zh",
+      "category": "semantic_only",
+      "score": 21.0,
+      "passage_scores": [
+        21.0
+      ],
+      "truncated_passages": 0,
+      "original_pair_tokens": [
+        184
+      ]
+    },
+    {
+      "id": "work-legal-3",
+      "answerable": false,
+      "language": "zh",
+      "category": "missing_field",
+      "score": 19.125,
+      "passage_scores": [
+        19.125
+      ],
+      "truncated_passages": 0,
+      "original_pair_tokens": [
+        173
+      ]
+    },
+    {
+      "id": "work-legal-4",
+      "answerable": false,
+      "language": "zh",
+      "category": "wrong_scope",
+      "score": 21.75,
+      "passage_scores": [
+        21.75
+      ],
+      "truncated_passages": 0,
+      "original_pair_tokens": [
+        179
+      ]
+    }
+  ],
+  "scope": "Synthetic relevance admission; no semantic entailment or production quality claim",
+  "quality_gate": {
+    "passed": false,
+    "required_positive_retained": 15,
+    "required_negative_refused": 13,
+    "required_semantic_only_retained": 8,
+    "no_retuning": true
+  }
+}
