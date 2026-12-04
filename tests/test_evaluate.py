@@ -200,3 +200,102 @@ def test_frozen_qwen_report_has_reproducible_reference_attribution():
         assert summary["reference_removals"]["cases"] == 3
         assert summary["reference_removals"]["document_occurrences"] == 5
         assert summary["reference_removals"]["by_cause"]["admission_refusal"] == {"cases": 3, "document_occurrences": 5}
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("partial_source_span", [False, True])
+def test_evaluation_verifies_prefix_and_offsets_of_real_budget_truncated_citation(monkeypatch, partial_source_span):
+    from functools import partial
+
+    from rags import evaluate
+    from rags.admission import PassageScores
+
+    profile = Path(__file__).resolve().parents[1] / "profiles" / "admission-qwen-v03.json"
+    monkeypatch.setattr(evaluate, "Settings", partial(evaluate.Settings, context_budget=650,
+                                                      output_budget=128, envelope_budget=64))
+    evidence = []
+
+    class AcceptScorer:
+        def verify(self, profile):
+            pass
+
+        def score(self, question, passages):
+            evidence.extend(passages)
+            return PassageScores(tuple(20. for _ in passages), (), tuple(map(len, passages)))
+
+    monkeypatch.setattr("rags.admission.scorer_for", lambda *args, **kwargs: AcceptScorer())
+    ingest = evaluate.RAGService.ingest
+    def ingest_profile(self, *args, **kwargs):
+        result = ingest(self, *args, **kwargs)
+        if partial_source_span:
+            # Legacy source intervals may retain a known start without a verified end.
+            with self.store.connect() as db:
+                db.execute("UPDATE chunks SET end_char = NULL WHERE role = 'leaf'")
+        return result
+    monkeypatch.setattr(evaluate.RAGService, "ingest", ingest_profile)
+    query = evaluate.RAGService.query
+    outputs = []
+    def record_query(self, *args, **kwargs):
+        response = query(self, *args, **kwargs)
+        outputs.append(response)
+        return response
+    monkeypatch.setattr(evaluate.RAGService, "query", record_query)
+
+    body = "工廠使用 copper 標籤。 " * 80
+    data = {"documents": [{"id": "copper", "title": "Copper", "text": body,
+                           "chunking": {"strategy": "fixed", "max_tokens": 4096, "overlap_tokens": 0}}],
+            "cases": [{"id": "tags", "question": "copper?", "relevant_document_ids": ["copper"]}]}
+    report = run(data, ["sparse"], k=1, generate=True, admission_profile=str(profile))["sparse"]
+    response, = outputs
+    citation, = response["citations"]
+    assert response["budget"]["truncated_ids"] == [citation["chunk_id"]]
+    assert citation["text"] == evidence[0] and body.startswith(citation["text"]) and len(citation["text"]) < len(body)
+    assert citation["start_char"] == 0
+    assert citation["end_char"] == (None if partial_source_span else len(citation["text"]))
+    assert report["valid_citation_records"] == report["citation_records_checked"] == 1
+
+
+@pytest.mark.unit
+def test_citation_validator_rejects_modified_text_offsets_and_unsupported_truncation():
+    from rags.evaluate import _valid_citation
+
+    source = {"id": "c", "document_id": "d", "revision": "r", "profile_id": "p", "role": "leaf",
+              "content": "開門 at noon", "start_char": 10, "end_char": 20}
+    excerpt = "開門 at"
+    citation = {"chunk_id": "c", "document_id": "d", "revision": "r", "profile_id": "p",
+                "text": excerpt, "start_char": 10, "end_char": 15}
+    assert _valid_citation(source, citation, excerpt)
+    assert not _valid_citation(source, citation, None)
+    assert not _valid_citation(source, citation, "門 at")
+    for changes in ({"text": "開人 at"}, {"text": "門 at", "start_char": 11},
+                    {"text": "開門", "end_char": 12}, {"end_char": 20}, {"end_char": None},
+                    {"end_char": 15.0}, {"start_char": None}, {"document_id": "other"},
+                    {"revision": "old"}, {"profile_id": "new"}, {"chunk_id": "other"}):
+        assert not _valid_citation(source, citation | changes, excerpt)
+    for start, end in ((10, None), (None, 20), (None, None), (10, 50)):
+        partial = source | {"start_char": start, "end_char": end}
+        returned = citation | {"start_char": start, "end_char": None}
+        assert _valid_citation(partial, returned, excerpt)
+        assert not _valid_citation(partial, returned | {"end_char": 15}, excerpt)
+        assert not _valid_citation(partial, {k: v for k, v in returned.items() if k != "end_char"}, excerpt)
+
+
+@pytest.mark.unit
+def test_evaluation_requires_truncation_for_the_exact_included_source():
+    from types import SimpleNamespace
+
+    from rags.evaluate import _packed_prefixes
+    from rags.tokenization import ContextItem
+
+    packed = SimpleNamespace(items=[ContextItem("c", "retained")], included_ids=["c"],
+                             truncated_ids=["c"], dropped_ids=["d"])
+    service = SimpleNamespace(admission=SimpleNamespace(profile={"threshold": .8}),
+                              _evidence=lambda *args: packed)
+    budget = {"included_ids": ["c"], "truncated_ids": ["c"], "dropped_ids": ["d"]}
+    result = {"budget": budget, "citations": [{"chunk_id": "c"}],
+              "retrieval_diagnostics": {"candidate_ids": ["c", "d"]}}
+    authorized = {"c": {"id": "c"}, "d": {"id": "d"}}
+    assert _packed_prefixes(service, "question", result, authorized) == {"c": "retained"}
+    for change in ({"truncated_ids": ["d"]}, {"truncated_ids": []}, {"included_ids": []}, {"dropped_ids": []}):
+        assert not _packed_prefixes(service, "question", result | {"budget": budget | change}, authorized)
+    assert not _packed_prefixes(service, "question", result, {"d": {"id": "d"}})

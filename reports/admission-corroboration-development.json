@@ -1,0 +1,456 @@
+{
+  "schema": "corroboration-development-v1",
+  "cases_digest": "938df635f0816013db01d48e66e4701fb272d1917eb6a05405c51c0844ba0a4e",
+  "threshold": 0.4743978838440918,
+  "metrics": {
+    "cases": 24,
+    "positive": 12,
+    "negative": 12,
+    "positive_retained": 11,
+    "negative_refused": 10,
+    "false_refusals": 1,
+    "positive_retention": 0.9166666666666666,
+    "refusal_recall": 0.8333333333333334,
+    "refusal_precision": 0.9090909090909091,
+    "false_refusal_rate": 0.08333333333333333,
+    "abstentions": 11,
+    "abstention_rate": 0.4583333333333333,
+    "semantic_only_positive": 6,
+    "semantic_only_retained": 5
+  },
+  "development_misses": [
+    "v2-newdev-zh-terrace",
+    "v2-newdev-en-reedbed",
+    "v2-newdev-zh-scales"
+  ],
+  "eligibility": {
+    "calibration_quality": true,
+    "development_quality": true,
+    "native_parity": true,
+    "native_window_limit": true,
+    "cpu_threads": true,
+    "cold_start": true,
+    "peak_rss": true,
+    "maximum_source_seconds": false,
+    "median_source_seconds": true
+  },
+  "native": {
+    "started_utc": "2026-12-04T11:42:44.522199+00:00",
+    "threshold": 0.4743978838440918,
+    "development": [
+      {
+        "id": "v2-newdev-en-signal",
+        "passages": [
+          {
+            "qwen_score": 0.0,
+            "span_margin": null,
+            "span_windows": 0,
+            "span_truncated": false,
+            "score": 0.0,
+            "elapsed_seconds": 5.455364536,
+            "peak_rss_bytes": 3846512640
+          }
+        ],
+        "score": 0.0,
+        "accepted": false
+      },
+      {
+        "id": "v2-newdev-en-winder",
+        "passages": [
+          {
+            "qwen_score": 0.9964063974185798,
+            "span_margin": -9.859025359153748,
+            "span_windows": 1,
+            "span_truncated": false,
+            "score": 0.014286120877960226,
+            "elapsed_seconds": 12.596965609,
+            "peak_rss_bytes": 3897839616
+          }
+        ],
+        "score": 0.014286120877960226,
+        "accepted": false
+      },
+      {
+        "id": "v2-newdev-zh-paper",
+        "passages": [
+          {
+            "qwen_score": 0.999988521231873,
+            "span_margin": 2.8476064205169678,
+            "span_windows": 1,
+            "span_truncated": false,
+            "score": 0.9999878556672129,
+            "elapsed_seconds": 11.755513715,
+            "peak_rss_bytes": 3897839616
+          }
+        ],
+        "score": 0.9999878556672129,
+        "accepted": true
+      },
+      {
+        "id": "v2-newdev-zh-rapids",
+        "passages": [
+          {
+            "qwen_score": 0.9999999970010391,
+            "span_margin": 7.840254783630371,
+            "span_windows": 1,
+            "span_truncated": false,
+            "score": 0.9999999969998589,
+            "elapsed_seconds": 25.497032428,
+            "peak_rss_bytes": 3897839616
+          }
+        ],
+        "score": 0.9999999969998589,
+        "accepted": true
+      },
+      {
+        "id": "v2-newdev-en-kestrel",
+        "passages": [
+          {
+            "qwen_score": 0.0,
+            "span_margin": null,
+            "span_windows": 0,
+            "span_truncated": false,
+            "score": 0.0,
+            "elapsed_seconds": 6.798862844,
+            "peak_rss_bytes": 3897839616
+          }
+        ],
+        "score": 0.0,
+        "accepted": false
+      },
+      {
+        "id": "v2-newdev-en-mantel",
+        "passages": [
+          {
+            "qwen_score": 0.9998766054240137,
+            "span_margin": -1.0832597613334656,
+            "span_windows": 1,
+            "span_truncated": false,
+            "score": 0.999512239358245,
+            "elapsed_seconds": 31.785765909,
+            "peak_rss_bytes": 3897839616
+          }
+        ],
+        "score": 0.999512239358245,
+        "accepted": true
+      },
+      {
+        "id": "v2-newdev-en-pearl",
+        "passages": [
+          {
+            "qwen_score": 0.999999999683912,
+            "span_margin": 7.396743178367615,
+            "span_windows": 1,
+            "span_truncated": false,
+            "score": 0.9999999996837181,
+            "elapsed_seconds": 151.819014965,
+            "peak_rss_bytes": 3897839616
+          }
+        ],
+        "score": 0.9999999996837181,
+        "accepted": true
+      },
+      {
+        "id": "v2-newdev-zh-slope",
+        "passages": [
+          {
+            "qwen_score": 0.0,
+            "span_margin": null,
+            "span_windows": 0,
+            "span_truncated": false,
+            "score": 0.0,
+            "elapsed_seconds": 5.189295409,
+            "peak_rss_bytes": 3897839616
+          }
+        ],
+        "score": 0.0,
+        "accepted": false
+      },
+      {
+        "id": "v2-newdev-zh-basalt",
+        "passages": [
+          {
+            "qwen_score": 0.0,
+            "span_margin": null,
+            "span_windows": 0,
+            "span_truncated": false,
+            "score": 0.0,
+            "elapsed_seconds": 4.874865281,
+            "peak_rss_bytes": 3897839616
+          }
+        ],
+        "score": 0.0,
+        "accepted": false
+      },
+      {
+        "id": "v2-newdev-zh-harbor",
+        "passages": [
+          {
+            "qwen_score": 0.0,
+            "span_margin": null,
+            "span_windows": 0,
+            "span_truncated": false,
+            "score": 0.0,
+            "elapsed_seconds": 5.609596591,
+            "peak_rss_bytes": 3897839616
+          }
+        ],
+        "score": 0.0,
+        "accepted": false
+      },
+      {
+        "id": "v2-newdev-en-dipper",
+        "passages": [
+          {
+            "qwen_score": 0.9999999995400946,
+            "span_margin": 7.319406747817993,
+            "span_windows": 1,
+            "span_truncated": false,
+            "score": 0.9999999995397898,
+            "elapsed_seconds": 13.954473184,
+            "peak_rss_bytes": 3897839616
+          }
+        ],
+        "score": 0.9999999995397898,
+        "accepted": true
+      },
+      {
+        "id": "v2-newdev-en-vellum",
+        "passages": [
+          {
+            "qwen_score": 0.9465966702001757,
+            "span_margin": -3.5858184099197388,
+            "span_windows": 1,
+            "span_truncated": false,
+            "score": 0.3234076592488231,
+            "elapsed_seconds": 12.16633905,
+            "peak_rss_bytes": 3897839616
+          }
+        ],
+        "score": 0.3234076592488231,
+        "accepted": false
+      },
+      {
+        "id": "v2-newdev-en-orchid",
+        "passages": [
+          {
+            "qwen_score": 0.999999999868235,
+            "span_margin": 2.1800711154937744,
+            "span_windows": 1,
+            "span_truncated": false,
+            "score": 0.9999999998533411,
+            "elapsed_seconds": 45.287176555,
+            "peak_rss_bytes": 3897839616
+          }
+        ],
+        "score": 0.9999999998533411,
+        "accepted": true
+      },
+      {
+        "id": "v2-newdev-zh-mirror",
+        "passages": [
+          {
+            "qwen_score": 0.0,
+            "span_margin": null,
+            "span_windows": 0,
+            "span_truncated": false,
+            "score": 0.0,
+            "elapsed_seconds": 8.658542814,
+            "peak_rss_bytes": 3897839616
+          }
+        ],
+        "score": 0.0,
+        "accepted": false
+      },
+      {
+        "id": "v2-newdev-zh-terrace",
+        "passages": [
+          {
+            "qwen_score": 0.0,
+            "span_margin": null,
+            "span_windows": 0,
+            "span_truncated": false,
+            "score": 0.0,
+            "elapsed_seconds": 5.958575912,
+            "peak_rss_bytes": 3897839616
+          }
+        ],
+        "score": 0.0,
+        "accepted": false
+      },
+      {
+        "id": "v2-newdev-en-reedbed",
+        "passages": [
+          {
+            "qwen_score": 0.9999999991407833,
+            "span_margin": 1.7251935005187988,
+            "span_windows": 1,
+            "span_truncated": false,
+            "score": 0.9999999989877236,
+            "elapsed_seconds": 14.015204647,
+            "peak_rss_bytes": 3897839616
+          }
+        ],
+        "score": 0.9999999989877236,
+        "accepted": true
+      },
+      {
+        "id": "v2-newdev-zh-trolley",
+        "passages": [
+          {
+            "qwen_score": 0.0,
+            "span_margin": null,
+            "span_windows": 0,
+            "span_truncated": false,
+            "score": 0.0,
+            "elapsed_seconds": 7.6111308,
+            "peak_rss_bytes": 3897839616
+          }
+        ],
+        "score": 0.0,
+        "accepted": false
+      },
+      {
+        "id": "v2-newdev-zh-spore",
+        "passages": [
+          {
+            "qwen_score": 0.9999999998506905,
+            "span_margin": 7.2973668575286865,
+            "span_windows": 1,
+            "span_truncated": false,
+            "score": 0.9999999998505894,
+            "elapsed_seconds": 21.548497646,
+            "peak_rss_bytes": 3897839616
+          }
+        ],
+        "score": 0.9999999998505894,
+        "accepted": true
+      },
+      {
+        "id": "v2-newdev-en-paint",
+        "passages": [
+          {
+            "qwen_score": 0.9999999973534264,
+            "span_margin": 1.0428199768066406,
+            "span_windows": 1,
+            "span_truncated": false,
+            "score": 0.9999999964206168,
+            "elapsed_seconds": 30.613059281,
+            "peak_rss_bytes": 3897839616
+          }
+        ],
+        "score": 0.9999999964206168,
+        "accepted": true
+      },
+      {
+        "id": "v2-newdev-zh-spring",
+        "passages": [
+          {
+            "qwen_score": 0.999999999868235,
+            "span_margin": 2.352142095565796,
+            "span_windows": 1,
+            "span_truncated": false,
+            "score": 0.9999999998556955,
+            "elapsed_seconds": 69.906791676,
+            "peak_rss_bytes": 3897839616
+          }
+        ],
+        "score": 0.9999999998556955,
+        "accepted": true
+      },
+      {
+        "id": "v2-newdev-en-grain",
+        "passages": [
+          {
+            "qwen_score": 0.9999992661790194,
+            "span_margin": 8.945977568626404,
+            "span_windows": 1,
+            "span_truncated": false,
+            "score": 0.9999992660834318,
+            "elapsed_seconds": 12.561062828,
+            "peak_rss_bytes": 3897839616
+          }
+        ],
+        "score": 0.9999992660834318,
+        "accepted": true
+      },
+      {
+        "id": "v2-newdev-zh-dial",
+        "passages": [
+          {
+            "qwen_score": 0.9999921107374138,
+            "span_margin": 0.5098394155502319,
+            "span_windows": 1,
+            "span_truncated": false,
+            "score": 0.9999873725691176,
+            "elapsed_seconds": 14.305705154,
+            "peak_rss_bytes": 3897839616
+          }
+        ],
+        "score": 0.9999873725691176,
+        "accepted": true
+      },
+      {
+        "id": "v2-newdev-zh-scales",
+        "passages": [
+          {
+            "qwen_score": 0.9999999865595903,
+            "span_margin": -1.39565908908844,
+            "span_windows": 1,
+            "span_truncated": false,
+            "score": 0.9999999322921274,
+            "elapsed_seconds": 17.017659878,
+            "peak_rss_bytes": 3897839616
+          }
+        ],
+        "score": 0.9999999322921274,
+        "accepted": true
+      },
+      {
+        "id": "v2-newdev-en-barometer",
+        "passages": [
+          {
+            "qwen_score": 0.0,
+            "span_margin": null,
+            "span_windows": 0,
+            "span_truncated": false,
+            "score": 0.0,
+            "elapsed_seconds": 4.88837707,
+            "peak_rss_bytes": 3897839616
+          }
+        ],
+        "score": 0.0,
+        "accepted": false
+      }
+    ],
+    "complete": true,
+    "threads": {
+      "intraop": 2,
+      "interop": 2
+    },
+    "init_elapsed_seconds": 18.24953407,
+    "init_peak_rss": 1727967232,
+    "cold": {
+      "id": "cal-zh-baking-positive-literal",
+      "passages": [
+        {
+          "qwen_score": 0.9999999995400946,
+          "span_margin": 7.9354407787323,
+          "span_windows": 1,
+          "span_truncated": false,
+          "score": 0.99999999953993,
+          "elapsed_seconds": 13.871520811,
+          "peak_rss_bytes": 3846512640
+        }
+      ],
+      "score": 0.99999999953993,
+      "accepted": true
+    },
+    "cold_elapsed_seconds": 32.122222668,
+    "cold_peak_rss_bytes": 3846512640,
+    "elapsed_seconds": 572.062054733,
+    "peak_rss_bytes": 3897839616,
+    "maximum_seconds_per_source": 151.819014965,
+    "median_seconds_per_source": 12.5790142185
+  }
+}
