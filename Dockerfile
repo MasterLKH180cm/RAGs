@@ -6,15 +6,33 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 RAGS_ENV=production \
     PATH="/app/.venv/bin:$PATH"
 WORKDIR /app
 COPY pyproject.toml uv.lock ./
+COPY requirements/torch-cpu.txt /tmp/rags-torch-cpu.txt
 ARG RAGS_EXTRAS=postgres,pdf,mcp,vision
 RUN --mount=type=cache,target=/root/.cache/uv \
-    set --; for extra in $(printf '%s' "$RAGS_EXTRAS" | tr ',' ' '); do set -- "$@" --extra "$extra"; done; \
-    uv sync --locked --no-dev --no-install-project "$@"
+    set -eu; set --; cpu_admission=false; \
+    for extra in $(printf '%s' "$RAGS_EXTRAS" | tr ',' ' '); do \
+      set -- "$@" --extra "$extra"; \
+      if [ "$extra" = answerability ]; then cpu_admission=true; fi; \
+    done; \
+    if [ "$cpu_admission" = true ]; then \
+      test "$(uname -m)" = x86_64 || { echo "The CPU answerability image requires Linux x86-64" >&2; exit 1; }; \
+      uv export --locked --no-dev --no-emit-project --no-annotate --prune torch "$@" \
+        --output-file /tmp/rags-image-deps.txt --quiet; \
+      uv venv .venv; \
+      uv pip sync --python .venv/bin/python --torch-backend cpu --require-hashes \
+        /tmp/rags-image-deps.txt /tmp/rags-torch-cpu.txt; \
+    else \
+      uv sync --locked --no-dev --no-install-project "$@"; \
+    fi
 COPY README.md ./
 COPY rags ./rags
 RUN --mount=type=cache,target=/root/.cache/uv \
     set --; for extra in $(printf '%s' "$RAGS_EXTRAS" | tr ',' ' '); do set -- "$@" --extra "$extra"; done; \
-    uv sync --locked --no-dev --no-editable "$@" \
+    if [ -f /tmp/rags-image-deps.txt ]; then \
+      uv pip install --python .venv/bin/python --no-deps . && uv pip check --python .venv/bin/python; \
+    else \
+      uv sync --locked --no-dev --no-editable "$@"; \
+    fi \
     && useradd --uid 10001 --create-home appuser \
     && mkdir -p /app/data && chown appuser:appuser /app/data
 USER appuser

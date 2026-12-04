@@ -509,6 +509,8 @@ jobs:
         with:
           path: /tmp/rags-answerability-models
           key: qwen-1.7b-70d244cc-v03-${{ runner.os }}
+      - name: Verify the CPU admission image and offline HTTP query
+        run: bash scripts/ci_admission_image.sh
       - name: Install reproduced CPU answerability runtime
         run: bash scripts/install-answerability.sh "$RUNNER_TEMP/admission-venv"
       - name: Fetch and verify the pinned public checkpoint

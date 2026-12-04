@@ -41,3 +41,49 @@ To verify the frozen profile against the original held-out and retrieval suites,
   --cache-dir /srv/rags/models \
   --report reports/local-qwen-qualification.json --enforce-quality
 ```
+
+## Docker Compose deployment
+
+The optional `answerability` extra selects a Linux x86-64, Python 3.12 CPU build. The image must include the chosen extras, the exact CPU Torch build and the matching Transformers runtime. The deployment must let its service account verify the checkpoint in the persistent model cache before an offline query. The standalone and paired Compose services use the same RAGs image build and profile mount.
+
+From the directory containing the Compose file, choose a reviewed Qwen CPU profile and copy it into the existing read-only configuration mount. This example uses the source-grounded v1 compatibility profile. In the standalone RAGs checkout set `rag_source=.`. In the paired Agentic checkout set `rag_source=../RAGs`.
+
+```bash
+rag_source=.
+mkdir -p data/config
+cp "$rag_source/profiles/admission-qwen-grounded-v1.json" data/config/rag-admission.json
+python3 - <<'PY'
+import json
+from pathlib import Path
+profile = json.loads(Path("data/config/rag-admission.json").read_text())
+print("AGENT_RAG_ADMISSION_PROFILE_IDS_JSON='" + json.dumps([profile["profile_id"]]) + "'")
+PY
+```
+
+Set these values in the active deployment’s `.env`. Include any other extras the service already needs. Keep `admission_scoring` enabled in custom RAG feature configurations. The default configuration enables it.
+
+```dotenv
+RAGS_EXTRAS=postgres,pdf,mcp,vision,answerability
+RAGS_ADMISSION_POLICY=calibrated_required
+RAGS_ADMISSION_PROFILE=/app/config/rag-admission.json
+RAGS_MODEL_CACHE=/app/data/models
+```
+
+For paired Agentic deployments, also set `AGENT_RAG_ADMISSION_POLICY=calibrated_required` and copy the generated `AGENT_RAG_ADMISSION_PROFILE_IDS_JSON` line into the paired `.env`. Each new Agentic workflow snapshots that allowlist. Existing runs retain their original snapshot. The managed `mcp.call` path identifies external-tool observations separately. Agentic’s `rag.search` enforces its trusted RAG admission contract.
+
+Rebuild the RAGs service when the extras change. The prewarm command runs as image user 10001 with network access to Hugging Face and verifies the selected profile against the pinned checkpoint and installed runtime. It stores public weights in the existing `rag-data` volume. Subsequent service queries load that snapshot offline.
+
+```bash
+docker compose build rags
+docker compose run --rm --no-deps -T rags python - <<'PY'
+import os
+from rags.admission import load_profile
+from rags.answerability import AnswerabilityScorer
+profile = load_profile(os.environ["RAGS_ADMISSION_PROFILE"])
+AnswerabilityScorer.from_profile(profile, os.environ["RAGS_MODEL_CACHE"], allow_download=True)
+print("Verified", profile["profile_id"])
+PY
+docker compose up -d --force-recreate rags
+```
+
+In the paired checkout also run `docker compose up -d --force-recreate api worker` to load their policy and allowlist. To change a deployed profile, repeat the copy, ID lookup, prewarm and service recreation. The CPU image was validated for Linux x86-64. It installs the selected application extras from `uv.lock`, replaces the GPU Torch dependency tree with a hash-checked CPU closure and uses the profile’s own checkpoint and runtime identity checks. [CPU dependency hashes](../requirements/torch-cpu.txt) · [RAGs standalone Compose](../compose.yaml)
