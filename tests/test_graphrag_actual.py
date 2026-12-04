@@ -71,7 +71,8 @@ def test_actual_standard_index_communities_local_graph_retrieval_and_duplicate_l
             "not_verified": ["trained_generation_quality", "paper_benchmark_reproduction", "global_search", "drift_search"],
             "python": platform.python_version(), "elapsed_seconds": elapsed,
             "runtime_versions": {name: importlib.metadata.version(name) for name in (
-                "graphrag", "graphrag-llm", "graspologic-native", "lancedb", "pandas", "fastembed", "onnxruntime", "tiktoken")},
+                "graphrag", "graphrag-llm", "graspologic-native", "lancedb", "pandas", "fastembed", "onnxruntime", "tiktoken",
+                "litellm", "nltk")},
             "embedding_artifacts_sha256": {name: hashlib.sha256((root / name).read_bytes()).hexdigest() for name in files},
             "checks": {"full_standard_pipeline": True, "original_source_projection": True,
                        "duplicate_source_ids_preserved": True, "isolated_replacement_snapshot": True,

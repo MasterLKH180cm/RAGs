@@ -1,0 +1,42 @@
+# Microsoft GraphRAG dependency build
+
+The RAGs full GraphRAG worker uses Microsoft's standard index pipeline, community reports, graph-based local search and authenticated application model adapters. Its pinned upstream 3.3.0 distributions constrain LiteLLM and NLTK to versions with known advisories. The research worker needs a coherent install that retains the original algorithm.
+
+## Acceptance
+
+- Verify the immutable published wheels by SHA-256 before reading their sources. Issue PEP 440 local versions of the two packages with changed dependency requirements.
+- Keep the original package, license, entry point and wheel metadata payloads byte-identical except for their distribution versions, dependency declarations and corresponding RECORD. Produce reproducible wheel hashes with the Python standard library.
+- Install the complete dependency closure under hash checking and run the package manager's consistency check. Enforce the selected distributions at GraphRAG startup, while retaining source fingerprints for the original Microsoft algorithm.
+- Validate the fixed dependency versions against the advisory database. Run the real standard index, community extraction, local search and HTTP lifecycle gates.
+
+## Install the worker
+
+Run this from the repository root on Linux with Python 3.12, uv and curl installed. The same command upgrades an existing dedicated worker and reconciles its packages with the lock.
+
+```bash
+bash scripts/install_research.sh full_graphrag .venv-graph
+uv pip check --python .venv-graph/bin/python
+```
+
+The installer fetches two immutable public release artifacts, verifies their SHA-256 values, and creates downstream wheels in the environment’s `graphrag-wheelhouse` directory. The hash-checked requirements file binds installation to their exact resulting bytes. Installed package metadata and the resolver agree on the following requirements.
+
+| Distribution | Installed version | Dependency declarations changed |
+| --- | --- | --- |
+| `graphrag` | `3.3.0+rags.1` | `graphrag-llm==3.3.0+rags.1` and `nltk==3.10.4` |
+| `graphrag-llm` | `3.3.0+rags.1` | `litellm==1.110.2` |
+
+For an offline rebuild of the two downstream wheels, place the original `graphrag-3.3.0-py3-none-any.whl` and `graphrag_llm-3.3.0-py3-none-any.whl` in one directory. The same digest checks apply. Regenerating the broader dependency lock also needs access to its package index or a populated local cache.
+
+```bash
+export GRAPHRAG_WHEELHOUSE="$PWD/.venv-graph/graphrag-wheelhouse"
+python3.12 scripts/build_graphrag_wheels.py --source-dir /path/to/original-wheels \
+  --destination "$GRAPHRAG_WHEELHOUSE"
+uv pip compile --python .venv-graph/bin/python --find-links "$GRAPHRAG_WHEELHOUSE" \
+  --generate-hashes requirements/research-full_graphrag.in -o requirements/research-full_graphrag.txt
+```
+
+## Verification on 2026-12-04
+
+The verification compared all 347 installed Python files across the two distributions with Microsoft's commit `5faaaf4f5685fa2056fa8c3bf9342cb089f2942f`. Independent builds produced identical wheel digests. All other upstream payloads, including license text, wheel metadata and entry points, matched byte for byte. The complete installed closure matched 149 locked releases. The environment also contained the installer’s pip and the editable RAGs application. uv reported compatible dependencies. OSV returned zero advisory matches for the locked PyPI releases at the recorded query time. [Wheel identities, package counts and evidence](../reports/graphrag-dependency-migration-20261204.json)
+
+All 10 actual upstream tests passed using Microsoft's standard indexing and local graph context, trained BGE embeddings, and deterministic generation fixtures. Ten HTTP lifecycle checks passed across authentication, source identity, tenant isolation, snapshots, deletion and deadlines. These tests cover the RAGs worker's configured standard pipeline. Other Microsoft CLI modes such as its NLP-based indexing, global search and DRIFT search are outside this verification. CI runs both gates after installing the worker with the command above. [Actual index and retrieval](../reports/graphrag-dependency-repair-direct.json) · [HTTP lifecycle](../reports/graphrag-dependency-repair-http.json)

@@ -14,12 +14,13 @@ command -v uv >/dev/null || { printf 'Install uv first: https://docs.astral.sh/u
 uv venv --python "$research_python" --seed --allow-existing "$research_venv"
 research_venv="$(cd "$research_venv" && pwd)"
 if [[ "$research_engine" == full_graphrag ]]; then
-  uv pip install --python "$research_venv/bin/python" --require-hashes -r "$research_repo/requirements/research-$research_engine.txt"
-elif [[ "$research_engine" == raptor || "$research_engine" == hipporag ]]; then
+  research_wheels="$research_venv/graphrag-wheelhouse"
+  "$research_python" "$research_repo/scripts/build_graphrag_wheels.py" --destination "$research_wheels"
+  uv pip sync --python "$research_venv/bin/python" --find-links "$research_wheels" --require-hashes \
+    "$research_repo/requirements/research-$research_engine.txt"
+elif [[ "$research_engine" == raptor || "$research_engine" == hipporag || "$research_engine" == crag ]]; then
   # These are dedicated workers. Reconcile upgrades too, including legacy CPU/model packages.
   uv pip sync --python "$research_venv/bin/python" --torch-backend cpu --require-hashes "$research_repo/requirements/research-$research_engine.txt"
-elif [[ "$research_engine" == crag ]]; then
-  uv pip install --python "$research_venv/bin/python" --torch-backend cpu --require-hashes -r "$research_repo/requirements/research-$research_engine.txt"
 else
   uv pip install --python "$research_venv/bin/python" --torch-backend cpu -r "$research_repo/requirements/research-$research_engine.txt"
 fi
