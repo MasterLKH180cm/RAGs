@@ -244,7 +244,7 @@ The historical Qwen v0.3 answerability profile passed 7 of 11 quality gates.
 Calibrated admission remains opt-in. Later profiles have their own measured
 retention, refusal and retrieval results. The local Qwen generation recipe has
 a separate benchmark. [Evidence admission results](docs/RESEARCH_REMEDIATION_RESULTS.md)
-The Qwen and XLM-R experiment reached its bilingual development targets and exceeded its CPU latency ceiling. [Measured resource limits and reproduction](docs/QWEN_XLM_CORROBORATION_SPEC.md)
+The Qwen and XLM-R experiment reached its bilingual development targets and exceeded its CPU latency ceiling. A second weight-loading implementation stopped during startup. Both remain research-only. [Measured resource limits and reproduction](docs/QWEN_XLM_CORROBORATION_SPEC.md)
 
 Use the [live benchmark contract](docs/MODEL_BENCHMARK_SPEC.md) for measured latency,
 throughput and quality; a missing-credential or hardware preflight is not a

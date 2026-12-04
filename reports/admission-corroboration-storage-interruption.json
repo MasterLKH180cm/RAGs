@@ -1,0 +1,82 @@
+{
+  "schema": "corroboration-storage-run-interruption-v1",
+  "code_tree": "9e970aa6d09791d28832efa4eec89b54542f8f3b",
+  "published_commit": "7e7147da5b9cd820165943eba8b9b2d73ffc117d",
+  "platform": "Linux x86_64 CPU",
+  "qwen_storage": "pread",
+  "threshold": 0.4743978838440918,
+  "outcome": "terminated_before_model_pair_ready_checkpoint",
+  "native_child_signal": 9,
+  "signal_name": "SIGKILL",
+  "cause": "undetermined",
+  "scope": "The registered native child ended during startup. The outer CLI returned its signed subprocess return code through the shell. The shell reported 247. Kernel child accounting covers the terminated attempt. There is no completed inference or active-weight placement measurement for the full-size pair.",
+  "last_native_checkpoint": {
+    "complete": false,
+    "development": []
+  },
+  "supervisor": {
+    "exit_status": 247,
+    "kernel_peak_rss_bytes": 3833004032,
+    "major_faults": 198,
+    "minor_faults": 962384,
+    "memory_before_launch": [
+      "MemTotal:       10206448 kB",
+      "MemAvailable:    5084704 kB",
+      "SwapTotal:             0 kB"
+    ]
+  },
+  "tiny_cpu_checkpoints": {
+    "tiny_exact": [
+      {
+        "identical_checkpoint_embedding_and_head": true,
+        "exact_tensors_logits_and_eos": true,
+        "native": {
+          "bytes": {
+            "file": 5760
+          },
+          "parameters": {
+            "file": 13
+          },
+          "input_output_alias": true
+        },
+        "pread": {
+          "bytes": {
+            "anonymous": 5760
+          },
+          "parameters": {
+            "anonymous": 13
+          },
+          "input_output_alias": true
+        }
+      },
+      {
+        "identical_checkpoint_embedding_and_head": false,
+        "exact_tensors_logits_and_eos": true,
+        "native": {
+          "bytes": {
+            "file": 6784
+          },
+          "parameters": {
+            "file": 14
+          },
+          "input_output_alias": false
+        },
+        "pread": {
+          "bytes": {
+            "anonymous": 6784
+          },
+          "parameters": {
+            "anonymous": 14
+          },
+          "input_output_alias": false
+        }
+      }
+    ]
+  },
+  "input_receipt_sha256": {
+    "last_native_checkpoint": "9aa3367bb99a9ecccc201aff8ae3a048c05a34da8501faccd67e0a681eace52d",
+    "supervisor": "1bbaad722047ae8dcb14f7c6c445e72a9bbf5e1f006944410a04843784640713",
+    "tiny_cpu_checkpoints": "1c6e6b25d41898133aea6974fd4cc35e37fcaf3854a7355df28d45e2bd402714"
+  },
+  "reserved_evaluation_started": false
+}

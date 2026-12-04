@@ -4,12 +4,14 @@ import hashlib
 import json
 import math
 import os
+import signal
 import statistics
 import subprocess
 import sys
 import time
 from datetime import UTC, datetime
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from rags.admission_eval import choose_threshold, gap_midpoint, outcome_metrics, read_dataset, write_new
 from scripts.qwen_draft_reader import QwenDraftReader
@@ -285,6 +287,83 @@ def native_run(cache, snapshot, threshold, started, *, qwen_storage="mapped", pr
     return report
 
 
+def last_checkpoint(progress):
+    if progress is None:
+        return None
+    path = Path(progress)
+    saved = {"path": str(path)}
+    try:
+        raw = path.read_bytes()
+    except FileNotFoundError:
+        return {**saved, "stage": "no_checkpoint_published"}
+    except OSError:
+        return {**saved, "stage": "unreadable_checkpoint"}
+    saved["sha256"] = hashlib.sha256(raw).hexdigest()
+    try:
+        data = json.loads(raw)
+        development = len(data["development"])
+        replay = data.get("storage", {}).get("calibration_replay")
+        training = len(replay["measurements"]) if replay else 0
+    except (KeyError, TypeError, ValueError, AttributeError):
+        return {**saved, "stage": "unreadable_checkpoint"}
+    if replay:
+        stage = "calibration_replayed" if replay.get("complete") else "calibration_replay"
+    elif data.get("complete"):
+        stage = "development_measured"
+    elif development or "cold" in data:
+        stage = "development"
+    elif "threads" in data:
+        stage = "models_loaded"
+    else:
+        stage = "before_first_model_measurement"
+    return {**saved, "stage": stage, "development_cases": development, "calibration_cases": training}
+
+
+def run_development_worker(command, output, progress, storage):
+    """Publish a native report, or record a Linux worker killed before completing it."""
+    environment = {**os.environ, "HF_HUB_OFFLINE": "1"}
+    if sys.platform != "linux":
+        return subprocess.call(command, env=environment)
+    target = Path(output)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    # The parent alone publishes this run. A kill while the child serializes a
+    # large report must not leave a partial JSON file at the final destination.
+    with TemporaryDirectory(dir=target.parent) as staging:
+        child_report = Path(staging) / "development.json"
+        with subprocess.Popen([*command, "--output", str(child_report)], env=environment) as worker:
+            try:
+                _, status, usage = os.wait4(worker.pid, 0)
+            except BaseException:
+                worker.kill()
+                raise
+            worker.returncode = os.waitstatus_to_exitcode(status)
+        if worker.returncode >= 0:
+            if worker.returncode == 0 and not child_report.is_file():
+                raise RuntimeError("The native worker exited successfully without a report")
+            # Only successful measurements and completed ineligible trials publish
+            # final reports. An ordinary exception can leave a partial staged file.
+            if worker.returncode in (0, 2) and child_report.is_file():
+                os.link(child_report, target)  # Same filesystem, exclusive publication.
+            return worker.returncode
+        number = -worker.returncode
+        code = 128 + number
+        try:
+            name = signal.Signals(number).name
+        except ValueError:
+            name = signal.strsignal(number)  # Linux can also deliver an unnamed real-time signal.
+        receipt = {"schema": "corroboration-interrupted-worker-v1", "complete": False,
+                   "qwen_storage": storage, "observed_at": datetime.now(UTC).isoformat(),
+                   "child_returncode": worker.returncode, "signal_number": number,
+                   "signal_name": name, "exit_status": code,
+                   "linux_wait4": {"peak_rss_bytes": usage.ru_maxrss * 1024, "major_faults": usage.ru_majflt,
+                                   "minor_faults": usage.ru_minflt},
+                   "last_checkpoint": last_checkpoint(progress)}
+        interrupted = Path(staging) / "interrupted.json"
+        write_new(str(interrupted), receipt)
+        os.link(interrupted, target)
+        return code
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="action", required=True)
@@ -304,12 +383,12 @@ def main():
     if options.action == "calibrate":
         result = calibrate()
     else:
+        if options.progress and (options.progress.exists() or options.progress.resolve() == Path(options.output).resolve()):
+            parser.error("Select a distinct, new progress path")
         if options.process_start_ns is None:
             args = [sys.executable, "-m", "scripts.corroboration_trial", *sys.argv[1:],
                     "--process-start-ns", str(time.monotonic_ns())]
-            raise SystemExit(subprocess.call(args, env={**os.environ, "HF_HUB_OFFLINE": "1"}))
-        if options.progress and (options.progress.exists() or options.progress.resolve() == Path(options.output).resolve()):
-            parser.error("Select a distinct, new progress path")
+            raise SystemExit(run_development_worker(args, options.output, options.progress, options.qwen_storage))
         if options.qwen_storage == "pread" and hashlib.sha256(Path(options.calibration).read_bytes()).hexdigest() != (
                 "f0f3ce046a3396786cdb9db059b24eaa81330cadbd6f22f90184f75ffcc3fdfc"):
             parser.error("The CPU storage experiment requires the registered original calibration receipt")
