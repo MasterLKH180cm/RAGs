@@ -146,7 +146,11 @@ def main() -> None:
     parser.add_argument("--report", required=True)
     parser.add_argument("--cache-dir", default=None)
     parser.add_argument("--scorer", choices=["bge", "qwen", "qwen-grounded"], default="bge", help="Calibration scorer; evaluation dispatches from the frozen profile")
+    parser.add_argument("--enforce-quality", action="store_true",
+                        help="For evaluate, write the report and exit 2 if a frozen holdout target failed")
     args = parser.parse_args()
+    if args.enforce_quality and args.action != "evaluate":
+        parser.error("--enforce-quality applies only to holdout evaluation")
     dataset = read_dataset(args.dataset)
     if args.action == "calibrate" and dataset["split"] != "calibration":
         parser.error("Calibration cannot use held-out labels")
@@ -173,6 +177,8 @@ def main() -> None:
     write_new(args.report, report)
     print(json.dumps({"profile_id": profile["profile_id"], "threshold": profile["threshold"],
                       "metrics": report["metrics"], "quality_gate": report.get("quality_gate")}, ensure_ascii=False))
+    if args.enforce_quality and not report["quality_gate"]["passed"]:
+        raise SystemExit(2)
 
 
 if __name__ == "__main__":
