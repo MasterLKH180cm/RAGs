@@ -19,6 +19,16 @@ Check peak single-worker resident memory at or below 7 GiB and process-cold elap
 
 Run the commands from the repository root with Python 3.12 on Linux x86-64. The native replay uses the CPU runtime in the grounded-v1 profile, including PyTorch 2.15.0+cpu, Transformers 5.15.1 and tokenizers 0.22.2. The measured environment also had sentencepiece 0.2.3 and protobuf 7.36.2. Prepare the Qwen cache at its grounded-v1 revision and the XLM-R snapshot at revision `a5fab9908c8d856e8c583fd41ba6d92444e46477`. The readers check the local files against the recorded hashes.
 
+Prepare the research Python environment before switching off the network. Use the resulting interpreter for all three commands below.
+
+```bash
+bash scripts/install-answerability.sh ../.venv-corroboration
+uv pip install --python ../.venv-corroboration/bin/python -c requirements/answerability.txt \
+  'sentencepiece==0.2.3' 'protobuf==7.36.2'
+uv pip check --python ../.venv-corroboration/bin/python
+source ../.venv-corroboration/bin/activate
+```
+
 ```bash
 python -m scripts.corroboration_trial calibrate --output /tmp/corroboration-calibration.json
 HF_HUB_OFFLINE=1 TOKENIZERS_PARALLELISM=false python -m scripts.corroboration_trial develop \

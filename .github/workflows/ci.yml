@@ -513,6 +513,10 @@ jobs:
         run: bash scripts/ci_admission_image.sh
       - name: Install reproduced CPU answerability runtime
         run: bash scripts/install-answerability.sh "$RUNNER_TEMP/admission-venv"
+      - name: Compare resident and mapped Qwen weights on two tiny CPU checkpoints
+        run: >-
+          "$RUNNER_TEMP/admission-venv/bin/python" -m pytest -q tests/test_qwen_weight_storage.py
+          -m external --require-no-skips
       - name: Fetch and verify the pinned public checkpoint
         run: |
           "$RUNNER_TEMP/admission-venv/bin/python" - <<'PY'

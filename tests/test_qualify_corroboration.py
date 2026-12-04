@@ -133,7 +133,7 @@ def test_freeze_binds_actual_file_bytes_and_requires_independent_receipt_replay(
     for name in qualification.FROZEN_INPUTS:
         path = tmp_path / name
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps({"threshold": .8}))
+        path.write_text(json.dumps({"threshold": .8, "native": {}}))
         hashes[name] = sha256(path.read_bytes()).hexdigest()
     receipt = {"schema": "corroboration-freeze-v1", "eligible": True, "threshold": .8, "sha256": hashes}
     freeze = tmp_path / "frozen.json"
@@ -147,3 +147,23 @@ def test_freeze_binds_actual_file_bytes_and_requires_independent_receipt_replay(
     (tmp_path / qualification.DEVELOPMENT).write_text("{}")
     with pytest.raises(ValueError, match="input mismatch"):
         qualification.verified_recipe(freeze)
+
+
+@pytest.mark.unit
+def test_resident_freeze_verifies_training_components_even_when_decision_is_unchanged():
+    reference = {"id": "p", "score": 0., "qwen_score": 0., "span_margin": 7.}
+    frozen = {"cases_digest": "cases", "threshold": .5, "measurements": [
+        {"id": "case", "score": 0., "passages": [reference]}]}
+    spans = {"splits": {"calibration": {"measurements": [{"case_id": "case", "passage_id": "p", "windows": 1}]}}}
+    passage = {**reference, "verified_margin": 7., "verified_windows": 1, "span_margin": None,
+               "windows": 0, "truncated": False, "exact": True}
+    replay = {"passed": True, "complete": True, "cases_digest": "cases", "threshold": .5,
+              "measurements": [{"id": "case", "accepted": False, "score": 0., "passages": [passage]}]}
+    storage = {"qwen_storage": "pread", "passed": True, "development_eligible": True,
+               "qwen_weights": {"bytes": {"anonymous": 50}}, "verified_artifact_sha256": {"w": "hash"},
+               "generation_eos_token_ids": [151643, 151645], "final": {"peak_rss_bytes": 100},
+               "calibration_replay": replay}
+    qualification.verify_resident_training(frozen, {"storage": storage}, spans, {"w": "hash"})
+    passage["verified_margin"] = 8.
+    with pytest.raises(ValueError, match="parity"):
+        qualification.verify_resident_training(frozen, {"storage": storage}, spans, {"w": "hash"})

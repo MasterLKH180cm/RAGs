@@ -46,17 +46,21 @@ def combine(q, margin):
     return scaled / ((1 - p) + scaled)
 
 
+def validate_sources(question, passages):
+    if (not isinstance(question, str) or not question.strip() or len(question) > 2000
+            or not isinstance(passages, list) or not 1 <= len(passages) <= 20
+            or any(not isinstance(p, str) or not p.strip() for p in passages)
+            or sum(map(len, passages)) > 200_000):
+        raise ValueError("Evidence candidate input exceeds its registered bounds")
+
+
 class PairedReader:
-    def __init__(self, qwen_cache, xlm_snapshot):
-        self.qwen = QwenDraftReader(qwen_cache)
+    def __init__(self, qwen_cache, xlm_snapshot, *, qwen_storage="mapped"):
+        self.qwen = QwenDraftReader(qwen_cache, qwen_storage=qwen_storage)
         self.xlm = XlmSpanReader(xlm_snapshot)
 
     def measure(self, question, passages):
-        if (not isinstance(question, str) or not question.strip() or len(question) > 2000
-                or not isinstance(passages, list) or not 1 <= len(passages) <= 20
-                or any(not isinstance(p, str) or not p.strip() for p in passages)
-                or sum(map(len, passages)) > 200_000):
-            raise ValueError("Evidence candidate input exceeds its registered bounds")
+        validate_sources(question, passages)
         rows = []
         for text in passages:
             start = time.monotonic()
@@ -187,7 +191,7 @@ def verify_receipts(calibration, development):
     return True
 
 
-def native_run(cache, snapshot, threshold, started):
+def native_run(cache, snapshot, threshold, started, *, qwen_storage="mapped", progress=None):
     # Linux ru_maxrss is in KiB, including resident memory for mapped model weights.
     if sys.platform != "linux":
         raise RuntimeError("The registered resource experiment requires Linux")
@@ -200,29 +204,73 @@ def native_run(cache, snapshot, threshold, started):
         return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * 1024
 
     stamp = datetime.now(UTC).isoformat()
-    reader = PairedReader(cache, snapshot)
+    # The default signature is also used by stand-alone comparison runners.
+    reader = (PairedReader(cache, snapshot) if qwen_storage == "mapped" else
+              PairedReader(cache, snapshot, qwen_storage=qwen_storage))
     import torch
     report = {"started_utc": stamp, "threshold": threshold,
               "threads": {"intraop": torch.get_num_threads(), "interop": torch.get_num_interop_threads()},
               "init_elapsed_seconds": elapsed(), "init_peak_rss": rss(), "development": []}
 
+    resident = qwen_storage == "pread"
+    if resident:
+        from scripts.qwen_weight_storage import counters, mapping_class
+        placement = mapping_class(reader.qwen.runtime.model)
+        if placement["bytes"].get("file", 0) or not placement["bytes"].get("anonymous", 0):
+            raise ValueError("The active Qwen parameter storage is not wholly anonymous")
+        report["storage"] = {"qwen_storage": "pread", "qwen_weights": placement,
+                             "xlm_weights": mapping_class(reader.xlm.model), "pair_loaded": counters(),
+                             "verified_artifact_sha256": reader.qwen.runtime.identity["artifacts"],
+                             "generation_eos_token_ids": sorted(reader.qwen.eos_ids)}
+        if progress:
+            progress(report)
+
     def measured(case):
-        records = reader.measure(case["question"], [p["text"] for p in case["passages"]])
-        for rec in records:
+        validate_sources(case["question"], [p["text"] for p in case["passages"]])
+        records = []
+        for passage in case["passages"]:
+            before = counters() if resident else None
+            rec, = reader.measure(case["question"], [passage["text"]])
             rec["span_windows"] = rec.pop("windows")
             rec["span_truncated"] = rec.pop("truncated")
             rec["peak_rss_bytes"] = rss()
+            if resident:
+                after = counters()
+                rec["minor_faults"] = after["minor_faults"] - before["minor_faults"]
+                rec["major_faults"] = after["major_faults"] - before["major_faults"]
+            records.append(rec)
         score = max(p["score"] for p in records)
         return {"id": case["id"], "passages": records, "score": score, "accepted": score >= threshold}
 
     cold = next(c for c in fixture("calibration")["cases"] if c["id"] == COLD_CASE)
     report.update(cold=measured(cold), cold_elapsed_seconds=elapsed(), cold_peak_rss_bytes=rss())
+    if progress:
+        progress(report)
     for case in fixture("development")["cases"]:
         report["development"].append(measured(case))
+        if progress:
+            progress(report)
         print(f"Development {len(report['development'])}/24", file=sys.stderr, flush=True)
     times = [p["elapsed_seconds"] for c in report["development"] for p in c["passages"]]
     report.update(complete=True, elapsed_seconds=elapsed(), peak_rss_bytes=rss(),
                   maximum_seconds_per_source=max(times), median_seconds_per_source=statistics.median(times))
+    if resident:
+        frozen = load(CALIBRATION)
+        if threshold != frozen["threshold"]:
+            raise ValueError("The storage trial requires the original frozen threshold")
+        eligible = all(summarize_native(frozen, report)["eligibility"].values())
+        report["storage"]["development_eligible"] = eligible
+        report["storage"]["calibration_replay"] = None
+        if progress:
+            progress(report)
+        if eligible:
+            from scripts.qwen_weight_storage import replay_calibration
+            replay_calibration(reader, frozen, report, progress)
+        report["storage"]["final"] = counters()
+        replay = report["storage"]["calibration_replay"]
+        report["storage"]["passed"] = bool(eligible and replay["passed"]
+                                            and report["storage"]["final"]["peak_rss_bytes"] <= 7 * 1024**3)
+        report["storage"]["process_elapsed_seconds"] = elapsed()
     return report
 
 
@@ -236,6 +284,8 @@ def main():
     dev.add_argument("--xlm-snapshot", required=True)
     dev.add_argument("--calibration", required=True)
     dev.add_argument("--output", required=True)
+    dev.add_argument("--qwen-storage", choices=("mapped", "pread"), default="mapped")
+    dev.add_argument("--progress", type=Path, help="Optional distinct, new native measurement checkpoint")
     dev.add_argument("--process-start-ns", type=int, help=argparse.SUPPRESS)
     options = parser.parse_args()
     if Path(options.output).exists():
@@ -247,12 +297,29 @@ def main():
             args = [sys.executable, "-m", "scripts.corroboration_trial", *sys.argv[1:],
                     "--process-start-ns", str(time.monotonic_ns())]
             raise SystemExit(subprocess.call(args, env={**os.environ, "HF_HUB_OFFLINE": "1"}))
+        if options.progress and (options.progress.exists() or options.progress.resolve() == Path(options.output).resolve()):
+            parser.error("Select a distinct, new progress path")
+        if options.qwen_storage == "pread" and hashlib.sha256(Path(options.calibration).read_bytes()).hexdigest() != (
+                "f0f3ce046a3396786cdb9db059b24eaa81330cadbd6f22f90184f75ffcc3fdfc"):
+            parser.error("The CPU storage experiment requires the registered original calibration receipt")
         frozen = load(options.calibration)
         if frozen != calibrate():
             parser.error("Invalid frozen calibration")
-        native = native_run(options.qwen_cache, options.xlm_snapshot, frozen["threshold"], options.process_start_ns)
+        def checkpoint(report):
+            temporary = options.progress.with_name(options.progress.name + ".tmp")
+            temporary.write_text(json.dumps(report, allow_nan=False, indent=2) + "\n", encoding="utf-8")
+            temporary.replace(options.progress)
+
+        if options.progress:
+            write_new(str(options.progress), {"complete": False, "development": []})
+        native = native_run(options.qwen_cache, options.xlm_snapshot, frozen["threshold"], options.process_start_ns,
+                            qwen_storage=options.qwen_storage, progress=checkpoint if options.progress else None)
+        if options.progress:
+            checkpoint(native)
         result = summarize_native(frozen, native)
     write_new(options.output, result)
+    if options.action == "develop" and options.qwen_storage == "pread" and not result["native"]["storage"]["passed"]:
+        raise SystemExit(2)
 
 
 if __name__ == "__main__":

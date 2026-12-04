@@ -21,6 +21,7 @@ from rags.verify_admission import correctness_gates, quality_gates, summarize_ga
 ROOT = Path(__file__).resolve().parents[1]
 CALIBRATION = "reports/admission-corroboration-calibration.json"
 DEVELOPMENT = "reports/admission-corroboration-development.json"
+RESIDENT_DEVELOPMENT = "reports/admission-corroboration-resident-development.json"
 SPAN_REPLAY = "reports/admission-corroboration-span-replay.json"
 FROZEN_INPUTS = frozenset((
     CALIBRATION, DEVELOPMENT, SPAN_REPLAY, "reports/admission-xlmr-source-margins.json",
@@ -34,6 +35,8 @@ FROZEN_INPUTS = frozenset((
     "docs/QWEN_XLM_CORROBORATION_SPEC.md", "examples/admission_calibration_grounded_v2.json",
     "examples/admission_development_grounded_v2.json",
 ))
+RESIDENT_INPUTS = frozenset((RESIDENT_DEVELOPMENT, "scripts/qwen_weight_storage.py",
+                             "docs/QWEN_PREFIX_RUNTIME_CHECK.md", "requirements/answerability.txt"))
 # Canonical case digests predate this qualification. Regression has no cases_digest
 # and is bound by the SHA-256 of the complete original documents-and-cases fixture.
 ORIGINAL = "0d3de8976b5a1d78e2c54a5a301db5f2602fc8c9561be5e6817fd880f313d773"
@@ -42,27 +45,68 @@ BUSINESS = "0a668dfad136c7a9d15534812abb36325a06073032ab6d7e0d9b50ce47f9b7f7"
 FRESH = "e99de71e2ce6c2b3e63f6134400cf9441598977bc3582334a691d637f36a5483"
 
 
+def verify_resident_training(calibration, native, spans, expected_artifacts):
+    storage = native.get("storage") or {}
+    replay = storage.get("calibration_replay") or {}
+    if (storage.get("qwen_storage") != "pread" or storage.get("passed") is not True
+            or storage.get("development_eligible") is not True
+            or storage.get("verified_artifact_sha256") != expected_artifacts
+            or storage.get("generation_eos_token_ids") != [151643, 151645]
+            or storage["qwen_weights"]["bytes"].get("file", 0) != 0
+            or storage["qwen_weights"]["bytes"].get("anonymous", 0) <= 0
+            or not 0 < storage["final"]["peak_rss_bytes"] <= 7 * 1024**3
+            or replay.get("complete") is not True or replay.get("passed") is not True
+            or replay.get("cases_digest") != calibration["cases_digest"]
+            or replay.get("threshold") != calibration["threshold"]):
+        raise ValueError("Incomplete resident-weight calibration or resource evidence")
+    windows = {(r["case_id"], r["passage_id"]): r["windows"]
+               for r in spans["splits"]["calibration"]["measurements"]}
+    for expected, actual in zip(calibration["measurements"], replay["measurements"], strict=True):
+        if (actual["id"] != expected["id"] or actual["score"] != expected["score"]
+                or actual["accepted"] is not (expected["score"] >= calibration["threshold"])):
+            raise ValueError("Resident-weight training result differs from frozen case")
+        for ref, row in zip(expected["passages"], actual["passages"], strict=True):
+            required_windows = windows[(expected["id"], ref["id"])]
+            if (row["id"] != ref["id"] or row["score"] != ref["score"] or row["qwen_score"] != ref["qwen_score"]
+                    or row["verified_margin"] != ref["span_margin"] or row["verified_windows"] != required_windows
+                    or row["span_margin"] != (ref["span_margin"] if ref["qwen_score"] else None)
+                    or row["windows"] != (required_windows if ref["qwen_score"] else 0)
+                    or row["truncated"] is not False or row["exact"] is not True):
+                raise ValueError("Resident-weight training parity failed")
+
+
 def verified_recipe(path):
     freeze = json.loads(Path(path).read_text(encoding="utf-8"))
     if (freeze.get("schema") != "corroboration-freeze-v1" or freeze.get("eligible") is not True
             or not finite(freeze.get("threshold")) or not 0 < freeze["threshold"] <= 1):
         raise ValueError("Qualification requires a frozen, eligible corroboration recipe")
+    storage = freeze.get("qwen_storage", "mapped")
+    if storage not in ("mapped", "pread"):
+        raise ValueError("Unknown frozen CPU storage method")
+    dev_path = RESIDENT_DEVELOPMENT if storage == "pread" else DEVELOPMENT
+    required = FROZEN_INPUTS | RESIDENT_INPUTS if storage == "pread" else FROZEN_INPUTS
     files = freeze.get("sha256")
-    if not isinstance(files, dict) or not FROZEN_INPUTS.issubset(files):
+    if not isinstance(files, dict) or not required.issubset(files):
         raise ValueError("Missing required pinned development or implementation input")
     for name, expected in files.items():
         local = (ROOT / name).resolve()
         if not local.is_relative_to(ROOT) or sha256(local.read_bytes()).hexdigest() != expected:
             raise ValueError(f"Frozen input mismatch for {name}")
     calibration, development = (json.loads((ROOT / name).read_text(encoding="utf-8"))
-                                for name in (CALIBRATION, DEVELOPMENT))
+                                for name in (CALIBRATION, dev_path))
     from scripts.corroboration_trial import verify_receipts
     from scripts.verify_span_reference import verify_recorded_replay
 
     if (calibration["threshold"] != freeze["threshold"] or development["threshold"] != freeze["threshold"]
             or verify_receipts(calibration, development) is not True):
         raise ValueError("Frozen recipe failed eligibility or threshold verification")
-    verify_recorded_replay(json.loads((ROOT / SPAN_REPLAY).read_text(encoding="utf-8")))
+    spans = json.loads((ROOT / SPAN_REPLAY).read_text(encoding="utf-8"))
+    verify_recorded_replay(spans)
+    if storage == "pread":
+        profile = json.loads((ROOT / "profiles/admission-qwen-grounded-v1.json").read_text(encoding="utf-8"))
+        verify_resident_training(calibration, development["native"], spans, profile["scorer"]["artifacts"])
+    elif development["native"].get("storage"):
+        raise ValueError("Unexpected memory placement for original full-forward recipe")
     return freeze
 
 
@@ -191,7 +235,8 @@ def main():
     import torch
     torch.set_num_threads(2)
     torch.set_num_interop_threads(2)
-    result = qualify(frozen, args.fresh_dataset, PairedReader(args.qwen_cache, args.xlm_cache))
+    reader = PairedReader(args.qwen_cache, args.xlm_cache, qwen_storage=frozen.get("qwen_storage", "mapped"))
+    result = qualify(frozen, args.fresh_dataset, reader)
     write_new(str(args.report), result)
     return result["exit_status"]
 

@@ -32,7 +32,9 @@ DRAFT_LABEL_IDS = {"Valid": 4088, "Invalid": 7928, "UNKNOWN": 51378}
 
 
 class QwenDraftReader:
-    def __init__(self, cache_dir: str | Path):
+    def __init__(self, cache_dir: str | Path, *, qwen_storage: str = "mapped"):
+        if qwen_storage not in {"mapped", "pread"}:
+            raise ValueError("Unknown Qwen weight storage")
         # Reuse the published reference to verify the exact runtime, chat template,
         # tokenizer and hashes of both local weight shards before loading the model.
         profile = json.loads(REFERENCE_PROFILE.read_text(encoding="utf-8"))
@@ -40,7 +42,11 @@ class QwenDraftReader:
         labels = {label: self.runtime.tokenizer.encode(label, add_special_tokens=False) for label in DRAFT_LABEL_IDS}
         if labels != {label: [token] for label, token in DRAFT_LABEL_IDS.items()}:
             raise ValueError("Unexpected fixed Qwen draft verification label IDs")
-        self.runtime._load_model()
+        if qwen_storage == "pread":
+            from scripts.qwen_weight_storage import pread_model
+            self.runtime.model = pread_model(self.runtime.directory)
+        else:
+            self.runtime._load_model()
         ending = self.runtime.model.generation_config.eos_token_id
         self.eos_ids = {ending} if isinstance(ending, int) else set(ending)
 
