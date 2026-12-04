@@ -28,15 +28,15 @@ The installer fetches two immutable public release artifacts, verifies their SHA
 For an offline rebuild of the two downstream wheels, place the original `graphrag-3.3.0-py3-none-any.whl` and `graphrag_llm-3.3.0-py3-none-any.whl` in one directory. The same digest checks apply. Regenerating the broader dependency lock also needs access to its package index or a populated local cache.
 
 ```bash
-export GRAPHRAG_WHEELHOUSE="$PWD/.venv-graph/graphrag-wheelhouse"
 python3.12 scripts/build_graphrag_wheels.py --source-dir /path/to/original-wheels \
-  --destination "$GRAPHRAG_WHEELHOUSE"
-uv pip compile --python .venv-graph/bin/python --find-links "$GRAPHRAG_WHEELHOUSE" \
-  --generate-hashes requirements/research-full_graphrag.in -o requirements/research-full_graphrag.txt
+  --destination .venv-graph/graphrag-wheelhouse
+compile=(uv pip compile --python .venv-graph/bin/python --find-links .venv-graph/graphrag-wheelhouse
+  --generate-hashes requirements/research-full_graphrag.in -o requirements/research-full_graphrag.txt)
+"${compile[@]}" --custom-compile-command "${compile[*]}"
 ```
 
 ## Verification on 2026-12-04
 
-The verification compared all 347 installed Python files across the two distributions with Microsoft's commit `5faaaf4f5685fa2056fa8c3bf9342cb089f2942f`. Independent builds produced identical wheel digests. All other upstream payloads, including license text, wheel metadata and entry points, matched byte for byte. The complete installed closure matched 149 locked releases. The environment also contained the installer’s pip and the editable RAGs application. uv reported compatible dependencies. OSV returned zero advisory matches for the locked PyPI releases at the recorded query time. [Wheel identities, package counts and evidence](../reports/graphrag-dependency-migration-20261204.json)
+The verification compared all 347 installed Python files across the two distributions with Microsoft's commit `5faaaf4f5685fa2056fa8c3bf9342cb089f2942f`. Independent builds produced identical wheel digests. All other upstream payloads, including license text, wheel metadata and entry points, matched byte for byte. A fresh installation and an upgrade from the upstream 3.3.0 wheels each matched all 150 locked releases. The upgrade removed an obsolete test dependency. The environment also contained the installer’s pip and the editable RAGs application. uv reported compatible dependencies. OSV returned zero advisory matches for the locked PyPI releases at the recorded query time. [Wheel identities, package counts and evidence](../reports/graphrag-dependency-migration-20261204.json)
 
-All 10 actual upstream tests passed using Microsoft's standard indexing and local graph context, trained BGE embeddings, and deterministic generation fixtures. Ten HTTP lifecycle checks passed across authentication, source identity, tenant isolation, snapshots, deletion and deadlines. These tests cover the RAGs worker's configured standard pipeline. Other Microsoft CLI modes such as its NLP-based indexing, global search and DRIFT search are outside this verification. CI runs both gates after installing the worker with the command above. [Actual index and retrieval](../reports/graphrag-dependency-repair-direct.json) · [HTTP lifecycle](../reports/graphrag-dependency-repair-http.json)
+All 10 actual upstream tests passed using Microsoft's standard indexing and local graph context, trained BGE embeddings, and deterministic generation fixtures. A separate regression verified that the HTTP client can initialize both its SOCKS transport and loopback bypass. Ten HTTP lifecycle checks passed with the operator’s usual proxy environment, covering authentication, source identity, tenant isolation, snapshots, deletion and deadlines. These tests cover the RAGs worker's configured standard pipeline. Other Microsoft CLI modes such as its NLP-based indexing, global search and DRIFT search are outside this verification. CI runs both gates after installing the worker with the command above. [Actual index and retrieval](../reports/graphrag-dependency-repair-direct.json) · [HTTP lifecycle](../reports/graphrag-dependency-repair-http.json)

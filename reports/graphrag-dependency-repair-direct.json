@@ -9,7 +9,7 @@
     "drift_search"
   ],
   "python": "3.12.16",
-  "elapsed_seconds": 8.449366081000335,
+  "elapsed_seconds": 5.006297567000729,
   "runtime_versions": {
     "graphrag": "3.3.0+rags.1",
     "graphrag-llm": "3.3.0+rags.1",

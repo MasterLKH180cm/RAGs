@@ -1,6 +1,6 @@
 {
   "schema": "research-http-e2e-v03",
-  "verified_at": "2026-12-04T10:45:20.594529+00:00",
+  "verified_at": "2026-12-04T10:50:23.316048+00:00",
   "engine": "full_graphrag",
   "implementation": {
     "library": "graphrag",
@@ -49,23 +49,23 @@
         "engine_executed": true
       },
       "cited_chunk_ids": [
-        "0e1fa702e467601e28fb47c3cdead3d2",
-        "22ff4c062f0c48debb33e175d61e2869",
-        "407015293260f2d19636b927c6e2420b",
-        "53451d8419441c50d781b517b888ff24",
-        "6b44461a830f6a02fac99084a2bbbc53",
-        "709455dfb25546c22d2b441b71b32dcc",
-        "84eaa5261bad8e695f4dfa20054d23cc",
-        "9a9a0abb9048167b609d678c7b214a00",
-        "a8f3dd757531dd15fd794ea0b005c83f",
-        "ac82a64c46cb509f99e26610e3d08304",
-        "bed71b9ba34ba077246692646002b780",
-        "c44bcbc4fca2b31da6b0f1bef569e423",
-        "c4db7debfcb18a0b272126b980ecf09a",
-        "d506299368915c34f65893b79dce3ed3",
-        "e2340d7badf0065b8f5b35e2dbde4260",
-        "f34618c324a30add5c32fde7b9b77b58",
-        "ff14db1ac6ee28c850b1f2049fc6ca9f"
+        "076f8d91f6630ddbb704ccccb87988b5",
+        "110170625c45c13cacf93fabc5a50c32",
+        "1537a055dff0dc8a38a0df542a26dabc",
+        "20c824bc30d7f9cb371db273b09a6851",
+        "2dc0181dac1c61a3306742d5ef74e5bc",
+        "3c36bc04c0dcd200ee3302a3287b1a9c",
+        "44bbda0b79445a2ed589d188104cffb5",
+        "4a1e59ac7055c348a0e6b1433c20945b",
+        "5ebb067398a4851f7e008e70bdf4b0ef",
+        "643dd55cecf32e266e2a42732c705544",
+        "6ed44cd12408156f2555fc2892556a9e",
+        "8ff3edeb54ac50a16f23f1c1fa2257b8",
+        "984573d68093c04b05e88cf531ae8984",
+        "b2cdf94f7116c7d6a690a05c247e4702",
+        "c94529ed6727c930da1a415960521eb0",
+        "d7d44a58c9475979c3d1e3164e8567b2",
+        "e948678e470d3150afc41a192cdebdf1"
       ],
       "outcome": "success",
       "request_index_removed": true
@@ -104,11 +104,11 @@
         "engine_executed": true
       },
       "cited_chunk_ids": [
-        "0e1fa702e467601e28fb47c3cdead3d2",
-        "7b82c2bf6696fba13f35fb488ec5dafe",
-        "84eaa5261bad8e695f4dfa20054d23cc",
-        "ac82a64c46cb509f99e26610e3d08304",
-        "bed71b9ba34ba077246692646002b780"
+        "076f8d91f6630ddbb704ccccb87988b5",
+        "2ef06d35881c0e555560eeb432c68a73",
+        "5ebb067398a4851f7e008e70bdf4b0ef",
+        "b2cdf94f7116c7d6a690a05c247e4702",
+        "d7d44a58c9475979c3d1e3164e8567b2"
       ],
       "outcome": "success",
       "request_index_removed": true
@@ -144,11 +144,11 @@
         "engine_executed": true
       },
       "cited_chunk_ids": [
-        "0e1fa702e467601e28fb47c3cdead3d2",
-        "84eaa5261bad8e695f4dfa20054d23cc",
-        "ac82a64c46cb509f99e26610e3d08304",
-        "bed71b9ba34ba077246692646002b780",
-        "f34618c324a30add5c32fde7b9b77b58"
+        "076f8d91f6630ddbb704ccccb87988b5",
+        "44bbda0b79445a2ed589d188104cffb5",
+        "5ebb067398a4851f7e008e70bdf4b0ef",
+        "b2cdf94f7116c7d6a690a05c247e4702",
+        "d7d44a58c9475979c3d1e3164e8567b2"
       ],
       "outcome": "success",
       "request_index_removed": true
@@ -184,7 +184,7 @@
         "engine_executed": true
       },
       "cited_chunk_ids": [
-        "baa8a3e6737481673721a39d77ea9167"
+        "32da215c728896401e7cb0237b996488"
       ],
       "outcome": "success",
       "request_index_removed": true
@@ -220,9 +220,9 @@
         "engine_executed": true
       },
       "cited_chunk_ids": [
-        "84eaa5261bad8e695f4dfa20054d23cc",
-        "ac82a64c46cb509f99e26610e3d08304",
-        "bed71b9ba34ba077246692646002b780"
+        "076f8d91f6630ddbb704ccccb87988b5",
+        "b2cdf94f7116c7d6a690a05c247e4702",
+        "d7d44a58c9475979c3d1e3164e8567b2"
       ],
       "outcome": "success",
       "request_index_removed": true
@@ -258,9 +258,9 @@
         "engine_executed": true
       },
       "cited_chunk_ids": [
-        "84eaa5261bad8e695f4dfa20054d23cc",
-        "ac82a64c46cb509f99e26610e3d08304",
-        "bed71b9ba34ba077246692646002b780"
+        "076f8d91f6630ddbb704ccccb87988b5",
+        "b2cdf94f7116c7d6a690a05c247e4702",
+        "d7d44a58c9475979c3d1e3164e8567b2"
       ],
       "outcome": "success",
       "request_index_removed": true
@@ -287,5 +287,5 @@
     }
   },
   "passed": true,
-  "elapsed_seconds": 69.83626245699998
+  "elapsed_seconds": 69.78649165100069
 }
