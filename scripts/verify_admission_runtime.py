@@ -87,9 +87,11 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cache-dir")
     parser.add_argument("--report")
+    parser.add_argument("--profile", type=Path, default=ROOT / "profiles/admission-qwen-t5.json",
+                        help="Calibrated profile for the installed model runtime")
     parser.add_argument("--audit-only", action="store_true", help="Verify historical evidence without loading a model")
     args = parser.parse_args()
-    profile, calibration, recorded = audit_recorded()
+    _, calibration, recorded = audit_recorded()
     if args.audit_only:
         print(json.dumps({"audit_status": "passed", "new_model_inference": False, "recorded_quality": recorded}, indent=2))
         return
@@ -100,9 +102,10 @@ def main() -> None:
     from rags.answerability import AnswerabilityScorer
 
     started = time.perf_counter()
+    profile = load_profile(str(args.profile))
     scorer = AnswerabilityScorer(str(Path(args.cache_dir).resolve()))
     scorer.verify(profile)
-    admission = EvidenceAdmission("calibrated_required", str(ROOT / PROFILE), scorer=scorer)
+    admission = EvidenceAdmission("calibrated_required", str(args.profile), scorer=scorer)
     by_id = {case["id"]: case for case in calibration["cases"]}
     results = []
     for case_id, expected in CONTRACT_CASES:

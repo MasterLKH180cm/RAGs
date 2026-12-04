@@ -516,7 +516,7 @@ jobs:
           from rags.admission import load_profile
           from rags.answerability import AnswerabilityScorer
           scorer = AnswerabilityScorer(os.environ["RAGS_MODEL_CACHE"], allow_download=True)
-          scorer.verify(load_profile("profiles/admission-qwen-v03.json"))
+          scorer.verify(load_profile("profiles/admission-qwen-t5.json"))
           print("Pinned artifacts, tokenizer, prompt and runtime match the frozen profile")
           PY
       - name: Run actual contract cases and audit recorded full quality evidence
@@ -601,13 +601,13 @@ jobs:
           from rags.admission import load_profile
           from rags.answerability import AnswerabilityScorer
           scorer = AnswerabilityScorer(os.environ["RAGS_MODEL_CACHE"], allow_download=True)
-          scorer.verify(load_profile("profiles/admission-qwen-v03.json"))
+          scorer.verify(load_profile("profiles/admission-qwen-t5.json"))
           print("Pinned artifacts, tokenizer, prompt and runtime match the frozen profile")
           PY
       - name: Run the complete frozen benchmark and enforce every quality target
         run: >-
           "$RUNNER_TEMP/admission-venv/bin/python" -m rags.verify_admission
-          --profile profiles/admission-qwen-v03.json
+          --profile profiles/admission-qwen-t5.json
           --holdout examples/admission_holdout_v03.json
           --regression examples/eval_v02.json
           --cache-dir "$RAGS_MODEL_CACHE"
