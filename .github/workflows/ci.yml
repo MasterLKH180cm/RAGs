@@ -732,7 +732,7 @@ jobs:
           path: |
             /tmp/rags-selfrag/selfrag_llama2_7b.Q4_K_M.gguf
             /tmp/rags-selfrag/selfrag-manifest.json
-          key: selfrag-official-q4-e6bcabadccb9-${{ runner.os }}-${{ hashFiles('requirements/research-selfrag-convert.txt', 'scripts/selfrag_local.py') }}
+          key: selfrag-official-q4-e6bcabadccb9-${{ runner.os }}-${{ hashFiles('requirements/research-selfrag-convert.txt', 'scripts/selfrag_local.py', 'tests/e2e_selfrag_conversion.py') }}
       - name: Install the ordinary offline-capable application
         run: uv sync --locked --extra dev
       - name: Provision the verified native CPU runtime
