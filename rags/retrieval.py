@@ -833,17 +833,31 @@ class RAGService:
         aggregate = structured.get("aggregate")
         exact = bool(isinstance(aggregate, dict) and finite(aggregate.get("value"))
                      and structured.get("provenance", {}).get("datasets"))
+        grounded_ids = result.get("grounded_ids")
         packed = None
-        if (generate and self.admission.profile and chunks and not exact
-                and result.get("supported") is not False and "grounded_ids" not in result):
+        # Grounded drafts bind an answer to the upstream engine's explicit sources.
+        # Preserve the ranking for packing and diagnostics, then score only those sources.
+        check_grounding = grounded_ids is not None and self.admission.policy == "compatibility"
+        if (generate and chunks and not exact and result.get("supported") is not False
+                and (self.admission.profile or check_grounding)):
             packed = self._evidence(question, chunks, as_of)
-            chunks = self._packed_sources(chunks, packed)
+            if grounded_ids is None:
+                chunks = self._packed_sources(chunks, packed)
+            else:
+                cited = set(grounded_ids)
+                if not cited or not cited.issubset(diagnostics["candidate_ids"]):
+                    raise CapabilityError("invalid_backend_evidence", "Grounded answer references unselected evidence", 502)
+                intact = set(packed.included_ids) - set(packed.truncated_ids)
+                chunks = [chunk for chunk in chunks if chunk["id"] in cited] if cited <= intact else []
         if packed is not None and not chunks:
             decision = self.admission.refuse("context_budget_exhausted", "context_budget", 0)
         else:
             decision = self.admission.assess(question, chunks, model_supported=result.get("supported"), structured_exact=exact)
         if "admission_trace" in decision:
-            result["trace"].append(decision.pop("admission_trace"))
+            trace = decision.pop("admission_trace")
+            if generate and grounded_ids is not None:
+                trace["scored_candidate_ids"] = [chunk["id"] for chunk in chunks]
+            result["trace"].append(trace)
         result.update(decision)
         answer = None
         if result["outcome"] == "insufficient_evidence":
@@ -857,7 +871,7 @@ class RAGService:
         elif generate:
             if packed is None:
                 packed = self._evidence(question, chunks, as_of)
-            answer = self._generate_answer(packed, result.get("draft_answer"), grounded_ids=result.get("grounded_ids"))
+            answer = self._generate_answer(packed, result.get("draft_answer"), grounded_ids=grounded_ids)
             if answer is None:
                 result.update(self.admission.refuse("context_budget_exhausted", "context_budget", len(chunks)))
                 chunks = []
@@ -908,8 +922,7 @@ class RAGService:
                 "envelope_reserve": self.settings.envelope_budget}
 
     def _generate_answer(self, packed: PackedContext, draft: str | None, *, grounded_ids: list[str] | None) -> str | None:
-        if (not packed.included_ids or (grounded_ids is not None
-                and not set(grounded_ids) <= set(packed.included_ids) - set(packed.truncated_ids))):
+        if not packed.included_ids:
             return None
         if grounded_ids is not None and (not draft or self.tokenizer.count(draft) > self.settings.output_budget):
             raise CapabilityError("context_budget_exceeded", "Upstream grounded answer exceeds the configured output budget", 422)
@@ -921,5 +934,5 @@ class RAGService:
                        if "system_prompt" in packed.metadata else packed.context)
             answer = "Retrieved source evidence (extractive mode):\n" + context
         else:
-            _answer_citations(answer, set(packed.included_ids))
+            _answer_citations(answer, set(grounded_ids if grounded_ids is not None else packed.included_ids))
         return answer

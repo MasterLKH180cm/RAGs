@@ -126,7 +126,7 @@ def test_all_qualification_stages_run_on_toy_fixtures_and_preserve_failed_qualit
 def test_freeze_binds_actual_file_bytes_and_requires_independent_receipt_replay(tmp_path, monkeypatch):
     from hashlib import sha256
 
-    from scripts import corroboration_trial
+    from scripts import corroboration_trial, verify_span_reference
 
     monkeypatch.setattr(qualification, "ROOT", tmp_path)
     hashes = {}
@@ -142,6 +142,7 @@ def test_freeze_binds_actual_file_bytes_and_requires_independent_receipt_replay(
     with pytest.raises(ValueError, match="eligibility"):
         qualification.verified_recipe(freeze)
     monkeypatch.setattr(corroboration_trial, "verify_receipts", lambda *_: True)
+    monkeypatch.setattr(verify_span_reference, "verify_recorded_replay", lambda *_: True)
     assert qualification.verified_recipe(freeze) == receipt
     (tmp_path / qualification.DEVELOPMENT).write_text("{}")
     with pytest.raises(ValueError, match="input mismatch"):

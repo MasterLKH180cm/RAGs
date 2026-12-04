@@ -20,7 +20,7 @@ from rags.config import Settings
 from rags.providers import Providers
 from rags.registry import UPSTREAM_IDS, CapabilityError
 from rags.retrieval import MODES, RAGService
-from rags.storage import Store
+from rags.storage import Store, timestamp
 
 
 def percentile(values, fraction):
@@ -136,11 +136,20 @@ def _packed_prefixes(service, question: str, result: dict, authorized: dict) -> 
     return {item.id: item.text for item in packed.items if item.id in packed.truncated_ids}
 
 
-def _valid_citation(source: dict | None, citation: dict, packed_prefix: str | None) -> bool:
+def _valid_citation(source: dict | None, citation: dict, packed_prefix: str | None, *, as_of: str | None = None) -> bool:
     if source is None or source["role"] not in {"leaf", "parent"} or source["id"] != citation.get("chunk_id"):
         return False
     if any(source.get(field) != citation.get(field) for field in ("document_id", "revision", "profile_id")):
         return False
+    if as_of is not None:
+        # Store.scope returns canonical UTC bounds for local document revisions.
+        # A present null end is a verified open interval; an absent end is unknown.
+        if any(key not in source or key not in citation or source[key] != citation[key]
+               for key in ("valid_from", "valid_to")):
+            return False
+        valid_from, valid_to = source["valid_from"], source["valid_to"]
+        if not valid_from or as_of < valid_from or (valid_to is not None and as_of >= valid_to):
+            return False
     start, end = source.get("start_char"), source.get("end_char")
     if "start_char" not in citation or type(citation["start_char"]) is not type(start) or citation["start_char"] != start:
         return False
@@ -219,14 +228,17 @@ def run(dataset: dict, modes: list[str], k: int = 5, *, generate: bool = False,
                 decisions.append({"outcome": outcome, "unanswerable": bool(case.get("unanswerable")),
                                   "language": language, "category": case.get("category", "unspecified"),
                                   "reference_diagnostics": diagnostic})
+                requested = case.get("options", {}).get("as_of")
+                as_of = timestamp(requested) if requested is not None else None
                 authorized = {c["id"]: c for c in service.store.scope(
-                    "evaluation", as_of=case.get("options", {}).get("as_of"),
+                    "evaluation", as_of=as_of,
                     filters=case.get("options", {}).get("filters"), include_embeddings=False)}
                 prefixes = _packed_prefixes(service, case["question"], result, authorized)
                 for citation in citations:
                     all_citations += 1
                     chunk_id = citation.get("chunk_id")
-                    valid_citations += _valid_citation(authorized.get(chunk_id), citation, prefixes.get(chunk_id))
+                    valid_citations += (as_of is None or result.get("as_of") == as_of) and _valid_citation(
+                        authorized.get(chunk_id), citation, prefixes.get(chunk_id), as_of=as_of)
                 if "expected_aggregate" in case:
                     actual = result.get("structured_result", {}).get("aggregate") or {}
                     structured_checks.append(actual.get("value") == case["expected_aggregate"])

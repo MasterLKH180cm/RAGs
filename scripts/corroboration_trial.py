@@ -4,7 +4,6 @@ import hashlib
 import json
 import math
 import os
-import resource
 import statistics
 import subprocess
 import sys
@@ -192,6 +191,8 @@ def native_run(cache, snapshot, threshold, started):
     # Linux ru_maxrss is in KiB, including resident memory for mapped model weights.
     if sys.platform != "linux":
         raise RuntimeError("The registered resource experiment requires Linux")
+    import resource
+
     def elapsed():
         return (time.monotonic_ns() - started) / 1e9
 

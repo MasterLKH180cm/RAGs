@@ -209,3 +209,17 @@ def test_backend_rejects_unselected_grounded_answer_before_exposure(grounded_ser
     with pytest.raises(BackendUnavailable):
         grounded_service._backend().search("self_rag", tenant="tenant-a", question="When does it expire?",
                                           chunks=grounded_service.store.scope("tenant-a"), top_k=1)
+
+
+@pytest.mark.integration
+def test_upstream_hit_outside_declared_sources_remains_retrievable_and_is_not_cited(grounded_service):
+    grounded_service.ingest("tenant-a", "Additional", "A second authorized source for the policy.", "manual",
+                            document_id="additional")
+    arguments = ("tenant-a", "When does the policy expire?")
+    result = grounded_service.query(*arguments, mode="self_rag", top_k=2)
+    assert len(result["retrieval_diagnostics"]["candidate_ids"]) == 2
+    citation, = result["citations"]
+    assert f"[{citation['chunk_id']}]" in result["answer"]
+    assert result["admission"]["accepted_count"] == 1
+    retrieval = grounded_service.query(*arguments, mode="self_rag", top_k=2, generate=False)
+    assert len(retrieval["citations"]) == 2 and retrieval["answer"] is None

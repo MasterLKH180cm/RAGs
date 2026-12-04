@@ -570,3 +570,67 @@ def test_explicit_historical_scope_does_not_admit_irrelevant_sources_or_change_s
     result = service.query("a", question, "naive", as_of="2020-07-01T00:00:00Z")
     assert result["refusal_reason"] == "below_admission_threshold" and result["citations"] == []
     assert scorer.calls == [(question, ["The authorized cabin contains a wooden table."])]
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("declared,generate,accepted,expected_ids", [
+    (["weak"], True, False, []),
+    (["strong"], True, True, ["strong"]),
+    (["weak", "strong"], True, True, ["weak", "strong"]),
+    (["weak"], False, True, ["other", "weak", "strong"]),
+])
+def test_grounded_admission_uses_only_declared_sources_for_an_answer(
+        service, tmp_path, declared, generate, accepted, expected_ids):
+    question = "Which policy applies?"
+    texts = {"other": "Other verified details.", "weak": "The policy is under review.", "strong": "The rule is verified."}
+    chunks = [{"id": key, "document_id": key, "title": key, "source": "manual", "section": "Policy",
+               "content": body, "score": 1.} for key, body in texts.items()]
+    draft = "Selected upstream answer " + " ".join(f"[{key}]" for key in declared)
+    class TruncatedScorer(ProtocolScorer):
+        def score(self, question, passages):
+            scored = super().score(question, passages)
+            return PassageScores(scored.scores, (0,), scored.original_pair_tokens)
+
+    scorer = TruncatedScorer(lambda q, passages: [float("verified" in p) for p in passages])
+    service.admission, _ = configured_admission(tmp_path, scorer)
+    result = service.answer_result(question, "self_rag", generate, {
+        "chunks": chunks, "grounded_ids": declared, "draft_answer": draft, "trace": [],
+    })
+    scored_ids = declared if generate else list(texts)
+    assert scorer.calls == [(question, [texts[key] for key in scored_ids])]
+    assert result["retrieval_diagnostics"]["candidate_ids"] == list(texts)
+    assert result["admission"]["candidate_count"] == len(scored_ids)
+    assert result["admission"]["accepted_count"] == len(expected_ids)
+    assert [item["chunk_id"] for item in result["citations"]] == expected_ids
+    if generate:
+        trace, = [item for item in result["trace"] if item["action"] == "admission_scoring"]
+        assert trace["scored_candidate_ids"] == scored_ids
+        assert [trace["scored_candidate_ids"][i] for i in trace["truncated_candidate_indices"]] == [scored_ids[0]]
+        assert result["budget"]["included_ids"][0] == "other"
+    if generate and accepted:
+        assert result["answer"] == draft
+    elif generate:
+        assert result["refusal_reason"] == "below_admission_threshold" and draft not in result["answer"]
+    else:
+        assert result["answer"] is None
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("available_chars,clipped", [(1, True), (0, False)])
+def test_grounded_budget_failure_precedes_scoring_when_any_declared_source_cannot_fit(
+        service, tmp_path, available_chars, clipped):
+    question = "Policy?"
+    chunks = [{"id": key, "document_id": key, "title": "Handbook", "source": "manual", "section": "Policy",
+               "content": body, "score": 1.} for key, body in (("one", "Verified."), ("two", "More details."))]
+    prompt = f"{SYSTEM}\nQUESTION:\n{question}\nEVIDENCE:\n[one] Handbook / Policy\nVerified.\n\n[two] Handbook / Policy\n"
+    service.settings = replace(service.settings, context_budget=len(prompt) + available_chars + 192,
+                               output_budget=128, envelope_budget=64)
+    scorer = ProtocolScorer([1., 1.])
+    service.admission, _ = configured_admission(tmp_path, scorer)
+    result = service.answer_result(question, "self_rag", True, {
+        "chunks": chunks, "grounded_ids": ["one", "two"], "draft_answer": "Upstream answer [one] [two]", "trace": [],
+    })
+    assert result["refusal_reason"] == "context_budget_exhausted" and not result["citations"]
+    assert "two" in result["budget"]["truncated_ids" if clipped else "dropped_ids"]
+    assert result["retrieval_diagnostics"]["candidate_ids"] == ["one", "two"]
+    assert not scorer.calls and "Upstream answer" not in result["answer"]

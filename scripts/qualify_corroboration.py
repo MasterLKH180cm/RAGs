@@ -21,8 +21,10 @@ from rags.verify_admission import correctness_gates, quality_gates, summarize_ga
 ROOT = Path(__file__).resolve().parents[1]
 CALIBRATION = "reports/admission-corroboration-calibration.json"
 DEVELOPMENT = "reports/admission-corroboration-development.json"
+SPAN_REPLAY = "reports/admission-corroboration-span-replay.json"
 FROZEN_INPUTS = frozenset((
-    CALIBRATION, DEVELOPMENT, "reports/admission-xlmr-source-margins.json",
+    CALIBRATION, DEVELOPMENT, SPAN_REPLAY, "reports/admission-xlmr-source-margins.json",
+    "scripts/verify_span_reference.py",
     "rags/admission_eval.py", "rags/evaluate.py", "rags/verify_admission.py", "rags/answerability.py",
     "rags/admission.py", "rags/retrieval.py",
     "reports/admission-draft-calibration-v2.json", "reports/admission-draft-development-v2.json",
@@ -55,10 +57,12 @@ def verified_recipe(path):
     calibration, development = (json.loads((ROOT / name).read_text(encoding="utf-8"))
                                 for name in (CALIBRATION, DEVELOPMENT))
     from scripts.corroboration_trial import verify_receipts
+    from scripts.verify_span_reference import verify_recorded_replay
 
     if (calibration["threshold"] != freeze["threshold"] or development["threshold"] != freeze["threshold"]
             or verify_receipts(calibration, development) is not True):
         raise ValueError("Frozen recipe failed eligibility or threshold verification")
+    verify_recorded_replay(json.loads((ROOT / SPAN_REPLAY).read_text(encoding="utf-8")))
     return freeze
 
 

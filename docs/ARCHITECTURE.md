@@ -361,7 +361,7 @@ remain in force, with no new schema or rewrite of old conversation messages.
 
 For an ordinary generated answer with an operator-selected calibrated profile, RAGs packs the authorized candidates into the generation budget once. Only the body text of the retained items is scored. The same packed prompt supplies generation, and the response cites the corresponding source excerpts. Original chunk and revision identities survive truncation. A known contiguous character span is shortened to the returned prefix. Retrieval diagnostics count the original ranked candidates. Admission counts and scoring trace indices refer to the packed set in `budget.included_ids` order. A budget that fits no candidate produces `context_budget_exhausted`. If the packed set scores below threshold, the service abstains before calling the final generation provider.
 
-Retrieval-only queries assess the original passages. Structured aggregates retain their provenance-based decision. Upstream grounded drafts require every cited source to fit intact before the service can return their answer.
+Retrieval-only queries assess the original passages. Structured aggregates retain their provenance-based decision. For a generated upstream draft, every declared citation must fit intact within the generation budget. The service assesses only those declared sources and returns those citations in retrieval order. The original ranked candidates remain visible in retrieval diagnostics. An uncited hit cannot supply the score used to admit a draft.
 
 ### Explicit historical document queries
 

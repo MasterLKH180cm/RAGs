@@ -6,7 +6,7 @@ from importlib.metadata import version
 from pathlib import Path
 
 from rags.admission_eval import write_new
-from scripts.corroboration_trial import REFERENCE, fixture, reference_rows
+from scripts.corroboration_trial import REFERENCE, ROOT, SPLITS, fixture, reference_rows
 from scripts.xlm_span_reader import MAX_WINDOWS, MODEL_ID, REVISION, SNAPSHOT_SHA256, XlmSpanReader
 
 
@@ -21,6 +21,10 @@ def replay_split(reader, split, source_digest):
                 "exact": result.margin == expected["span_margin"], "windows": result.windows,
                 "truncated": result.truncated, "qwen_abstained": expected["qwen_score"] == 0,
             })
+    return summarize_split(dataset, source_digest, rows)
+
+
+def summarize_split(dataset, source_digest, rows):
     return {
         "fixture_sha256": source_digest, "cases_digest": dataset["cases_digest"]["value"],
         "cases": len(dataset["cases"]), "passages": len(rows), "qwen_abstentions": sum(row["qwen_abstained"] for row in rows),
@@ -29,6 +33,39 @@ def replay_split(reader, split, source_digest):
         "passed": all(row["exact"] and 1 <= row["windows"] <= MAX_WINDOWS and not row["truncated"] for row in rows),
         "measurements": rows,
     }
+
+
+def verify_recorded_replay(report):
+    """Validate a complete successful receipt using the original source identities and margins."""
+    reference_bytes = REFERENCE.read_bytes()
+    reference = json.loads(reference_bytes)
+    if (reference["revision"] != REVISION or reference["weights_sha256"] != SNAPSHOT_SHA256["model.safetensors"]
+            or report.get("schema") != "corroboration-span-replay-v1" or report.get("model_id") != MODEL_ID
+            or report.get("revision") != REVISION or report.get("verified_snapshot_sha256") != SNAPSHOT_SHA256
+            or report.get("reference_sha256") != hashlib.sha256(reference_bytes).hexdigest()
+            or report.get("cpu") != {"intraop": 2, "interop": 2} or report.get("passed") is not True
+            or set(report.get("splits", {})) != set(SPLITS)):
+        raise ValueError("Invalid XLM-R replay identity or incomplete split inventory")
+    lock = (ROOT / "requirements/answerability.txt").read_text(encoding="utf-8").splitlines()
+    pinned = dict(line.split("==", 1) for line in lock if line.split("==", 1)[0] in ("torch", "transformers", "tokenizers"))
+    if set(pinned) != {"torch", "transformers", "tokenizers"} or report.get("packages") != pinned:
+        raise ValueError("Span replay package versions differ from the registered runtime")
+    for name in SPLITS:
+        dataset = fixture(name)
+        checked = report["splits"][name]
+        rows = checked["measurements"]
+        expected = ((item["id"], source) for item in reference_rows(name) for source in item["passages"])
+        for row, (case_id, source) in zip(rows, expected, strict=True):
+            if (row["case_id"] != case_id or row["passage_id"] != source["id"]
+                    or type(row["margin"]) is not float or row["margin"] != source["span_margin"]
+                    or row["qwen_abstained"] is not (source["qwen_score"] == 0) or row["exact"] is not True
+                    or type(row["windows"]) is not int or not 1 <= row["windows"] <= MAX_WINDOWS
+                    or row["truncated"] is not False):
+                raise ValueError(f"Span replay disagrees with source {source['id']}")
+        actual = summarize_split(dataset, reference["splits"][name]["source_sha256"], rows)
+        if json.dumps(checked, sort_keys=True, allow_nan=False) != json.dumps(actual, sort_keys=True, allow_nan=False):
+            raise ValueError(f"Invalid {name} span replay summary")
+    return True
 
 
 def main():

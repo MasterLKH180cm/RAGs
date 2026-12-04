@@ -299,3 +299,52 @@ def test_evaluation_requires_truncation_for_the_exact_included_source():
     for change in ({"truncated_ids": ["d"]}, {"truncated_ids": []}, {"included_ids": []}, {"dropped_ids": []}):
         assert not _packed_prefixes(service, "question", result | {"budget": budget | change}, authorized)
     assert not _packed_prefixes(service, "question", result, {"d": {"id": "d"}})
+
+
+@pytest.mark.unit
+def test_explicit_snapshot_requires_authoritative_half_open_revision_bounds():
+    from rags.evaluate import _valid_citation
+    from rags.storage import timestamp
+
+    began, ended = map(timestamp, ("2024-01-01T00:00:00Z", "2024-02-01T00:00:00Z"))
+    source = {"id": "c", "document_id": "d", "role": "leaf", "content": "blue",
+              "revision": "r", "profile_id": "p", "start_char": 0, "end_char": 4,
+              "valid_from": began, "valid_to": ended}
+    citation = {k: source[k] for k in ("document_id", "revision", "profile_id", "start_char", "end_char",
+                                       "valid_from", "valid_to")} | {"chunk_id": "c", "text": "blue"}
+    assert _valid_citation(source, citation, None, as_of=began)
+    assert not _valid_citation(source, citation, None, as_of=timestamp("2023-12-31T23:59:59.999999Z"))
+    assert _valid_citation(source, citation, None, as_of=timestamp("2024-01-31T23:59:59.999999Z"))
+    assert not _valid_citation(source, citation, None, as_of=ended)
+    assert _valid_citation(source | {"valid_to": None}, citation | {"valid_to": None}, None, as_of=ended)
+    for bound in ("valid_from", "valid_to"):
+        missing = {k: v for k, v in citation.items() if k != bound}
+        assert not _valid_citation(source, missing, None, as_of=began)
+        assert not _valid_citation(source, citation | {bound: None}, None, as_of=began)
+        assert _valid_citation(source, missing, None)
+    assert not _valid_citation(source | {"valid_to": None},
+                               {k: v for k, v in citation.items() if k != "valid_to"}, None, as_of=began)
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("mutation", ["none", "remove_end", "wrong_start", "wrong_snapshot"])
+def test_temporal_query_evaluation_checks_reported_validity_and_requested_instant(monkeypatch, mutation):
+    from rags import evaluate
+
+    query = evaluate.RAGService.query
+    def observed(self, *args, **kwargs):
+        result = query(self, *args, **kwargs)
+        citation, = result["citations"]
+        if mutation == "remove_end":
+            del citation["valid_to"]
+        elif mutation == "wrong_start":
+            citation["valid_from"] = "2020-01-01T00:00:00.000000+00:00"
+        elif mutation == "wrong_snapshot":
+            result["as_of"] = "2030-01-01T00:00:00.000000+00:00"
+        return result
+    monkeypatch.setattr(evaluate.RAGService, "query", observed)
+    data = {"documents": [{"id": "policy", "title": "Policy", "text": "copper label", "valid_from": "2024-01-01T00:00:00Z"}],
+            "cases": [{"id": "at-start", "question": "copper?", "options": {"as_of": "2024-01-01T08:00:00+08:00"},
+                       "relevant_document_ids": ["policy"]}]}
+    report = run(data, ["temporal"], k=1, generate=True)["temporal"]
+    assert report["citation_records_checked"] == 1 and report["valid_citation_records"] == int(mutation == "none")
