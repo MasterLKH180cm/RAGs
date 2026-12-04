@@ -9,7 +9,9 @@
 
 影像執行環境使用 Pillow 13.0.0，修補前的 43 筆 Pillow 公告均列此版為修補版。Transformers 4.57.6 的 6 筆公告在 5.15.1 的查詢結果均已消失。此版能同時使用目前的 Tokenizers 0.22.2、Sentence Transformers 5.7.0 和 FastEmbed 0.9.1，CPU 推論使用 PyTorch 2.15.0+cpu 和 Hugging Face Hub 1.33.0。[Pillow 發行說明](https://pillow.readthedocs.io/en/stable/releasenotes/13.0.0.html) · [OSV 公告資料庫](https://osv.dev/)
 
-應用程式鎖檔的掃描範圍為 Python 套件。研究策略安裝程式使用 `requirements/research-*.txt` 的獨立環境。作業系統映像、原生執行檔、模型權重與外部服務需要分別驗證。[逐套件公告編號與鎖檔摘要](../reports/optional-runtime-audit-20261204.json)
+應用程式鎖檔的掃描範圍為 Python 套件。研究策略安裝程式使用 `requirements/research-*.txt` 的獨立環境。CRAG 已升級至 Transformers 5.15.1。RAPTOR 與 HippoRAG 各有 26 組已知 Transformers 公告，僅用於 Self-RAG 轉檔的環境有 6 組；同一公告可能影響多個環境。[研究環境的修補與限制](RESEARCH_TRANSFORMERS_SECURITY.md)
+
+作業系統映像、原生執行檔、模型權重與外部服務需要分別驗證。[逐套件公告編號與鎖檔摘要](../reports/optional-runtime-audit-20261204.json)
 
 ## 重現
 
@@ -27,3 +29,4 @@ bash scripts/install-answerability.sh ../.venv-admission
 
 - 鎖定核心環境的單元與整合等非外部測試共 2,822 項通過。CPU 套件通過雜湊驗證後，執行影像解析、大小限制、vision provider、合成 tokenizer 與有實際權重的 MiniLM 推論驗證，83 項通過。此次本機試跑的外部 CLIP 測試因 ONNX 遙測連線遭攔截，獨立列為未驗證。CI 的 `real-encoders` 作業涵蓋成對 CLIP 權重與文字、影像檢索。
 - Qwen3-1.7B 使用固定權重在 CPU 執行 48 筆校準。評分門檻為 10.75；在門檻凍結後的 32 題驗證中，16 題可回答題保留 15 題，16 題無答案題拒絕 9 題，8 題語意組保留 7 題。後兩項的要求分別為 13 題及 8 題，因此此 profile 未達提升門檻。兩個預選正反例另外經由實際 admission 入口驗證通過。[校準資料與分數](../reports/admission-calibration-qwen-t5.json) · [32 題評量結果](../reports/admission-holdout-qwen-t5.json)
+- 另一次完整離線驗證涵蓋 32 題獨立評量及 164 筆檢索回歸，分別在啟用和停用生成下執行 hybrid、structured、temporal 模式。21 項正確性檢查全部通過，11 項品質檢查通過 7 項。除上述兩項外，兩種生成模式的 hybrid admitted Recall@3 均為 0.70，低於 0.85 門檻。`--enforce-quality` 回傳 2，測試保留了未達標的結果。[完整驗證、各題觀察與驗收門檻](../reports/admission-verification-qwen-t5.json)
