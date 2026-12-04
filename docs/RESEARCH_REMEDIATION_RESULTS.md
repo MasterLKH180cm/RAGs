@@ -31,6 +31,8 @@ uv run --no-sync python scripts/audit_research_locks.py --output reports/testing
 
 `admission-qwen-t5` 與 `admission-qwen-grounded-v1` 使用同一固定 Qwen3-1.7B 權重。grounded-v1 先讀來源再判斷能否回答，從 48 題校準資料取得 13.5 的門檻。另以 12 題開發樣本檢查泛化。服務只共用公開系統提示的模型狀態，每筆請求各自處理問題和來源。原本的 profile 可透過原有識別繼續使用。[候選規格與重跑路徑](QWEN_EVIDENCE_SPEC.md) · [grounded-v1 校準檔](../profiles/admission-qwen-grounded-v1.json)
 
+在原來的 32 題保留集與 164 次檢索工作流中，grounded-v1 通過 21/21 項正確性檢查及 6/11 項品質檢查。16 題應拒答題均正確拒答，語意改寫保留 7/8。兩種生成設定下的 hybrid admitted Recall@3 均為 0.70，未達 0.85；時間查詢在兩種設定下均為 0/4，舊版為 4/4。此版未通過發布門檻。[grounded-v1 完整驗證](../reports/admission-verification-qwen-grounded-v1.json) · [原 Transformers 5 profile](../reports/admission-verification-qwen-t5.json)
+
 在較晚揭露的 32 題中英業務集，兩版均使用相同輸入。grounded-v1 的可答保留為 15/16，正確拒答由 7/16 提升到 14/16。語意改寫由 8/8 降為 7/8，未通過須全部保留的門檻。這組樣本在 grounded-v1 候選確定前已登記內容摘要。[事前登記](RESEARCH_REMEDIATION_SPEC.md) · [舊版逐題評量](../reports/admission-business-legacy-t5.json) · [grounded-v1 逐題評量](../reports/admission-business-grounded-v1.json)
 
 grounded-v1 另經 RAG API、獨立 Agent worker、REST、SSE 及兩個 stdio MCP 端點，驗證一個有依據案例、一個缺少必要欄位案例。前者得分 27.625，後者 −11.5；後者未呼叫合成模型。這項驗證使用本機固定合成服務，兩個真實推論結果與 Agent 記錄相符。[兩服務驗收](https://github.com/MasterLKH180cm/agentic-system/blob/master/reports/admission-grounded-v1-http.json)
@@ -44,3 +46,6 @@ grounded-v1 另經 RAG API、獨立 Agent worker、REST、SSE 及兩個 stdio MC
   --cache-dir /path/to/model-cache \
   --report reports/testing/business-grounded-v1.json --enforce-quality
 ```
+
+
+獨立的多語抽取式問答試驗採用 `deepset/xlm-roberta-base-squad2` 的固定權重，以來源中的最佳回答片段與無答案分數比較。依既定校準目標取得門檻後，24 題開發集保留 12/12 個可答案例，僅拒絕 1/12 個不可答案例。該模型未進入部署清單或最終盲測。[事前規格、權重摘要及分項結果](../reports/admission-extractive-qa-feasibility.json)
