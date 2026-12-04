@@ -108,7 +108,7 @@ def main() -> None:
     os.environ["RAGS_MODEL_CACHE"] = cache_dir
     identity = profile["scorer"]
     revision = identity.get("revision") or canonical_digest(identity["artifacts"])
-    scorer = scorer_for(identity["model"], revision, cache_dir)
+    scorer = scorer_for(identity["model"], revision, cache_dir, prompt_sha256=identity.get("prompt_sha256"))
     scorer.verify(profile)
 
     def progress(label, completed, total):

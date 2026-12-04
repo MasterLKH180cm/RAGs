@@ -14,6 +14,8 @@ from threading import Lock
 from rags.registry import CapabilityError
 
 
+OBJECTIVE = "max_specificity_then_retention_then_smallest_threshold_v1"
+MIDPOINT_OBJECTIVE = "max_specificity_then_retention_then_gap_midpoint_v1"
 POLICY_VERSION = "evidence-admission-v1"
 PROFILE_SCHEMA = "evidence-admission-profile-v1"
 MODEL = "BAAI/bge-reranker-v2-m3-int8"
@@ -66,18 +68,19 @@ def _validate_scorer_identity(scorer: dict) -> None:
         required = {"onnx/model_int8.onnx", "tokenizer.json", "tokenizer_config.json"}
         permitted = required | {"special_tokens_map.json", "config.json"}
     else:
-        from rags.answerability import (ARTIFACT_NAMES, CHAT_SETTINGS, PROMPT_DIGEST, QWEN_LIMITS,
-                                       QWEN_MODEL, QWEN_REVISION, QWEN_SCORE, REQUIRED_ARTIFACTS)
+        from rags.answerability import (ARTIFACT_NAMES, CHAT_SETTINGS, QWEN_LIMITS, TASKS,
+                                       QWEN_MODEL, QWEN_REVISION, REQUIRED_ARTIFACTS)
         extra = {"revision", "prompt_sha256", "label_ids", "chat_template_sha256", "chat_settings"}
+        task = TASKS.get(scorer.get("prompt_sha256"))
         if (scorer["model"] != QWEN_MODEL or set(scorer) != common | extra or scorer["revision"] != QWEN_REVISION
-                or scorer["score_convention"] != QWEN_SCORE or scorer["limits"] != QWEN_LIMITS
-                or scorer["prompt_sha256"] != PROMPT_DIGEST or scorer["chat_settings"] != CHAT_SETTINGS
+                or task is None or scorer["score_convention"] != task.score_convention or scorer["limits"] != QWEN_LIMITS
+                or scorer["chat_settings"] != CHAT_SETTINGS
                 or not isinstance(scorer["chat_template_sha256"], str) or not _DIGEST.fullmatch(scorer["chat_template_sha256"])):
             raise ValueError("Unsupported answerability settings")
         labels = scorer["label_ids"]
-        if (not isinstance(labels, dict) or set(labels) != {"YES", "NO"}
+        if (not isinstance(labels, dict) or set(labels) != set(task.labels)
                 or any(type(value) is not int or not 0 <= value < 500_000 for value in labels.values())
-                or labels["YES"] == labels["NO"]):
+                or len(set(labels.values())) != 2):
             raise ValueError("Invalid assessment label identities")
         required, permitted = REQUIRED_ARTIFACTS, ARTIFACT_NAMES
     artifacts = scorer["artifacts"]
@@ -105,9 +108,12 @@ def load_profile(path: str) -> dict:
         _validate_scorer_identity(profile["scorer"])
         if profile["languages"] != ["en", "zh"]:
             raise ValueError("Unsupported calibration languages")
+        from rags.answerability import GROUNDED_TASK
+        expected_objective = (MIDPOINT_OBJECTIVE if profile["scorer"].get("prompt_sha256") == GROUNDED_TASK.digest
+                              else OBJECTIVE)
         calibration = profile["calibration"]
         if (not isinstance(calibration, dict) or not _DIGEST.fullmatch(str(calibration.get("cases_digest", "")))
-                or calibration.get("objective") != "max_specificity_then_retention_then_smallest_threshold_v1"
+                or calibration.get("objective") != expected_objective
                 or not isinstance(calibration.get("measurements"), dict)):
             raise ValueError("Missing calibration evidence")
     except (OSError, UnicodeError, ValueError, TypeError, KeyError) as exc:
@@ -181,7 +187,7 @@ class CrossEncoderScorer:
 
 
 @lru_cache(maxsize=2)
-def _cached_scorer(model: str, revision: str, cache_dir: str | None):
+def _cached_scorer(model: str, revision: str, cache_dir: str | None, prompt_sha256: str | None):
     if model == MODEL:
         scorer = CrossEncoderScorer(cache_dir)
         if canonical_digest(scorer.identity["artifacts"]) != revision:
@@ -189,17 +195,22 @@ def _cached_scorer(model: str, revision: str, cache_dir: str | None):
         return scorer
     from rags.answerability import AnswerabilityScorer, QWEN_MODEL, QWEN_REVISION
     if model == QWEN_MODEL and revision == QWEN_REVISION:
-        return AnswerabilityScorer(cache_dir)
+        if prompt_sha256 is None:
+            return AnswerabilityScorer(cache_dir)
+        return AnswerabilityScorer(cache_dir, prompt_sha256=prompt_sha256)
     raise CapabilityError("requires_admission_model", "Unsupported admission model")
 
 
-def scorer_for(model: str, revision: str, cache_dir: str | None):
+def scorer_for(model: str, revision: str, cache_dir: str | None, *, prompt_sha256: str | None = None):
     # functools.lru_cache alone permits duplicate concurrent cold constructions.
     # A shared factory lock prevents several multi-gigabyte model instances;
     # each resulting scorer separately serializes its inference work.
+    from rags.answerability import PROMPT_DIGEST
+    if prompt_sha256 == PROMPT_DIGEST:
+        prompt_sha256 = None
     normalized_cache = str(Path(cache_dir).expanduser().resolve()) if cache_dir else None
     with _SCORER_BUILD_LOCK:
-        return _cached_scorer(model, revision, normalized_cache)
+        return _cached_scorer(model, revision, normalized_cache, prompt_sha256)
 
 
 def metadata(decision: str, basis: str, count: int, accepted: int, *, profile_id=None, score=None, threshold=None) -> dict:
@@ -231,7 +242,8 @@ class EvidenceAdmission:
         if self.profile:
             identity = self.profile["scorer"]
             revision = identity.get("revision") or canonical_digest(identity["artifacts"])
-            scorer = self._scorer_override or scorer_for(identity["model"], revision, os.getenv("RAGS_MODEL_CACHE") or None)
+            scorer = self._scorer_override or scorer_for(
+                identity["model"], revision, os.getenv("RAGS_MODEL_CACHE") or None, prompt_sha256=identity.get("prompt_sha256"))
             scorer.verify(self.profile)
         if model_supported is False:
             return self.refuse("model_rejected", "model_review", count)

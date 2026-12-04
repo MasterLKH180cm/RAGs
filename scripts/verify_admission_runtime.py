@@ -83,6 +83,42 @@ def audit_recorded(root: Path = ROOT) -> tuple[dict, dict, dict]:
     }
 
 
+def verify_public_prefill(scorer, threshold):
+    """Compare independent complete forwards with the cached public instruction on ordinary inputs."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    examples = [
+        ("Where are replacement keys collected?", "Replacement keys are issued at the reception desk."),
+        ("What is the weight limit?", "The crates are inspected every Monday."),
+        ("週六可以開車進公園嗎？", "假日禁止汽車進入園區，僅開放步行。"),
+        ("這個櫃台幾點關閉？", "櫃台可辦理地址更新，申辦時須出示有效證件。"),
+    ]
+    scores = []
+    scorer._load_model()
+    with scorer.torch.inference_mode():
+        for question, source in examples:
+            ids, _, _ = scorer.fit_prompt(question, source)
+            inputs = scorer.torch.tensor([ids], dtype=scorer.torch.long, device="cpu")
+            logits = scorer.model(input_ids=inputs, attention_mask=scorer.torch.ones_like(inputs),
+                                  use_cache=False, logits_to_keep=1).logits[0, -1].float()
+            support, abstain = scorer.task.labels
+            scores.append((logits[scorer.label_ids[support]] - logits[scorer.label_ids[abstain]]).item())
+
+    def calculate(case):
+        return scorer.score(case[0], [case[1]]).scores[0]
+
+    first = [calculate(example) for example in examples]
+    with ThreadPoolExecutor(max_workers=2) as workers:
+        concurrent = list(workers.map(calculate, reversed(examples)))[::-1]
+    require(first == concurrent, "Repeated and concurrent input changed evidence scores")
+    difference = max(abs(full - cached) for full, cached in zip(scores, first, strict=True))
+    require(difference <= 1.0 and all((full >= threshold) == (cached >= threshold)
+                                      for full, cached in zip(scores, first, strict=True)),
+            "Public prefix caching changed the full-forward classification or exceeded BF16 tolerance")
+    return {"examples": len(examples), "max_absolute_margin_difference": difference,
+            "full_forward_decisions_equal": True, "concurrent_replays_identical": True}
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cache-dir")
@@ -103,8 +139,7 @@ def main() -> None:
 
     started = time.perf_counter()
     profile = load_profile(str(args.profile))
-    scorer = AnswerabilityScorer(str(Path(args.cache_dir).resolve()))
-    scorer.verify(profile)
+    scorer = AnswerabilityScorer.from_profile(profile, str(Path(args.cache_dir).resolve()))
     admission = EvidenceAdmission("calibrated_required", str(args.profile), scorer=scorer)
     by_id = {case["id"]: case for case in calibration["cases"]}
     results = []
@@ -129,6 +164,8 @@ def main() -> None:
               "cases": results, "elapsed_seconds": round(time.perf_counter() - started, 3),
               "scope": "Two preselected calibration contract cases with actual pinned inference; no new held-out quality measurement or promotion",
               "recorded_quality": recorded}
+    if scorer.task.source_first:
+        result["public_prefix_check"] = verify_public_prefill(scorer, profile["threshold"])
     write_new(args.report, result)
     print(json.dumps({"status": result["status"], "profile_id": result["profile_id"], "cases": results,
                       "scope": result["scope"], "recorded_quality_passed": recorded["quality"]["passed"],
