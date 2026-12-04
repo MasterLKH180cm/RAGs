@@ -13,7 +13,7 @@
 | LightRAG | 84 | 0 | 以雜湊核對原始發行 wheel 與其餘固定版本；專用 worker 再次安裝時會移除多餘套件。BGE 建圖與檢索通過，與 Agent 相連的 10 項 HTTP 檢核通過。[實際執行與升級數據](../reports/lightrag-hash-lock-acceptance.json) |
 | Self-RAG 離線轉檔 | 40 | 0 | Transformers 4.57.6 升至 5.15.1。逐項比對實際環境與鎖檔，小型差異測試核對 16,781,312 個數值和 32,016 個詞彙。[轉換器驗收](SELF_RAG_CONVERTER_ACCEPTANCE.md) |
 
-Self-RAG 在 GitHub 的 Linux runner 從兩個已核對的原始權重分片冷啟動重建，共 13,477,719,307 位元組。修正後的 F16 為 13,478,368,000 位元組，SHA-256 為 `e7ad486ae418d03fda1e0258863ad66ec3c19266b4773c8e206cc1750c2ce583`。Q4 為 4,081,095,936 位元組，SHA-256 為 `e6bcabadccb962ddda7f1899f1a684cb3f84dd98c07778f034d6b43d0f245e85`。兩者都與原始部署紀錄一致。修補後的原生推論和 11 項 HTTP 生命週期檢核通過。[含完整建置與測試紀錄的 CI 作業](https://github.com/MasterLKH180cm/RAGs/actions/runs/47317375488/job/144987749522)
+Self-RAG 在 GitHub 的 Linux runner 從兩個已核對的原始權重分片冷啟動重建，共 13,477,719,307 位元組。修正後的 F16 為 13,478,368,000 位元組，SHA-256 為 `e7ad486ae418d03fda1e0258863ad66ec3c19266b4773c8e206cc1750c2ce583`。Q4 為 4,081,095,936 位元組，SHA-256 為 `e6bcabadccb962ddda7f1899f1a684cb3f84dd98c07778f034d6b43d0f245e85`。兩者都與原始部署紀錄一致。修補後的原生推論和 11 項 HTTP 生命週期檢核通過。[完整建置與摘要核對](https://github.com/MasterLKH180cm/RAGs/actions/runs/47317375488/job/144987749522) · [核對實際安裝清單後重新冷啟動建置](https://github.com/MasterLKH180cm/RAGs/actions/runs/47319318487/job/144994388982)
 
 ### 重跑套件比對
 
