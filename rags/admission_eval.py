@@ -12,7 +12,7 @@ from rags.admission import (CrossEncoderScorer, MIDPOINT_OBJECTIVE, OBJECTIVE, P
 def read_dataset(path: str) -> dict:
     value = json.loads(Path(path).read_text(encoding="utf-8"))
     cases = value.get("cases")
-    if (value.get("schema_version") != "admission-cases-v1" or value.get("split") not in {"calibration", "holdout"}
+    if (value.get("schema_version") != "admission-cases-v1" or value.get("split") not in {"calibration", "development", "holdout"}
             or not isinstance(cases, list) or not cases or len(cases) > 1000
             or value.get("cases_digest", {}).get("value") != canonical_digest(cases)):
         raise ValueError("Invalid or modified admission fixture")
