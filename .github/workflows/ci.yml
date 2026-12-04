@@ -71,6 +71,8 @@ jobs:
           ruff check rags --select B,RUF021
           node --check rags/admin_static/app.js
           node scripts/test_admin_ui.mjs
+      - name: Check all six research locks against current OSV package advisories
+        run: python scripts/audit_research_locks.py --output reports/testing/research-osv.json
       - name: Labelled retrieval evaluation
         run: python -m rags.evaluate --dataset examples/eval_v02.json --k 3 --generate > evaluation-v02.json
       - name: Unit contracts with explicit inventory
