@@ -9,8 +9,8 @@
 | RAPTOR | 80 | 0 | Transformers 4.38.1 升至 5.15.1，Sentence Transformers 5.7.0。以原始演算法、BGE 權重建立摘要樹，9 項 HTTP 檢核通過。[驗收](RESEARCH_RETRIEVAL_RUNTIME_ACCEPTANCE.md) |
 | HippoRAG | 102 | 0 | Transformers 4.45.2 升至 5.15.1。以原始演算法、BGE 權重建圖並執行 personalized PageRank，10 項 HTTP 檢核通過。[驗收](RESEARCH_RETRIEVAL_RUNTIME_ACCEPTANCE.md) |
 | CRAG | 53 | 0 | 移除未使用的 Accelerate 1.12.0，pytest 9.0.2 升至 9.2.0。以既有環境升級時確認已移除 Accelerate。原始權重的 2 項測試與 10 項 HTTP 檢核通過。[模型結果](../reports/crag-dependency-repair-direct.json) · [HTTP 結果](../reports/crag-dependency-repair-http.json) |
-| Microsoft GraphRAG | 150 | 0 | 原套件要求會安裝有公告的 NLTK 與 LiteLLM。從原發布的 wheel 產生可重現的相容版本，改用 NLTK 3.10.4 與 LiteLLM 1.110.2，347 份 Python 原始檔與 Microsoft 來源一致。實際標準索引、社群報告、本機搜尋和 HTTP 生命週期 10 項檢核均通過。[套件建置與驗收](GRAPHRAG_DEPENDENCY_BUILD.md) |
-| LightRAG | 84 | 0 | 以雜湊核對原始發行 wheel 與其餘固定版本；專用 worker 再次安裝時會移除多餘套件。[套件清單](../requirements/research-lightrag.txt) |
+| Microsoft GraphRAG | 150 | 0 | 原套件要求會安裝有公告的 NLTK 與 LiteLLM。從原發布的 wheel 產生可重現的相容版本，改用 NLTK 3.10.4 與 LiteLLM 1.110.2，347 份 Python 原始檔與 Microsoft 來源一致。專用環境也安裝 SOCKS 支援，已在保留主機代理設定的情況下複驗。實際標準索引、社群報告、本機搜尋和 HTTP 生命週期 10 項檢核均通過。[套件建置與驗收](GRAPHRAG_DEPENDENCY_BUILD.md) |
+| LightRAG | 84 | 0 | 以雜湊核對原始發行 wheel 與其餘固定版本；專用 worker 再次安裝時會移除多餘套件。BGE 建圖與檢索通過，與 Agent 相連的 10 項 HTTP 檢核通過。[實際執行與升級數據](../reports/lightrag-hash-lock-acceptance.json) |
 | Self-RAG 離線轉檔 | 40 | 0 | Transformers 4.57.6 升至 5.15.1。逐項比對實際環境與鎖檔，小型差異測試核對 16,781,312 個數值和 32,016 個詞彙。[轉換器驗收](SELF_RAG_CONVERTER_ACCEPTANCE.md) |
 
 Self-RAG 在 GitHub 的 Linux runner 從兩個已核對的原始權重分片冷啟動重建，共 13,477,719,307 位元組。修正後的 F16 為 13,478,368,000 位元組，SHA-256 為 `e7ad486ae418d03fda1e0258863ad66ec3c19266b4773c8e206cc1750c2ce583`。Q4 為 4,081,095,936 位元組，SHA-256 為 `e6bcabadccb962ddda7f1899f1a684cb3f84dd98c07778f034d6b43d0f245e85`。兩者都與原始部署紀錄一致。修補後的原生推論和 11 項 HTTP 生命週期檢核通過。[含完整建置與測試紀錄的 CI 作業](https://github.com/MasterLKH180cm/RAGs/actions/runs/47317375488/job/144987749522)
