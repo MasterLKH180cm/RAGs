@@ -19,3 +19,25 @@ A reader-assessment task and a quote-extraction task were compared using the pin
 | Source-first YES/NO with additional negation example, public instruction prefill | 23/24 | 24/24 | 11/12 | 11/12 |
 
 The extra negation example did not recover the calibration miss and lost a development case. The source-first YES/NO task with the original five examples was selected. These development cases were available during selection and are excluded from independent validation. The selected implementation and profile are frozen before the two independent evaluations.
+
+
+## Runtime configuration
+
+Evidence admission is an operator-level retrieval setting. Install the CPU runtime with `bash scripts/install-answerability.sh ../.venv-admission`. Place the pinned Qwen checkpoint in the model cache, then set these environment variables for the RAGs service.
+
+```dotenv
+RAGS_MODEL_CACHE=/srv/rags/models
+RAGS_ADMISSION_POLICY=calibrated_required
+RAGS_ADMISSION_PROFILE=/srv/rags/profiles/admission-qwen-grounded-v1.json
+```
+
+The profile pins the checkpoint revision, weight and tokenizer hashes, instruction, evaluation window, logit convention and package versions. Source text and questions stay in the request. Only the public instruction can persist in the model's key/value cache. The fitted boundary is 13.5. The frozen calibration accepted 23 of 24 answerable cases and refused all 24 unanswerable cases. The 12 development examples were all classified correctly. All 60 margins matched full-prompt inference exactly when the same examples were replayed with the public prefill. [Profile](../profiles/admission-qwen-grounded-v1.json) · [Calibration scores](../reports/admission-calibration-qwen-grounded-v1.json) · [Development examples](../reports/admission-development-qwen-grounded-v1.json)
+
+To verify the frozen profile against the original held-out and retrieval suites, use a fresh output path.
+
+```bash
+../.venv-admission/bin/python -m rags.verify_admission \
+  --profile profiles/admission-qwen-grounded-v1.json \
+  --cache-dir /srv/rags/models \
+  --report reports/local-qwen-qualification.json --enforce-quality
+```

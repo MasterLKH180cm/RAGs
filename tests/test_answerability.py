@@ -192,3 +192,23 @@ def test_grounded_fields_preserve_angle_brackets_without_emitting_chat_control_t
     messages, payload = decode_fixture(scorer._render(question, passage))
     assert payload == {"source": passage, "question": question}
     assert all(character not in messages[1]["content"] for character in "<>")
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("field", ["chat_settings", "score_convention", "objective"])
+def test_grounded_profile_rejects_mixed_legacy_semantics(tmp_path, field):
+    from rags.admission import canonical_digest, load_profile
+
+    profiles = Path(__file__).resolve().parents[1] / "profiles"
+    profile = load_profile(str(profiles / "admission-qwen-grounded-v1.json"))
+    legacy = load_profile(str(profiles / "admission-qwen-t5.json"))
+    section = "calibration" if field == "objective" else "scorer"
+    profile[section][field] = legacy[section][field]
+    del profile["profile_id"]
+    profile["profile_id"] = canonical_digest(profile)
+    path = tmp_path / "mixed.json"
+    path.write_text(json.dumps(profile))
+
+    with pytest.raises(CapabilityError) as error:
+        load_profile(str(path))
+    assert error.value.code == "invalid_admission_profile"
