@@ -154,8 +154,10 @@ def main() -> None:
     dataset = read_dataset(args.dataset)
     if args.action == "calibrate" and dataset["split"] != "calibration":
         parser.error("Calibration cannot use held-out labels")
-    if args.action == "evaluate" and dataset["split"] != "holdout":
-        parser.error("Use evaluate only for the frozen holdout; calibration reports already contain calibration metrics")
+    if args.action == "evaluate" and dataset["split"] == "calibration":
+        parser.error("Calibration reports already contain calibration measurements")
+    if args.enforce_quality and dataset["split"] != "holdout":
+        parser.error("Only a holdout can qualify a frozen profile")
     if Path(args.report).exists() or (args.action == "calibrate" and Path(args.profile).exists()):
         parser.error("Refusing to overwrite an existing profile or report")
     profile = load_profile(args.profile) if args.action == "evaluate" else None
