@@ -1,0 +1,13 @@
+# Bilingual evidence assessment with two readings of each passage
+
+The first source-grounded profile improved calibration and development scores but did not clear every independently registered business target. Keep that profile, its full original qualification and the first business measurement. Do not use their evaluation rows, example texts or labels in task development.
+
+## Protocol before evaluation
+
+A separate author prepares 32 balanced new calibration cases and 24 development cases independently of the reserved suites. The augmented training set includes the original 48 calibration items unchanged. It adds short lookup requests, procedures, scoped quantities, compound requests and instructions with an explicit negative outcome. Development covers English and Traditional Chinese.
+
+Compare a single reader judgment with an equal-weight combination of two tasks. Both use the original local checkpoint, tokenizer and public-prefix isolation. The reader task uses the exact frozen grounded-v1 prompt. The second task starts an actual source-only short answer with `Answer` followed by the requested detail or `Missing` followed by the absent field. Its examples include indirect negation, conditions, date/entity scope and a short keyword request. Both labels are single tokens. Each view sees only the source and request. The model scores its first output token, so neither judgment requires free-form generation.
+
+Normalize each task's margin using the negative and positive class medians measured on the 48 original calibration cases. Subtract the negative median and divide by the positive-minus-negative median. Average both normalized margins per passage, then take the maximum over the retrieved candidates. Fit the acceptance threshold only on the augmented calibration split, using at least 95% positive retention, maximum specificity, and the midpoint of the chosen gap. Also measure the single reader with the same augmented calibration. Compare calibration retention, refusal, paraphrase retention and predeclared development coverage. Preserve the single-view method if the two-view result fails to improve measured development accuracy without sacrificing calibration specificity. Publish the chosen profile and all development misses before any fresh reserved test.
+
+The frozen original verification still enforces its 21 correctness and 11 quality criteria. A separate 32-question blind fixture was registered independently before selection. A new profile must pass the unchanged original and fresh independent targets. Record the earlier business suite as a regression measurement with its previous exposure disclosed.
