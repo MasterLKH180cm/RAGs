@@ -15,6 +15,8 @@
 
 Self-RAG 在 GitHub 的 Linux runner 從兩個已核對的原始權重分片冷啟動重建，共 13,477,719,307 位元組。修正後的 F16 為 13,478,368,000 位元組，SHA-256 為 `e7ad486ae418d03fda1e0258863ad66ec3c19266b4773c8e206cc1750c2ce583`。Q4 為 4,081,095,936 位元組，SHA-256 為 `e6bcabadccb962ddda7f1899f1a684cb3f84dd98c07778f034d6b43d0f245e85`。兩者都與原始部署紀錄一致。修補後的原生推論和 11 項 HTTP 生命週期檢核通過。[完整建置與摘要核對](https://github.com/MasterLKH180cm/RAGs/actions/runs/47317375488/job/144987749522) · [核對實際安裝清單後重新冷啟動建置](https://github.com/MasterLKH180cm/RAGs/actions/runs/47319318487/job/144994388982)
 
+選用 `answerability` 的 Compose 映像使用 Linux x86-64、Python 3.12 與雜湊鎖定的 CPU Torch 相依套件。其 10 個上游版本均納入完整應用程式鎖檔，另行查詢 OSV 也有零筆命中。GitHub runner 實際建置映像，以 UID 10001 準備權重，關閉容器外部網路後成功透過 HTTP 取回指定 profile 的判定。[部署及預載指令](QWEN_EVIDENCE_SPEC.md#docker-compose-deployment) · [映像建置與離線 HTTP 驗證](https://github.com/MasterLKH180cm/RAGs/actions/runs/47321803893/job/145002900956)
+
 ### 重跑套件比對
 
 在 RAGs 根目錄執行以下指令。掃描需要連至 OSV。各研究 worker 的專用環境請依上表的安裝指南建立。
