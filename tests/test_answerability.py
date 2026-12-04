@@ -17,7 +17,7 @@ from rags.registry import CapabilityError
 class CharacterTemplate:
     """Count code points only in this protocol fixture, never as real model tokens."""
     def apply_chat_template(self, messages, **settings):
-        assert settings == {"tokenize": True, "enable_thinking": False, "add_generation_prompt": True}
+        assert settings == {"tokenize": True, "return_dict": False, "enable_thinking": False, "add_generation_prompt": True}
         return list(map(ord, json.dumps(messages, ensure_ascii=False)))
 
 

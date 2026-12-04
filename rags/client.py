@@ -322,6 +322,33 @@ class Collection:
         return self._client._dispatch("ask", self.id, {"question": question, **options})
 
 
+def validated_api_endpoint(base_url: str, *, allow_insecure_http: bool = False) -> str:
+    """Normalize the configured base of authenticated RAG HTTP requests."""
+    if type(allow_insecure_http) is not bool:
+        raise ClientError("invalid_client_configuration", 422)
+    try:
+        if (not isinstance(base_url, str) or len(base_url) > 2048
+                or any(c.isspace() or ord(c) < 33 or ord(c) == 127 for c in base_url)
+                or "\\" in base_url):
+            raise ValueError
+        parsed = urlsplit(base_url)
+        if (parsed.scheme not in {"http", "https"} or not parsed.hostname
+                or parsed.username is not None or parsed.password is not None
+                or "?" in base_url or "#" in base_url or (parsed.port is not None and not 1 <= parsed.port <= 65535)
+                or any(part in {".", ".."} for part in parsed.path.split("/"))
+                or "%" in parsed.path):
+            raise ValueError
+        try:
+            loopback = ipaddress.ip_address(parsed.hostname).is_loopback
+        except ValueError:
+            loopback = parsed.hostname.lower() == "localhost"
+        if parsed.scheme == "http" and not loopback and not allow_insecure_http:
+            raise ValueError
+        return str(httpx.URL(base_url)).rstrip("/")
+    except (ValueError, TypeError, httpx.InvalidURL):
+        raise ClientError("invalid_endpoint", 422) from None
+
+
 class HttpClient(_CollectionClient):
     """Synchronous authenticated HTTP client with a whole-request deadline.
 
@@ -333,30 +360,9 @@ class HttpClient(_CollectionClient):
                  max_response_bytes: int = MAX_BYTES, allow_insecure_http: bool = False):
         self._api_key = _token(api_key)
         if (type(timeout) not in (int, float) or not 0 < timeout <= 360 or not math.isfinite(timeout)
-                or type(max_response_bytes) is not int or not 1 <= max_response_bytes <= MAX_BYTES
-                or type(allow_insecure_http) is not bool):
+                or type(max_response_bytes) is not int or not 1 <= max_response_bytes <= MAX_BYTES):
             raise ClientError("invalid_client_configuration", 422)
-        try:
-            if (not isinstance(base_url, str) or len(base_url) > 2048
-                    or any(c.isspace() or ord(c) < 33 or ord(c) == 127 for c in base_url)
-                    or "\\" in base_url):
-                raise ValueError
-            parsed = urlsplit(base_url)
-            if (parsed.scheme not in {"http", "https"} or not parsed.hostname
-                    or parsed.username is not None or parsed.password is not None
-                    or parsed.query or parsed.fragment or (parsed.port is not None and not 1 <= parsed.port <= 65535)
-                    or any(part in {".", ".."} for part in parsed.path.split("/"))
-                    or "%" in parsed.path):
-                raise ValueError
-            try:
-                loopback = ipaddress.ip_address(parsed.hostname).is_loopback
-            except ValueError:
-                loopback = parsed.hostname.lower() == "localhost"
-            if parsed.scheme == "http" and not loopback and not allow_insecure_http:
-                raise ValueError
-            self._base_url = str(httpx.URL(base_url)).rstrip("/")
-        except (ValueError, TypeError, httpx.InvalidURL):
-            raise ClientError("invalid_endpoint", 422) from None
+        self._base_url = validated_api_endpoint(base_url, allow_insecure_http=allow_insecure_http)
         self._timeout, self._max_response_bytes, self._closed = timeout, max_response_bytes, False
 
     def close(self) -> None:

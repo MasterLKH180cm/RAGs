@@ -87,7 +87,7 @@ class AnswerabilityScorer:
         message = json.dumps({"question": question, "source": source}, ensure_ascii=False, separators=(",", ":"))
         return self.tokenizer.apply_chat_template(
             [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": message}],
-            tokenize=True, enable_thinking=False, add_generation_prompt=True,
+            tokenize=True, return_dict=False, enable_thinking=False, add_generation_prompt=True,
         )
 
     def fit_prompt(self, question: str, source: str) -> tuple[list[int], int, bool]:
@@ -119,7 +119,7 @@ class AnswerabilityScorer:
             from transformers import AutoModelForCausalLM
             self.model = AutoModelForCausalLM.from_pretrained(
                 str(self.directory), local_files_only=True, trust_remote_code=False,
-                use_safetensors=True, torch_dtype=self.torch.bfloat16, attn_implementation="eager",
+                use_safetensors=True, dtype=self.torch.bfloat16, attn_implementation="eager",
             ).to("cpu").eval()
             if self.model.dtype != self.torch.bfloat16 or self.model.device.type != "cpu":
                 raise ValueError("Unexpected model dtype or device")

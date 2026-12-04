@@ -32,6 +32,17 @@ For containers, build/install the client environment into both API and worker
 images or mount a deliberately prepared compatible environment at the same path.
 Use a reachable RAG service address: `127.0.0.1` inside a container refers to that
 container, while the supplied combined Compose network uses `http://rags:8000`.
+The bridge uses HTTPS for remote services by default and preserves a reverse proxy's
+base path, for example `https://rag.example.com/company/rag`. Localhost and loopback
+IPs support HTTP. An operator running the bridge on a trusted private network can
+set `RAGS_MCP_ALLOW_INSECURE_HTTP=true` in the bridge environment. This sends the
+RAG tenant bearer in plaintext on that network. Existing private HTTP targets
+need this opt-in when upgrading. URL userinfo, query strings and fragments are rejected.
+
+The bridge connects directly to its configured API or HTTPS reverse proxy. It
+uses HTTPX's default certificate trust store and ignores ambient forward-proxy
+and CA environment variables, including `HTTP_PROXY`, `HTTPS_PROXY`,
+`ALL_PROXY`, `SSL_CERT_FILE` and `SSL_CERT_DIR`. Redirects are disabled.
 
 The stdio subprocess is a protocol bridge. It does not start the RAG HTTP server,
 and it must not contain a general-purpose shell command selected by an end user.
@@ -83,7 +94,8 @@ paths/addresses. Supply the referenced secret through the deployment environment
     "command": "/opt/agentic/.venv/bin/python",
     "args": ["-m", "rags.mcp_server"],
     "env": {
-      "RAGS_URL": "http://rags:8000"
+      "RAGS_URL": "http://rags:8000",
+      "RAGS_MCP_ALLOW_INSECURE_HTTP": "true"
     },
     "env_refs": {
       "RAGS_API_KEY": "RAG_TENANT_A_MCP_TOKEN"

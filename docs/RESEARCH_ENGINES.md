@@ -6,6 +6,8 @@ checkpoint runs through a bounded quantized CPU port; **CRAG** uses the authors'
 trained evaluator and implements all three correction branches. Each has actual
 execution evidence; generation fixtures and live-service limits are labelled.
 
+The [research Transformers advisory review](RESEARCH_TRANSFORMERS_SECURITY.md) lists the CRAG runtime correction, remaining affected upstream pins and deployment boundaries.
+
 The RAPTOR/LightRAG record below is the original **2026-11-21** verification.
 The four additional engines have a separate current
 [implementation and execution ledger](RESEARCH_COMPLETION.md), including model
