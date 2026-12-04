@@ -430,3 +430,102 @@ def test_evaluation_uses_outcomes_without_generation_and_ignores_env_profile(mon
         assert report["refusal_recall"] == 1.0 and report["false_refusals"] == 0
         assert report["raw_candidates"] == report["admitted_evidence"]
         assert report["admission_profile"] is None
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("first_body,retained,second_body,accept", [
+    ("Unrelated.", "Unrelated.", "KEY", False),                  # supporting candidate dropped
+    ("文書摘要 KEY", "文書摘要", "Other.", False),                    # answer below the cut
+    ("KEY 文書摘要", "KEY 文", "Other.", True),                    # answer within the cut
+    ("KEY 文書摘要", "", "Other.", False),                         # no body fits
+])
+def test_calibrated_generation_scores_and_cites_the_same_packed_sources(
+        service, tmp_path, monkeypatch, first_body, retained, second_body, accept):
+    question = "What is the answer?"
+    chunks = [
+        {"id": "first", "document_id": "d1", "title": "Title", "section": "Part", "source": "fixture",
+         "content": first_body, "score": .8, "start_char": 10, "end_char": 10 + len(first_body),
+         "revision": "r1", "collection_id": "c1", "record_id": "item1"},
+        {"id": "second", "document_id": "d2", "title": "Longer Title", "section": "Part", "source": "fixture",
+         "content": second_body, "score": .7},
+    ]
+    original = copy.deepcopy(chunks)
+    # The test's character counter makes the exact generation boundary observable.
+    prefix = f"{SYSTEM}\nQUESTION:\n{question}\nEVIDENCE:\n"
+    available = len(prefix + "[first] Title / Part\n" + retained)
+    service.settings = replace(service.settings, context_budget=available + 192, output_budget=128, envelope_budget=64)
+    scorer = ProtocolScorer([])
+    service.admission, _ = configured_admission(tmp_path, scorer)
+    scored, rendered = [], []
+    def score(question_arg, texts):
+        assert question_arg == question
+        scored.append(texts)
+        return PassageScores(tuple(1.0 if "KEY" in text else -1.0 for text in texts), (), tuple(map(len, texts)))
+    def complete(system, prompt):
+        rendered.append(system + prompt)
+        return "Confirmed [first]."
+    monkeypatch.setattr(scorer, "score", score)
+    monkeypatch.setattr(service.provider, "complete", complete)
+    packs = []
+    pack = service._evidence
+    def counted_pack(*args):
+        packs.append(pack(*args))
+        return packs[-1]
+    monkeypatch.setattr(service, "_evidence", counted_pack)
+
+    result = service.answer_result(question, "naive", True, {"chunks": chunks, "trace": []})
+    assert len(packs) == 1 and scored == ([[retained]] if retained else [])
+    assert result["retrieval_diagnostics"]["candidate_ids"] == ["first", "second"]
+    assert result["admission"]["candidate_count"] == int(bool(retained))
+    assert result["admission"]["accepted_count"] == int(accept)
+    assert result["budget"]["included_ids"] == (["first"] if retained else [])
+    assert "second" in result["budget"]["dropped_ids"] and chunks == original
+    if accept:
+        assert rendered == [packs[0].text]
+        [citation] = result["citations"]
+        assert (citation["chunk_id"], citation["text"], citation["start_char"], citation["end_char"]) == (
+            "first", retained, 10, 10 + len(retained))
+        assert (citation["revision"], citation["collection_id"], citation["record_id"]) == ("r1", "c1", "item1")
+    else:
+        assert rendered == [] and result["citations"] == [] and result["supported"] is False
+        assert result["refusal_reason"] == ("below_admission_threshold" if retained else "context_budget_exhausted")
+    assert validate_remote_decision(result, len(result["citations"]))["admission"] == result["admission"]
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("start,end", [(None, None), (4, None), (4, 99), (None, 99)])
+def test_truncated_external_sources_keep_origin_and_do_not_invent_an_end_offset(service, start, end):
+    from rags.tokenization import ContextItem, pack_context
+
+    chunk = {"id": "remote:key", "content": "abcdefghijk", "origin_source": "remote", "origin_chunk_id": "key",
+             "start_char": start, "end_char": end}
+    packed = pack_context([ContextItem(chunk["id"], chunk["content"], "H")], tokenizer=service.tokenizer,
+                          input_budget=5)
+    [source] = service._packed_sources([chunk], packed)
+    assert source == {**chunk, "content": "abc", "end_char": None}
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("state,reason", [("empty", "no_candidates"), ("missing", "requires_admission_profile"),
+                                          ("review", "model_rejected")])
+def test_calibrated_generation_retains_configuration_and_reviewer_precedence(service, tmp_path, monkeypatch, state, reason):
+    source(service)
+    result = service._retrieve("a", "lighthouse", "hybrid", 1, {})
+    scorer = ProtocolScorer([1.0])
+    service.admission, _ = configured_admission(tmp_path, scorer)
+    if state == "empty":
+        result["chunks"] = []
+    elif state == "missing":
+        service.admission = EvidenceAdmission("calibrated_required")
+    else:
+        result["supported"] = False
+    monkeypatch.setattr(service, "_evidence", lambda *args: pytest.fail("No generation context is needed"))
+    monkeypatch.setattr(service.provider, "complete", lambda *args: pytest.fail("No final generation is allowed"))
+    if state == "missing":
+        with pytest.raises(CapabilityError) as error:
+            service.answer_result("lighthouse", "hybrid", True, result)
+        assert error.value.code == reason
+    else:
+        answer = service.answer_result("lighthouse", "hybrid", True, result)
+        assert answer["refusal_reason"] == reason and answer["citations"] == [] and answer["budget"] is None
+    assert scorer.calls == []
