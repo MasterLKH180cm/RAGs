@@ -67,8 +67,7 @@ class Evaluator:
         self.torch = torch
         self.tokenizer = T5Tokenizer.from_pretrained(str(root), local_files_only=True)
         self.model = T5ForSequenceClassification.from_pretrained(
-            str(root), local_files_only=True, use_safetensors=True, low_cpu_mem_usage=True,
-            torch_dtype=torch.float32,
+            str(root), local_files_only=True, use_safetensors=True, dtype=torch.float32,
         ).eval()
         self.calls = 0
 

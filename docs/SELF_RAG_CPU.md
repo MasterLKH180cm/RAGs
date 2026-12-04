@@ -1,5 +1,7 @@
 # Trained Self-RAG CPU execution
 
+The [research dependency review](RESEARCH_TRANSFORMERS_SECURITY.md) lists the known advisories in the isolated, cold-conversion environment and the exact upstream constraint.
+
 The `self_rag` research adapter executes the actual trained
 `selfrag/selfrag_llama2_7b` checkpoint on a CPU, selects an authorized passage
 using its reflection-token probabilities, and retains that checkpoint's answer.

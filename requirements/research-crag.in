@@ -1,10 +1,12 @@
 # Isolated validated CRAG FP32 CPU evaluator runtime; no vLLM/CUDA requirement.
 # The checkpoint is safetensors-only; scripts/crag_local.py verifies every byte.
-torch==2.5.1
-transformers==4.45.2
-tokenizers==0.20.3
+torch==2.15.0
+transformers==5.15.1
+tokenizers==0.22.2
 safetensors==0.8.0
 sentencepiece==0.2.1
+# T5Tokenizer converts the official SentencePiece vocabulary on Transformers v5.
+protobuf==7.36.2
 accelerate==1.12.0
 httpx[socks]==0.28.1
 fastapi==0.165.0
