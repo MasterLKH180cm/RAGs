@@ -146,6 +146,17 @@ the remaining pinned dependencies resolve from PyPI. See the
 dependency versions. The LightRAG wheel SHA-256 is
 `895b81d94ca447afc6290c0e049d339f6caed46fbf29e4324f6db987046c6fcb`.
 
+The LightRAG worker verifies SHA-256 hashes for all 84 locked releases. Reinstalling
+into the same dedicated environment removes stale packages, preserves the seeded
+pip installer for upstream tooling, and installs the local RAGs checkout.
+To recompile with the checked-in version preferences on Linux x86-64, run the uv
+command at the top of the manifest with the [LightRAG inputs](../requirements/research-lightrag.in).
+
+The [LightRAG installation and lifecycle results](../reports/lightrag-hash-lock-acceptance.json)
+record a clean install, removal of an extra package on reinstall, the trained BGE
+graph retrieval test, and ten HTTP checks including the independent Agent worker.
+The generation service supplied deterministic responses during these tests.
+
 The [README service example](README_REFERENCE.md#raptor-and-lightrag-services) shows
 provider credentials, tenant keys, service startup and the main API backend
 configuration. Set `require_pinned_upstream:true` for these services. Keep the

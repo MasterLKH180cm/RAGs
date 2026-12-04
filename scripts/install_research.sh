@@ -18,11 +18,9 @@ if [[ "$research_engine" == full_graphrag ]]; then
   "$research_python" "$research_repo/scripts/build_graphrag_wheels.py" --destination "$research_wheels"
   uv pip sync --python "$research_venv/bin/python" --find-links "$research_wheels" --require-hashes \
     "$research_repo/requirements/research-$research_engine.txt"
-elif [[ "$research_engine" == raptor || "$research_engine" == hipporag || "$research_engine" == crag ]]; then
+else
   # These are dedicated workers. Reconcile upgrades too, including legacy CPU/model packages.
   uv pip sync --python "$research_venv/bin/python" --torch-backend cpu --require-hashes "$research_repo/requirements/research-$research_engine.txt"
-else
-  uv pip install --python "$research_venv/bin/python" --torch-backend cpu -r "$research_repo/requirements/research-$research_engine.txt"
 fi
 uv pip install --python "$research_venv/bin/python" --no-deps -e "$research_repo"
 if [[ "$research_engine" == raptor || "$research_engine" == hipporag ]]; then
