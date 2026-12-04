@@ -126,8 +126,14 @@ def test_evaluation_separates_retrieval_coverage_from_admission_refusals(monkeyp
             calls.append((question, passages))
             return PassageScores(tuple(-100.0 for _ in passages), (), tuple(10 for _ in passages))
 
-    monkeypatch.setattr("rags.admission.scorer_for", lambda *args: RefusalScorer())
     path = Path(__file__).resolve().parents[1] / "profiles" / "admission-qwen-v03.json"
+    identity = json.loads(path.read_text())["scorer"]
+
+    def refusal_scorer(model, revision, cache_dir, *, prompt_sha256):
+        assert (model, revision, prompt_sha256) == (identity["model"], identity["revision"], identity["prompt_sha256"])
+        return RefusalScorer()
+
+    monkeypatch.setattr("rags.admission.scorer_for", refusal_scorer)
     data = {"documents": [
         {"id": "copper", "title": "Copper", "text": "Copper is the first fixture material."},
         {"id": "zinc", "title": "Zinc", "text": "Zinc is the second fixture material."},
