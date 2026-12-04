@@ -730,7 +730,7 @@ jobs:
           path: |
             /tmp/rags-selfrag/selfrag_llama2_7b.Q4_K_M.gguf
             /tmp/rags-selfrag/selfrag-manifest.json
-          key: selfrag-official-q4-e6bcabadccb9-${{ runner.os }}
+          key: selfrag-official-q4-e6bcabadccb9-${{ runner.os }}-${{ hashFiles('requirements/research-selfrag-convert.txt', 'scripts/selfrag_local.py') }}
       - name: Install the ordinary offline-capable application
         run: uv sync --locked --extra dev
       - name: Provision the verified native CPU runtime
@@ -751,8 +751,8 @@ jobs:
           # F16 intermediate and verified Q4 artifact; no repository data is removed.
           sudo rm -rf /usr/local/lib/android /usr/share/dotnet
           uv venv --python python3.12 "$RUNNER_TEMP/selfrag-convert"
-          uv pip install --python "$RUNNER_TEMP/selfrag-convert/bin/python" --torch-backend cpu \
-            -r requirements/research-selfrag-convert.txt
+          uv pip sync --python "$RUNNER_TEMP/selfrag-convert/bin/python" --torch-backend cpu --require-hashes \
+            requirements/research-selfrag-convert.txt
       - name: Measure cold-conversion storage and archive headroom
         if: steps.selfrag-cache.outputs.cache-hit != 'true'
         run: |
@@ -800,7 +800,14 @@ jobs:
           uv run --no-sync python scripts/selfrag_local.py prepare
           --cache-dir /tmp/rags-selfrag --llama-dir "$RAGS_SELFRAG_LLAMA_DIR"
           --python "$RUNNER_TEMP/selfrag-convert/bin/python"
+      - name: Verify converter parity on tensors and official tokenizer
+        if: steps.selfrag-cache.outputs.cache-hit != 'true'
+        run: >-
+          "$RUNNER_TEMP/selfrag-convert/bin/python" tests/e2e_selfrag_conversion.py
+          --assets-dir /tmp/rags-selfrag --report reports/ci-selfrag-converter.json
       - name: Reclaim verified job-owned conversion inputs
+        env:
+          SELFRAG_COLD_PREPARATION: ${{ steps.selfrag-cache.outputs.cache-hit != 'true' }}
         run: |
           uv run --no-sync python - <<'PY'
           import json
@@ -822,17 +829,20 @@ jobs:
           allowed = {name: identity for name, identity in SOURCE_FILES.items() if name.endswith(".bin")}
           allowed.update({F16_FILENAME: (F16_BYTES, F16_SHA256),
                           "llama-source.tar.gz": (SOURCE_ARCHIVE_BYTES, SOURCE_ARCHIVE_SHA256)})
+          cold = os.environ["SELFRAG_COLD_PREPARATION"] == "true"
           removed = []
           for name, (size, digest) in allowed.items():
               target = cache / name
               if not target.exists() and not target.is_symlink():
+                  if cold:
+                      raise SystemExit("Cold Self-RAG preparation did not produce a required input receipt")
                   continue
               if not verified(target, size, digest):
                   raise SystemExit("Refusing to remove an unverified Self-RAG conversion input")
               target.unlink()
-              removed.append({"filename": name, "bytes": size})
+              removed.append({"filename": name, "bytes": size, "sha256": digest})
           evidence = {"schema": "selfrag-ci-input-cleanup-v1", "final_model_verified": True,
-                      "manifest_verified": True, "removed": removed,
+                      "manifest_verified": True, "cold_conversion": cold, "removed": removed,
                       "available_free_bytes": shutil.disk_usage(cache).free}
           destination = Path("reports/ci-selfrag-storage-cleanup.json")
           destination.parent.mkdir(parents=True, exist_ok=True)
@@ -857,5 +867,6 @@ jobs:
             reports/ci-selfrag-http.json
             reports/ci-selfrag-storage-preflight.json
             reports/ci-selfrag-storage-cleanup.json
+            reports/ci-selfrag-converter.json
             /tmp/rags-selfrag/selfrag-manifest.json
           if-no-files-found: error
