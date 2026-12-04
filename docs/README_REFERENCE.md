@@ -916,7 +916,7 @@ The answerability CPU installation runs Transformers 5.15.1 and selects the asse
 
 Calibration and validation are separate: [48 frozen calibration cases](../examples/admission_calibration_v03.json) and [32 topic-disjoint held-out cases](../examples/admission_holdout_v03.json), balanced between English and Traditional Chinese. The first BGE profile retained 23/24 calibration positives but refused only 1/24 negatives; [its report](../reports/admission-calibration-v03.json) remains a visible failed answerability candidate. A profile's presence is not evidence that it passed the quality gates. The [v0.3 specification](SPEC_V03.md) fixes the objective, holdout targets and amendment history before additional scoring implementation.
 
-**The frozen Qwen profile failed the quality gates and is not enabled by default.** The [final verification report](../reports/admission-verification-qwen-v03.json) passed all 21 correctness checks but only 7 of 11 quality checks. Its threshold and prompt were not changed after held-out evaluation.
+**The historical v0.3 Qwen profile failed the quality gates and is not enabled by default.** The [final verification report](../reports/admission-verification-qwen-v03.json) passed all 21 correctness checks but only 7 of 11 quality checks. Its threshold and prompt were not changed after held-out evaluation.
 
 | Frozen verification | Measured result | Specified target |
 | --- | --- | --- |

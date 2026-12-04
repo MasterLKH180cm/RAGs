@@ -240,10 +240,10 @@ Router, agent and memory switches default to enabled. External execution still
 requires a configured provider/gateway, approved models and the caller's scopes.
 An unavailable model or backend produces an explicit requirement error.
 
-**Model compatibility and answer quality are separate checks.** The frozen Qwen
-answerability profile failed its quality gates (7 of 11 passed) and is not enabled by default;
-its [results and limitations](docs/README_REFERENCE.md#evidence-admission-and-refusal)
-remain visible. The local Qwen generation recipe is a separate model use case.
+The historical Qwen v0.3 answerability profile passed 7 of 11 quality gates.
+Calibrated admission remains opt-in. Later profiles have their own measured
+retention, refusal and retrieval results. The local Qwen generation recipe has
+a separate benchmark. [Evidence admission results](docs/RESEARCH_REMEDIATION_RESULTS.md)
 Use the [live benchmark contract](docs/MODEL_BENCHMARK_SPEC.md) for measured latency,
 throughput and quality; a missing-credential or hardware preflight is not a
 performance result.
