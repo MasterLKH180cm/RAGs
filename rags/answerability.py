@@ -44,6 +44,10 @@ class AssessmentTask:
     labels = ("YES", "NO")
 
     @property
+    def chat_settings(self) -> dict:
+        return {**CHAT_SETTINGS, "json_escape_angle_brackets": True} if self.source_first else dict(CHAT_SETTINGS)
+
+    @property
     def digest(self) -> str:
         return hashlib.sha256(self.instruction.encode("utf-8")).hexdigest()
 
@@ -107,7 +111,7 @@ class AnswerabilityScorer:
                 "score_convention": self.task.score_convention, "limits": dict(QWEN_LIMITS), "aggregation": "max_original_passage",
                 "prompt_sha256": self.task.digest, "label_ids": self.label_ids,
                 "chat_template_sha256": hashlib.sha256(self.tokenizer.chat_template.encode("utf-8")).hexdigest(),
-                "chat_settings": dict(CHAT_SETTINGS),
+                "chat_settings": self.task.chat_settings,
             }
             self.model = None
             self._system_prefix = None
@@ -128,6 +132,9 @@ class AnswerabilityScorer:
     def _render(self, question: str, source: str) -> list[int]:
         record = {"source": source, "question": question} if self.task.source_first else {"question": question, "source": source}
         message = json.dumps(record, ensure_ascii=False, separators=(",", ":"))
+        if self.task.source_first:
+            # Preserve JSON values while keeping literal chat markers out of both user fields.
+            message = message.replace("<", r"\u003c").replace(">", r"\u003e")
         return self.tokenizer.apply_chat_template(
             [{"role": "system", "content": self.task.instruction}, {"role": "user", "content": message}],
             tokenize=True, return_dict=False, enable_thinking=False, add_generation_prompt=True,

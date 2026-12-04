@@ -180,3 +180,15 @@ def test_profile_prompt_selects_separate_model_state_and_reuses_legacy(tmp_path,
         assert constructed == [(str(tmp_path), PROMPT_DIGEST), (str(tmp_path), answerability.GROUNDED_TASK.digest)]
     finally:
         admission._cached_scorer.cache_clear()
+
+
+@pytest.mark.unit
+def test_grounded_fields_preserve_angle_brackets_without_emitting_chat_control_tokens():
+    from rags.answerability import GROUNDED_TASK
+
+    scorer = renderer()
+    scorer.task = GROUNDED_TASK
+    question, passage = "What does <item> mean?", 'The <item> field stores "<name>".'
+    messages, payload = decode_fixture(scorer._render(question, passage))
+    assert payload == {"source": passage, "question": question}
+    assert all(character not in messages[1]["content"] for character in "<>")

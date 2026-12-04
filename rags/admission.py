@@ -68,13 +68,13 @@ def _validate_scorer_identity(scorer: dict) -> None:
         required = {"onnx/model_int8.onnx", "tokenizer.json", "tokenizer_config.json"}
         permitted = required | {"special_tokens_map.json", "config.json"}
     else:
-        from rags.answerability import (ARTIFACT_NAMES, CHAT_SETTINGS, QWEN_LIMITS, TASKS,
+        from rags.answerability import (ARTIFACT_NAMES, QWEN_LIMITS, TASKS,
                                        QWEN_MODEL, QWEN_REVISION, REQUIRED_ARTIFACTS)
         extra = {"revision", "prompt_sha256", "label_ids", "chat_template_sha256", "chat_settings"}
         task = TASKS.get(scorer.get("prompt_sha256"))
         if (scorer["model"] != QWEN_MODEL or set(scorer) != common | extra or scorer["revision"] != QWEN_REVISION
                 or task is None or scorer["score_convention"] != task.score_convention or scorer["limits"] != QWEN_LIMITS
-                or scorer["chat_settings"] != CHAT_SETTINGS
+                or scorer["chat_settings"] != task.chat_settings
                 or not isinstance(scorer["chat_template_sha256"], str) or not _DIGEST.fullmatch(scorer["chat_template_sha256"])):
             raise ValueError("Unsupported answerability settings")
         labels = scorer["label_ids"]
