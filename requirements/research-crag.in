@@ -7,11 +7,10 @@ safetensors==0.8.0
 sentencepiece==0.2.1
 # T5Tokenizer converts the official SentencePiece vocabulary on Transformers v5.
 protobuf==7.36.2
-accelerate==1.12.0
 httpx[socks]==0.28.1
 fastapi==0.165.0
 uvicorn==0.54.0
 pydantic==2.14.4
 python-multipart==0.0.34
 tiktoken==0.14.0
-pytest==9.0.2
+pytest==9.2.0
