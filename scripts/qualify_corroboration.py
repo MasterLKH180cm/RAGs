@@ -59,6 +59,10 @@ def verify_resident_training(calibration, native, spans, expected_artifacts):
             or replay.get("cases_digest") != calibration["cases_digest"]
             or replay.get("threshold") != calibration["threshold"]):
         raise ValueError("Incomplete resident-weight calibration or resource evidence")
+    peak = native["peak_rss_bytes"]
+    final_peak = storage["final"]["peak_rss_bytes"]
+    if type(final_peak) is not int or not 0 < peak <= final_peak:
+        raise ValueError("Inconsistent resident-weight process peak RSS")
     windows = {(r["case_id"], r["passage_id"]): r["windows"]
                for r in spans["splits"]["calibration"]["measurements"]}
     for expected, actual in zip(calibration["measurements"], replay["measurements"], strict=True):
@@ -66,6 +70,11 @@ def verify_resident_training(calibration, native, spans, expected_artifacts):
                 or actual["accepted"] is not (expected["score"] >= calibration["threshold"])):
             raise ValueError("Resident-weight training result differs from frozen case")
         for ref, row in zip(expected["passages"], actual["passages"], strict=True):
+            # Linux reports a cumulative high-water mark for this same process.
+            source_peak = row["peak_rss_bytes"]
+            if type(source_peak) is not int or not peak <= source_peak <= final_peak:
+                raise ValueError("Inconsistent resident-weight training peak RSS")
+            peak = source_peak
             required_windows = windows[(expected["id"], ref["id"])]
             if (row["id"] != ref["id"] or row["score"] != ref["score"] or row["qwen_score"] != ref["qwen_score"]
                     or row["verified_margin"] != ref["span_margin"] or row["verified_windows"] != required_windows

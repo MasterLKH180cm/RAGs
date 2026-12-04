@@ -59,3 +59,17 @@ def test_complete_native_trial_preserves_failed_resource_gate_and_verifies_numer
         verify_receipts(cal, dev)
     with pytest.raises(ValueError, match="timing record"):
         summarize_native(cal, dev["native"] | {"maximum_seconds_per_source": 149})
+
+
+
+def test_resident_development_requires_registered_window_count_even_when_score_matches():
+    from scripts.corroboration_trial import CALIBRATION, DEVELOPMENT, load, summarize_native
+
+    calibration = load(CALIBRATION)
+    native = load(DEVELOPMENT)["native"]
+    native["storage"] = {"qwen_storage": "pread"}
+    assert summarize_native(calibration, native)["eligibility"]["native_window_limit"]
+    source = next(p for case in native["development"] for p in case["passages"] if p["qwen_score"] > 0)
+    source["span_windows"] += 1
+    checked = summarize_native(calibration, native)
+    assert checked["eligibility"]["native_parity"] and not checked["eligibility"]["native_window_limit"]

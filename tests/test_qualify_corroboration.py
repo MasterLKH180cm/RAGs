@@ -156,14 +156,20 @@ def test_resident_freeze_verifies_training_components_even_when_decision_is_unch
         {"id": "case", "score": 0., "passages": [reference]}]}
     spans = {"splits": {"calibration": {"measurements": [{"case_id": "case", "passage_id": "p", "windows": 1}]}}}
     passage = {**reference, "verified_margin": 7., "verified_windows": 1, "span_margin": None,
-               "windows": 0, "truncated": False, "exact": True}
+               "windows": 0, "truncated": False, "exact": True, "peak_rss_bytes": 90}
     replay = {"passed": True, "complete": True, "cases_digest": "cases", "threshold": .5,
               "measurements": [{"id": "case", "accepted": False, "score": 0., "passages": [passage]}]}
     storage = {"qwen_storage": "pread", "passed": True, "development_eligible": True,
                "qwen_weights": {"bytes": {"anonymous": 50}}, "verified_artifact_sha256": {"w": "hash"},
                "generation_eos_token_ids": [151643, 151645], "final": {"peak_rss_bytes": 100},
                "calibration_replay": replay}
-    qualification.verify_resident_training(frozen, {"storage": storage}, spans, {"w": "hash"})
+    native = {"storage": storage, "peak_rss_bytes": 80}
+    qualification.verify_resident_training(frozen, native, spans, {"w": "hash"})
+    for bad_peak in (70, 110, 8 * 1024 ** 3):
+        with pytest.raises(ValueError, match="peak RSS"):
+            passage["peak_rss_bytes"] = bad_peak
+            qualification.verify_resident_training(frozen, native, spans, {"w": "hash"})
+    passage["peak_rss_bytes"] = 90
     passage["verified_margin"] = 8.
     with pytest.raises(ValueError, match="parity"):
-        qualification.verify_resident_training(frozen, {"storage": storage}, spans, {"w": "hash"})
+        qualification.verify_resident_training(frozen, native, spans, {"w": "hash"})

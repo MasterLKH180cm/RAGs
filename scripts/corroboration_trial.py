@@ -131,6 +131,14 @@ def summarize_native(cal, native):
     rows = reference_rows("development")
     cold = next(r for r in cal["measurements"] if r["id"] == COLD_CASE)
     times, misses = [], []
+    registered_windows = None
+    if native.get("storage", {}).get("qwen_storage") == "pread":
+        from scripts.verify_span_reference import verify_recorded_replay
+
+        span_replay = load(REPORTS / "admission-corroboration-span-replay.json")
+        verify_recorded_replay(span_replay)
+        registered_windows = {(row["case_id"], row["passage_id"]): row["windows"]
+                              for split in span_replay["splits"].values() for row in split["measurements"]}
     exact, window_limit = True, True
     for expected, actual in zip([cold, *rows], [native["cold"], *native["development"]], strict=True):
         if actual["id"] != expected["id"]:
@@ -146,6 +154,9 @@ def summarize_native(cal, native):
                 raise ValueError("Invalid native source record")
             exact &= q == ref["qwen_score"] and (q == 0 or margin == ref["span_margin"]) and score == ref["score"]
             window_limit &= not measurement["span_truncated"]
+            if registered_windows is not None:
+                required = registered_windows[expected["id"], ref["id"]] if q else 0
+                window_limit &= type(windows) is int and windows == required
             scores.append(score)
             if actual is not native["cold"]:
                 elapsed = measurement["elapsed_seconds"]
