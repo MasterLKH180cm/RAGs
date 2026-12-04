@@ -1327,7 +1327,7 @@ collection inventories and per-file JSON/XML/HTML coverage. A selected
 skip/xfail/xpass, an unclassified test or a missing production coverage file
 fails the required gate.
 
-Ordinary CI runs actual Qwen acceptance/refusal on two preselected calibration cases and audits the immutable complete quality report. It checks all file/dataset/profile identities and recomputes the recorded gates, while clearly labelling those metrics as historical. The full 472-forward benchmark is a separate manual workflow option, `full_admission_benchmark`, using the unchanged `--enforce-quality` command and a bounded CPU budget. Any scoring/retrieval change or proposed profile promotion requires a new complete benchmark; a successful contract smoke or recorded-report audit cannot substitute for it. See [the CI resource specification](SPEC_V03.md#9-ci-resource-and-evidence-amendment).
+Ordinary CI scores two calibration contract cases with Qwen and compares the public-prefix implementation with complete forwards and concurrent replays on four bilingual requests. It verifies the file identities and recomputes the original benchmark gates for grounded-v1 and the historical v0.3 baseline from their recorded measurements. The manual workflow option `full_admission_benchmark` repeats the complete benchmark with `--enforce-quality`. Changes to scoring or retrieval and proposed profile promotions require a fresh complete run. [CI resource specification](SPEC_V03.md#9-ci-resource-and-evidence-amendment) · [Grounded-v1 runtime comparison](../reports/admission-runtime-qwen-grounded-v1.json)
 
 ```bash
 uv sync --locked --extra dev --extra pdf --extra mcp --extra vision --extra postgres

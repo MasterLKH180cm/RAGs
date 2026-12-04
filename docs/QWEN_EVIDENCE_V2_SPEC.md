@@ -23,3 +23,14 @@ The feasibility pilot takes the first four augmentation cases in each language a
 ## Fixed single-forward alternative
 
 A second bounded fallback scores four distinct possible forms of a source-grounded answer. The single-token labels are FACT for an evidenced value or procedure, YES and NO for the two established answers to a polar question, and UNKNOWN for absent information. An explicit negative answer is a supported class. Compute the log-sum-exp of the three supported logits minus the UNKNOWN logit. Use the same augmented calibration, midpoint objective, and 38/40 positive, 33/40 negative, 11/12 development positive and 10/12 development negative entry requirements. Measure the one-forward method on its own. Keep the draft verification pilot and measurements distinct. No reserved suite selects between these alternatives. If both meet the requirements, select by development correct count, calibration negative refusal, then the lower inference cost.
+
+Development data has an explicit `development` split. Use a frozen profile and a new report path to measure it. The CLI accepts qualification flags only for reserved holdouts.
+
+```bash
+python -m rags.admission_eval evaluate \
+  --dataset examples/admission_development_grounded_v2.json \
+  --profile profiles/admission-qwen-grounded-v1.json \
+  --cache-dir /srv/rags/models --report reports/local-development.json
+```
+
+The single reader and paired reader/answer-start failed the expanded training and development criteria. The four-answer-type trial retained 39/40 calibration positives and refused 29/40 negatives. On development it retained 11/12 positives and refused 6/12 negatives. Neither approach advanced to the new blind. The bounded-generation feasibility pilot retained 8/8 positives and refused 7/8 negatives. Its median duration on the shared CPU was 18.5 seconds per passage, with 83.9 seconds for the slowest of the 16. [Reader and answer-start trials](../reports/admission-grounded-v2-development-trials.json) · [Answer-type trial](../reports/admission-answer-types-development-v2.json) · [Generated-answer pilot](../reports/admission-draft-pilot-v2.json)
