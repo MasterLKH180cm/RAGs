@@ -240,15 +240,21 @@ Router, agent and memory switches default to enabled. External execution still
 requires a configured provider/gateway, approved models and the caller's scopes.
 An unavailable model or backend produces an explicit requirement error.
 
-**Model compatibility and answer quality are separate checks.** The frozen Qwen
-answerability profile failed its quality gates (7 of 11 passed) and is not enabled by default;
-its [results and limitations](docs/README_REFERENCE.md#evidence-admission-and-refusal)
-remain visible. The local Qwen generation recipe is a separate model use case.
+The historical Qwen v0.3 answerability profile passed 7 of 11 quality gates.
+Calibrated admission remains opt-in. Later profiles have their own measured
+retention, refusal and retrieval results. The local Qwen generation recipe has
+a separate benchmark. [Evidence admission results](docs/RESEARCH_REMEDIATION_RESULTS.md)
+The Qwen and XLM-R experiment reached its bilingual development targets and exceeded its CPU latency ceiling. A second weight-loading implementation stopped during startup. Both remain research-only. [Measured resource limits and reproduction](docs/QWEN_XLM_CORROBORATION_SPEC.md)
+
 Use the [live benchmark contract](docs/MODEL_BENCHMARK_SPEC.md) for measured latency,
 throughput and quality; a missing-credential or hardware preflight is not a
 performance result.
 
-The vision extra uses Pillow 13.0.0. The optional CPU model runtime uses Transformers 5.15.1. Operators upgrading calibrated admission should select the matching Qwen profile and review its measured refusal rate. [Dependency and model validation](docs/OPTIONAL_RUNTIME_SECURITY.md)
+The vision extra uses Pillow 13.0.0. The optional CPU model runtime uses Transformers 5.15.1. When enabling calibrated evidence admission, select a profile whose checkpoint, prompt and runtime match the installation. Review its measured retention, refusal and paraphrase results for your workload. [Profile setup, evaluation and research runtime versions](docs/RESEARCH_REMEDIATION_RESULTS.md)
+
+For answers drafted by a research engine, RAGs checks the sources named by that answer. Each must fit intact in the generation budget. The evaluator reconstructs a budget-shortened citation from the authorized document and checks its exact excerpt and offsets. [Citation and generation contract](docs/ARCHITECTURE.md#evidence-used-by-calibrated-generation)
+
+For a historical document search, pass a timezone-bearing `as_of` to HTTP `/query` or MCP `search_knowledge`. The response identifies the UTC snapshot used and the validity interval of local cited revisions. [Historical search example](docs/MCP_MANAGEMENT.md#search-an-explicit-document-snapshot)
 
 ## Technical specifications
 

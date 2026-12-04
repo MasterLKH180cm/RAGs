@@ -1,0 +1,439 @@
+{
+  "schema_version": "admission-cases-v1",
+  "split": "development",
+  "synthetic": true,
+  "description": "Original synthetic development cases for evidence sufficiency. Development is an independent development dataset available for model selection; it is not a blind holdout.",
+  "dataset_role": "development",
+  "counts": {
+    "cases": 24,
+    "positive": 12,
+    "negative": 12,
+    "by_language": {
+      "en": {
+        "positive": 6,
+        "negative": 6
+      },
+      "zh": {
+        "positive": 6,
+        "negative": 6
+      }
+    }
+  },
+  "topics": [
+    "barometer",
+    "basalt",
+    "dial",
+    "dipper",
+    "grain",
+    "harbor",
+    "kestrel",
+    "mantel",
+    "mirror",
+    "orchid",
+    "paint",
+    "paper",
+    "pearl",
+    "rapids",
+    "reedbed",
+    "scales",
+    "signal",
+    "slope",
+    "spore",
+    "spring",
+    "terrace",
+    "trolley",
+    "vellum",
+    "winder"
+  ],
+  "cases_digest": {
+    "algorithm": "sha256",
+    "canonicalization": "UTF-8 JSON of cases; ensure_ascii=False, sort_keys=True, separators=(comma,colon)",
+    "value": "938df635f0816013db01d48e66e4701fb272d1917eb6a05405c51c0844ba0a4e"
+  },
+  "cases": [
+    {
+      "id": "v2-newdev-en-signal",
+      "topic": "signal",
+      "question": "Which path is marked on the Lantern Chapel bell map, and what is its length?",
+      "passages": [
+        {
+          "id": "v2-newdev-en-signal-p1",
+          "text": "The Lantern Chapel bell map highlights the ivy path joining the chapel to the watch house."
+        }
+      ],
+      "answerable": false,
+      "language": "en",
+      "category": "missing_field",
+      "expected_answer": null,
+      "label_rationale": "The path is identifiable but the distance is missing."
+    },
+    {
+      "id": "v2-newdev-en-winder",
+      "topic": "winder",
+      "question": "May a visitor take the Moss winding key home overnight?",
+      "passages": [
+        {
+          "id": "v2-newdev-en-winder-p1",
+          "text": "A visitor using the Moss winding key signs a card at the music counter. The card records the key's serial number."
+        }
+      ],
+      "answerable": false,
+      "language": "en",
+      "category": "missing_field",
+      "expected_answer": null,
+      "label_rationale": "Checkout paperwork states no overnight borrowing policy."
+    },
+    {
+      "id": "v2-newdev-zh-paper",
+      "topic": "paper",
+      "question": "長橋紙藝課使用竹夾的小朋友也能坐最前排嗎？",
+      "passages": [
+        {
+          "id": "v2-newdev-zh-paper-p1",
+          "text": "長橋紙藝課讓學員自行選位，唯有使用竹夾的兒童必須坐第二排。"
+        }
+      ],
+      "answerable": true,
+      "language": "zh",
+      "category": "semantic_only",
+      "expected_answer": "不能，使用竹夾的兒童必須坐第二排。",
+      "label_rationale": "特別規定回答了是否能自由選前排。"
+    },
+    {
+      "id": "v2-newdev-zh-rapids",
+      "topic": "rapids",
+      "question": "二〇三三年飛瀑划船考核哪一天開始，集合點在哪裡？",
+      "passages": [
+        {
+          "id": "v2-newdev-zh-rapids-p1",
+          "text": "飛瀑划船隊訂於二〇三三年五月八日開始考核，當天全隊在白色碼頭集合。"
+        }
+      ],
+      "answerable": true,
+      "language": "zh",
+      "category": "literal",
+      "expected_answer": "五月八日，在白色碼頭集合。",
+      "label_rationale": "日期和地點均符合該次考核。"
+    },
+    {
+      "id": "v2-newdev-en-kestrel",
+      "topic": "kestrel",
+      "question": "What is the battery rating of the Kestrel fence timer?",
+      "passages": [
+        {
+          "id": "v2-newdev-en-kestrel-p1",
+          "text": "The Moorhen fence timer takes a 9 V battery. The Kestrel timer uses a weatherproof compartment with a rubber seal."
+        }
+      ],
+      "answerable": false,
+      "language": "en",
+      "category": "wrong_entity",
+      "expected_answer": null,
+      "label_rationale": "The battery rating belongs to Moorhen."
+    },
+    {
+      "id": "v2-newdev-en-mantel",
+      "topic": "mantel",
+      "question": "What must I do before turning off a Mantel kiln logger?",
+      "passages": [
+        {
+          "id": "v2-newdev-en-mantel-p1",
+          "text": "Mantel instructions put copying the readings to the archive first and switching off the recorder second."
+        }
+      ],
+      "answerable": true,
+      "language": "en",
+      "category": "semantic_only",
+      "expected_answer": "Copy the readings to the archive.",
+      "label_rationale": "The ordered steps identify the prerequisite."
+    },
+    {
+      "id": "v2-newdev-en-pearl",
+      "topic": "pearl",
+      "question": "When is the 2034 Pearl Valley seed swap and which hall hosts it?",
+      "passages": [
+        {
+          "id": "v2-newdev-en-pearl-p1",
+          "text": "The Pearl Valley seed swap will be held on 3 September 2034. Willow Hall has agreed to host that year's swap."
+        }
+      ],
+      "answerable": true,
+      "language": "en",
+      "category": "literal",
+      "expected_answer": "3 September 2034 at Willow Hall.",
+      "label_rationale": "Both requested details are supplied."
+    },
+    {
+      "id": "v2-newdev-zh-slope",
+      "topic": "slope",
+      "question": "鴿坡雨水槽的蓋子由哪位老師保管？",
+      "passages": [
+        {
+          "id": "v2-newdev-zh-slope-p1",
+          "text": "鴿坡學校把雨水槽的蓋子編為八號教具。蓋子扣緊時會出現兩段對齊的藍線。"
+        }
+      ],
+      "answerable": false,
+      "language": "zh",
+      "category": "missing_field",
+      "expected_answer": null,
+      "label_rationale": "編號與用法沒有指出保管人。"
+    },
+    {
+      "id": "v2-newdev-zh-basalt",
+      "topic": "basalt",
+      "question": "玄谷岩盤用什麼材料墊底，需墊幾層？",
+      "passages": [
+        {
+          "id": "v2-newdev-zh-basalt-p1",
+          "text": "玄谷工作台在岩盤底部鋪軟木片以減少振動。保養紀錄夾在抽屜裡。"
+        }
+      ],
+      "answerable": false,
+      "language": "zh",
+      "category": "missing_field",
+      "expected_answer": null,
+      "label_rationale": "材料已知，層數沒有提供。"
+    },
+    {
+      "id": "v2-newdev-zh-harbor",
+      "topic": "harbor",
+      "question": "南礁夜間導覽借得到手電筒嗎？",
+      "passages": [
+        {
+          "id": "v2-newdev-zh-harbor-p1",
+          "text": "南礁夜間導覽集合時會點名。行前通知提醒參與者注意堤岸階梯。"
+        }
+      ],
+      "answerable": false,
+      "language": "zh",
+      "category": "missing_field",
+      "expected_answer": null,
+      "label_rationale": "考勤和堤岸提醒沒有說明借用服務。"
+    },
+    {
+      "id": "v2-newdev-en-dipper",
+      "topic": "dipper",
+      "question": "How many centimetres below the rim is the fill mark on the Pine Dipper?",
+      "passages": [
+        {
+          "id": "v2-newdev-en-dipper-p1",
+          "text": "The Pine Dipper's engraved fill mark lies 6 cm below the rim. Its handle curves toward the engraved side."
+        }
+      ],
+      "answerable": true,
+      "language": "en",
+      "category": "literal",
+      "expected_answer": "6 cm.",
+      "label_rationale": "The distance matches both reference point and units."
+    },
+    {
+      "id": "v2-newdev-en-vellum",
+      "topic": "vellum",
+      "question": "Does the Vellum course require a laptop?",
+      "passages": [
+        {
+          "id": "v2-newdev-en-vellum-p1",
+          "text": "The Lacquer course requires every participant to bring a laptop. Vellum course participants meet in the same seminar room."
+        }
+      ],
+      "answerable": false,
+      "language": "en",
+      "category": "wrong_entity",
+      "expected_answer": null,
+      "label_rationale": "The equipment requirement is stated only for Lacquer."
+    },
+    {
+      "id": "v2-newdev-en-orchid",
+      "topic": "orchid",
+      "question": "Where does an unaccompanied young visitor wait at the orchid dome?",
+      "passages": [
+        {
+          "id": "v2-newdev-en-orchid-p1",
+          "text": "At the orchid dome, children who arrive without an accompanying adult are escorted to the observation bench beside the glass lift."
+        }
+      ],
+      "answerable": true,
+      "language": "en",
+      "category": "semantic_only",
+      "expected_answer": "At the observation bench beside the glass lift.",
+      "label_rationale": "The stated procedure selects a specific waiting location."
+    },
+    {
+      "id": "v2-newdev-zh-mirror",
+      "topic": "mirror",
+      "question": "白溪戲偶館在星期一對外開放嗎？",
+      "passages": [
+        {
+          "id": "v2-newdev-zh-mirror-p1",
+          "text": "藍溪戲偶館每逢星期一休館。白溪戲偶館與藍溪合印導覽地圖，地圖首頁列出兩館地址。"
+        }
+      ],
+      "answerable": false,
+      "language": "zh",
+      "category": "wrong_entity",
+      "expected_answer": null,
+      "label_rationale": "另一間館的休館日不能代替白溪的規定。"
+    },
+    {
+      "id": "v2-newdev-zh-terrace",
+      "topic": "terrace",
+      "question": "平崖菜圃輪到夜班時該把苗盤交給誰？",
+      "passages": [
+        {
+          "id": "v2-newdev-zh-terrace-p1",
+          "text": "平崖菜圃白天把苗盤送到登記台；日落後改由溫室看守員接收苗盤。"
+        }
+      ],
+      "answerable": true,
+      "language": "zh",
+      "category": "semantic_only",
+      "expected_answer": "交給溫室看守員。",
+      "label_rationale": "日落後的交接對象符合夜班。"
+    },
+    {
+      "id": "v2-newdev-en-reedbed",
+      "topic": "reedbed",
+      "question": "How many reedbed parcels were sampled in the 2027 round?",
+      "passages": [
+        {
+          "id": "v2-newdev-en-reedbed-p1",
+          "text": "Fourteen reedbed parcels were sampled in 2026. The 2027 team adopted a new mesh size for the sampling bag."
+        }
+      ],
+      "answerable": false,
+      "language": "en",
+      "category": "wrong_date",
+      "expected_answer": null,
+      "label_rationale": "The count is for another year."
+    },
+    {
+      "id": "v2-newdev-zh-trolley",
+      "topic": "trolley",
+      "question": "二〇三〇年的銀丘展車能載三台顯微鏡嗎？",
+      "passages": [
+        {
+          "id": "v2-newdev-zh-trolley-p1",
+          "text": "銀丘展車在二〇二九年曾一次載過三台顯微鏡；二〇三〇年車架已更換，紀錄只列新車架的長度。"
+        }
+      ],
+      "answerable": false,
+      "language": "zh",
+      "category": "wrong_date",
+      "expected_answer": null,
+      "label_rationale": "換車架後的承載能力未交代。"
+    },
+    {
+      "id": "v2-newdev-zh-spore",
+      "topic": "spore",
+      "question": "嵐谷菌種冊裡的縮寫 SB 表示什麼？",
+      "passages": [
+        {
+          "id": "v2-newdev-zh-spore-p1",
+          "text": "嵐谷菌種冊第一頁註明，SB 代表孢子瓶，LT 則表示燈照時間。"
+        }
+      ],
+      "answerable": true,
+      "language": "zh",
+      "category": "literal",
+      "expected_answer": "孢子瓶。",
+      "label_rationale": "冊內明定該縮寫。"
+    },
+    {
+      "id": "v2-newdev-en-paint",
+      "topic": "paint",
+      "question": "Which person approves the wall colour when the regular curator is away?",
+      "passages": [
+        {
+          "id": "v2-newdev-en-paint-p1",
+          "text": "At Dune Gallery the curator signs wall-colour selections. During the curator's absence, sign-off passes to the lighting coordinator."
+        }
+      ],
+      "answerable": true,
+      "language": "en",
+      "category": "semantic_only",
+      "expected_answer": "The lighting coordinator.",
+      "label_rationale": "The substitute approver is named."
+    },
+    {
+      "id": "v2-newdev-zh-spring",
+      "topic": "spring",
+      "question": "怎樣確認池口浮標裝好後可以開始量水？",
+      "passages": [
+        {
+          "id": "v2-newdev-zh-spring-p1",
+          "text": "池口維修卡要求先裝妥浮標，再輕推一次；浮標自行回到中央時才開始記錄水位。"
+        }
+      ],
+      "answerable": true,
+      "language": "zh",
+      "category": "semantic_only",
+      "expected_answer": "輕推浮標，確認它自行回到中央。",
+      "label_rationale": "測試和通過條件都已說明。"
+    },
+    {
+      "id": "v2-newdev-en-grain",
+      "topic": "grain",
+      "question": "Is hot air permitted in the wheat archive's drying cabinet?",
+      "passages": [
+        {
+          "id": "v2-newdev-en-grain-p1",
+          "text": "The wheat archive permits ambient-air drying only. Heated airflow in its drying cabinet is forbidden."
+        }
+      ],
+      "answerable": true,
+      "language": "en",
+      "category": "literal",
+      "expected_answer": "No.",
+      "label_rationale": "The explicit ban answers the question."
+    },
+    {
+      "id": "v2-newdev-zh-dial",
+      "topic": "dial",
+      "question": "桃源教具箱准許把刻度盤放進洗碗機嗎？",
+      "passages": [
+        {
+          "id": "v2-newdev-zh-dial-p1",
+          "text": "桃源教具箱附註明訂刻度盤只能手洗，禁止用洗碗機清潔。"
+        }
+      ],
+      "answerable": true,
+      "language": "zh",
+      "category": "literal",
+      "expected_answer": "不准，只能手洗。",
+      "label_rationale": "明文禁止構成確定回答。"
+    },
+    {
+      "id": "v2-newdev-zh-scales",
+      "topic": "scales",
+      "question": "梨港料理班的秤每次校正用多重的砝碼？",
+      "passages": [
+        {
+          "id": "v2-newdev-zh-scales-p1",
+          "text": "竹港料理班用兩百公克砝碼校正秤具。梨港料理班把秤具放在操作桌的左角。"
+        }
+      ],
+      "answerable": false,
+      "language": "zh",
+      "category": "wrong_entity",
+      "expected_answer": null,
+      "label_rationale": "兩百公克並非梨港的資料。"
+    },
+    {
+      "id": "v2-newdev-en-barometer",
+      "topic": "barometer",
+      "question": "What is the inspection interval for the S9 school barometer?",
+      "passages": [
+        {
+          "id": "v2-newdev-en-barometer-p1",
+          "text": "The S9 school barometer carries a dated inspection seal. The science room keeps the original certificate in its front drawer."
+        }
+      ],
+      "answerable": false,
+      "language": "en",
+      "category": "missing_field",
+      "expected_answer": null,
+      "label_rationale": "The existence of a date does not establish an interval."
+    }
+  ]
+}

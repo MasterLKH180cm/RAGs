@@ -208,3 +208,13 @@ call without restarting the worker. It writes
 `reports/testing/managed-rag-mcp.json` in the Agentic checkout. This offline
 SQLite acceptance flow does not claim hosted-model quality or production
 capacity; PostgreSQL and protocol transport contracts have separate test gates.
+
+### Search an explicit document snapshot
+
+The optional `as_of` argument on `search_knowledge` accepts an ISO 8601 timestamp with a timezone. Use the same field in a direct `POST /query` request. For example, these MCP tool arguments request the authorized price list at midnight in Taipei.
+
+```json
+{"question":"Which price list applied?","mode":"hybrid","top_k":3,"generate":false,"as_of":"2025-07-01T00:00:00+08:00"}
+```
+
+The result echoes the instant as `2025-06-30T16:00:00.000000+00:00`. A local document citation includes the selected revision's `valid_from` and `valid_to`. A null end denotes an open interval. Historical MCP and federated calls require the upstream RAG service to confirm the same requested instant. Messages that only mention a date use the service's current default snapshot. Collection records have their own version identifiers and do not offer this document history.

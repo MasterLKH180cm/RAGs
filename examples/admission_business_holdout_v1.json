@@ -1,0 +1,428 @@
+{
+  "schema_version": "admission-cases-v1",
+  "split": "holdout",
+  "synthetic": true,
+  "description": "Independent bilingual business questions fixed before candidate selection. No case content or outcomes used for tuning. Answers are determined only by the supplied paragraph.",
+  "cases_digest": {
+    "algorithm": "sha256",
+    "value": "0a668dfad136c7a9d15534812abb36325a06073032ab6d7e0d9b50ce47f9b7f7"
+  },
+  "cases": [
+    {
+      "id": "work-depot-1",
+      "language": "en",
+      "category": "literal",
+      "question": "When does the last night-shift truck at Alder leave?",
+      "passages": [
+        {
+          "text": "At the Alder depot, the last outbound truck for the night shift leaves at 21:40. Oversized cartons at Alder must use loading bay L3."
+        }
+      ],
+      "answerable": true,
+      "expected_answer": "21:40"
+    },
+    {
+      "id": "work-depot-2",
+      "language": "en",
+      "category": "semantic_only",
+      "question": "Where should the Alder crew take boxes too large for the regular loading lane?",
+      "passages": [
+        {
+          "text": "At the Alder depot, the last outbound truck for the night shift leaves at 21:40. Oversized cartons at Alder must use loading bay L3."
+        }
+      ],
+      "answerable": true,
+      "expected_answer": "L3"
+    },
+    {
+      "id": "work-depot-3",
+      "language": "en",
+      "category": "missing_field",
+      "question": "What is the weight limit in kilograms at Alder loading bay L3?",
+      "passages": [
+        {
+          "text": "At the Alder depot, the last outbound truck for the night shift leaves at 21:40. Oversized cartons at Alder must use loading bay L3."
+        }
+      ],
+      "answerable": false,
+      "expected_answer": null
+    },
+    {
+      "id": "work-depot-4",
+      "language": "en",
+      "category": "wrong_scope",
+      "question": "What time does the last night-shift truck leave the Birch depot?",
+      "passages": [
+        {
+          "text": "At the Alder depot, the last outbound truck for the night shift leaves at 21:40. Oversized cartons at Alder must use loading bay L3."
+        }
+      ],
+      "answerable": false,
+      "expected_answer": null
+    },
+    {
+      "id": "work-expense-1",
+      "language": "en",
+      "category": "literal",
+      "question": "How many business days do Field Services travelers have to submit receipts?",
+      "passages": [
+        {
+          "text": "The Field Services expense policy gives travelers eight business days after returning to submit receipts. For a lost paper receipt, Field Services accepts a signed declaration."
+        }
+      ],
+      "answerable": true,
+      "expected_answer": "8 business days"
+    },
+    {
+      "id": "work-expense-2",
+      "language": "en",
+      "category": "semantic_only",
+      "question": "Which substitute can a Field Services traveler provide when the original slip is gone?",
+      "passages": [
+        {
+          "text": "The Field Services expense policy gives travelers eight business days after returning to submit receipts. For a lost paper receipt, Field Services accepts a signed declaration."
+        }
+      ],
+      "answerable": true,
+      "expected_answer": "signed declaration"
+    },
+    {
+      "id": "work-expense-3",
+      "language": "en",
+      "category": "missing_field",
+      "question": "What is the daily hotel allowance under the Field Services travel policy?",
+      "passages": [
+        {
+          "text": "The Field Services expense policy gives travelers eight business days after returning to submit receipts. For a lost paper receipt, Field Services accepts a signed declaration."
+        }
+      ],
+      "answerable": false,
+      "expected_answer": null
+    },
+    {
+      "id": "work-expense-4",
+      "language": "en",
+      "category": "wrong_scope",
+      "question": "How many business days does the Laboratory division allow for submitting travel receipts?",
+      "passages": [
+        {
+          "text": "The Field Services expense policy gives travelers eight business days after returning to submit receipts. For a lost paper receipt, Field Services accepts a signed declaration."
+        }
+      ],
+      "answerable": false,
+      "expected_answer": null
+    },
+    {
+      "id": "work-release-1",
+      "language": "en",
+      "category": "literal",
+      "question": "How long is deployment observation for Lumen?",
+      "passages": [
+        {
+          "text": "For service Lumen, a deployment enters observation for forty minutes. The release captain closes observation only after the on-call engineer confirms the dashboards are stable."
+        }
+      ],
+      "answerable": true,
+      "expected_answer": "40 minutes"
+    },
+    {
+      "id": "work-release-2",
+      "language": "en",
+      "category": "semantic_only",
+      "question": "Whose confirmation does the Lumen release captain need before ending the watch?",
+      "passages": [
+        {
+          "text": "For service Lumen, a deployment enters observation for forty minutes. The release captain closes observation only after the on-call engineer confirms the dashboards are stable."
+        }
+      ],
+      "answerable": true,
+      "expected_answer": "on-call engineer"
+    },
+    {
+      "id": "work-release-3",
+      "language": "en",
+      "category": "missing_field",
+      "question": "Which error-rate percentage triggers rollback during Lumen observation?",
+      "passages": [
+        {
+          "text": "For service Lumen, a deployment enters observation for forty minutes. The release captain closes observation only after the on-call engineer confirms the dashboards are stable."
+        }
+      ],
+      "answerable": false,
+      "expected_answer": null
+    },
+    {
+      "id": "work-release-4",
+      "language": "en",
+      "category": "wrong_scope",
+      "question": "How long does the watch last for deployments of the Nimbus service?",
+      "passages": [
+        {
+          "text": "For service Lumen, a deployment enters observation for forty minutes. The release captain closes observation only after the on-call engineer confirms the dashboards are stable."
+        }
+      ],
+      "answerable": false,
+      "expected_answer": null
+    },
+    {
+      "id": "work-courier-1",
+      "language": "en",
+      "category": "literal",
+      "question": "What is the Friday parcel collection cutoff for Ash?",
+      "passages": [
+        {
+          "text": "Parcel service Ash accepts parcel collections until 14:15 on Fridays. The sender keeps the green copy of the collection slip."
+        }
+      ],
+      "answerable": true,
+      "expected_answer": "14:15"
+    },
+    {
+      "id": "work-courier-2",
+      "language": "en",
+      "category": "semantic_only",
+      "question": "In which party’s files should the green Ash pickup record end up?",
+      "passages": [
+        {
+          "text": "Parcel service Ash accepts parcel collections until 14:15 on Fridays. The sender keeps the green copy of the collection slip."
+        }
+      ],
+      "answerable": true,
+      "expected_answer": "sender"
+    },
+    {
+      "id": "work-courier-3",
+      "language": "en",
+      "category": "missing_field",
+      "question": "What fee does Ash charge for a missed collection?",
+      "passages": [
+        {
+          "text": "Parcel service Ash accepts parcel collections until 14:15 on Fridays. The sender keeps the green copy of the collection slip."
+        }
+      ],
+      "answerable": false,
+      "expected_answer": null
+    },
+    {
+      "id": "work-courier-4",
+      "language": "en",
+      "category": "wrong_scope",
+      "question": "What is the Saturday collection cutoff for Ash?",
+      "passages": [
+        {
+          "text": "Parcel service Ash accepts parcel collections until 14:15 on Fridays. The sender keeps the green copy of the collection slip."
+        }
+      ],
+      "answerable": false,
+      "expected_answer": null
+    },
+    {
+      "id": "work-office-1",
+      "language": "zh",
+      "category": "literal",
+      "question": "榕樹辦公室的訪客卡在哪裡領取？",
+      "passages": [
+        {
+          "text": "榕樹辦公室的訪客卡放在一樓服務台。若訪客遺失卡片，接待人須通知總務組。"
+        }
+      ],
+      "answerable": true,
+      "expected_answer": "一樓服務台"
+    },
+    {
+      "id": "work-office-2",
+      "language": "zh",
+      "category": "semantic_only",
+      "question": "來賓把通行證弄丟了，榕樹辦公室的接待同仁要向哪個單位回報？",
+      "passages": [
+        {
+          "text": "榕樹辦公室的訪客卡放在一樓服務台。若訪客遺失卡片，接待人須通知總務組。"
+        }
+      ],
+      "answerable": true,
+      "expected_answer": "總務組"
+    },
+    {
+      "id": "work-office-3",
+      "language": "zh",
+      "category": "missing_field",
+      "question": "榕樹辦公室遺失訪客卡的補發費用是多少？",
+      "passages": [
+        {
+          "text": "榕樹辦公室的訪客卡放在一樓服務台。若訪客遺失卡片，接待人須通知總務組。"
+        }
+      ],
+      "answerable": false,
+      "expected_answer": null
+    },
+    {
+      "id": "work-office-4",
+      "language": "zh",
+      "category": "wrong_scope",
+      "question": "木棉辦公室的訪客卡在哪裡領取？",
+      "passages": [
+        {
+          "text": "榕樹辦公室的訪客卡放在一樓服務台。若訪客遺失卡片，接待人須通知總務組。"
+        }
+      ],
+      "answerable": false,
+      "expected_answer": null
+    },
+    {
+      "id": "work-purchase-1",
+      "language": "zh",
+      "category": "literal",
+      "question": "明川公司的耗材請購由哪個單位彙整？",
+      "passages": [
+        {
+          "text": "明川公司的耗材請購由採購組彙整。每週四中午十二點截止收件，逾時送達的表單併入下週批次。"
+        }
+      ],
+      "answerable": true,
+      "expected_answer": "採購組"
+    },
+    {
+      "id": "work-purchase-2",
+      "language": "zh",
+      "category": "semantic_only",
+      "question": "明川這星期沒趕上耗材申請的收件時間，要等到哪一批處理？",
+      "passages": [
+        {
+          "text": "明川公司的耗材請購由採購組彙整。每週四中午十二點截止收件，逾時送達的表單併入下週批次。"
+        }
+      ],
+      "answerable": true,
+      "expected_answer": "下週批次"
+    },
+    {
+      "id": "work-purchase-3",
+      "language": "zh",
+      "category": "missing_field",
+      "question": "明川公司的耗材請購單筆可核准的最高金額是多少？",
+      "passages": [
+        {
+          "text": "明川公司的耗材請購由採購組彙整。每週四中午十二點截止收件，逾時送達的表單併入下週批次。"
+        }
+      ],
+      "answerable": false,
+      "expected_answer": null
+    },
+    {
+      "id": "work-purchase-4",
+      "language": "zh",
+      "category": "wrong_scope",
+      "question": "明川公司的設備維修申請最晚星期幾收件？",
+      "passages": [
+        {
+          "text": "明川公司的耗材請購由採購組彙整。每週四中午十二點截止收件，逾時送達的表單併入下週批次。"
+        }
+      ],
+      "answerable": false,
+      "expected_answer": null
+    },
+    {
+      "id": "work-returns-1",
+      "language": "zh",
+      "category": "literal",
+      "question": "青禾店的展示品退貨要出示哪一份文件？",
+      "passages": [
+        {
+          "text": "青禾店的展示品辦理退貨時必須出示原始收據。客服為完成登記的退貨開立橘色取件單。"
+        }
+      ],
+      "answerable": true,
+      "expected_answer": "原始收據"
+    },
+    {
+      "id": "work-returns-2",
+      "language": "zh",
+      "category": "semantic_only",
+      "question": "在青禾把展示品退貨資料辦妥後，顧客拿到的領件憑條是什麼顏色？",
+      "passages": [
+        {
+          "text": "青禾店的展示品辦理退貨時必須出示原始收據。客服為完成登記的退貨開立橘色取件單。"
+        }
+      ],
+      "answerable": true,
+      "expected_answer": "橘色"
+    },
+    {
+      "id": "work-returns-3",
+      "language": "zh",
+      "category": "missing_field",
+      "question": "青禾店的展示品可以在購買後幾天內退貨？",
+      "passages": [
+        {
+          "text": "青禾店的展示品辦理退貨時必須出示原始收據。客服為完成登記的退貨開立橘色取件單。"
+        }
+      ],
+      "answerable": false,
+      "expected_answer": null
+    },
+    {
+      "id": "work-returns-4",
+      "language": "zh",
+      "category": "wrong_scope",
+      "question": "青禾店對網路訂購的生鮮食品退貨時要求哪一份文件？",
+      "passages": [
+        {
+          "text": "青禾店的展示品辦理退貨時必須出示原始收據。客服為完成登記的退貨開立橘色取件單。"
+        }
+      ],
+      "answerable": false,
+      "expected_answer": null
+    },
+    {
+      "id": "work-legal-1",
+      "language": "zh",
+      "category": "literal",
+      "question": "松泉公司的履約管理組收到申請後，幾個工作日內提供交貨證明副本？",
+      "passages": [
+        {
+          "text": "松泉公司的供應契約明訂，索取交貨證明應寄到履約管理組。該組收件後五個工作日內提供副本。"
+        }
+      ],
+      "answerable": true,
+      "expected_answer": "五個工作日"
+    },
+    {
+      "id": "work-legal-2",
+      "language": "zh",
+      "category": "semantic_only",
+      "question": "要取得一份送貨憑據的複本，松泉的供應商應該聯絡哪個窗口？",
+      "passages": [
+        {
+          "text": "松泉公司的供應契約明訂，索取交貨證明應寄到履約管理組。該組收件後五個工作日內提供副本。"
+        }
+      ],
+      "answerable": true,
+      "expected_answer": "履約管理組"
+    },
+    {
+      "id": "work-legal-3",
+      "language": "zh",
+      "category": "missing_field",
+      "question": "松泉公司保留交貨證明正本多少年？",
+      "passages": [
+        {
+          "text": "松泉公司的供應契約明訂，索取交貨證明應寄到履約管理組。該組收件後五個工作日內提供副本。"
+        }
+      ],
+      "answerable": false,
+      "expected_answer": null
+    },
+    {
+      "id": "work-legal-4",
+      "language": "zh",
+      "category": "wrong_scope",
+      "question": "松泉公司的保密契約要求在幾個工作日內寄回簽署副本？",
+      "passages": [
+        {
+          "text": "松泉公司的供應契約明訂，索取交貨證明應寄到履約管理組。該組收件後五個工作日內提供副本。"
+        }
+      ],
+      "answerable": false,
+      "expected_answer": null
+    }
+  ]
+}

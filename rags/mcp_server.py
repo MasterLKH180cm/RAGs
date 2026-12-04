@@ -7,6 +7,7 @@ import os
 
 import httpx
 
+from rags.storage import timestamp
 from rags.client import ClientError, validated_api_endpoint
 from rags.features import FeatureFlags, strategy_features
 from rags.registry import CapabilityError
@@ -63,8 +64,12 @@ def configure_tools() -> None:
 
 
 @mcp.tool()
-def search_knowledge(question: str, mode: str = "hybrid", top_k: int = 5, generate: bool = True) -> dict:
-    """Retrieve tenant-authorized documents and generate an evidence-based response."""
+def search_knowledge(question: str, mode: str = "hybrid", top_k: int = 5, generate: bool = True,
+                     as_of: str | None = None) -> dict:
+    """Retrieve tenant-authorized documents, optionally at a timezone-aware ISO timestamp."""
+    body = {"question": question, "mode": mode, "top_k": top_k, "generate": generate}
+    if as_of is not None:
+        body["as_of"] = timestamp(as_of)
     requirements = strategy_features(mode)
     FEATURES.require("mcp", *requirements)
     with _client(90) as client:
@@ -76,10 +81,17 @@ def search_knowledge(question: str, mode: str = "hybrid", top_k: int = 5, genera
         response = client.post(
             "query",
             headers=HEADERS,
-            json={"question": question, "mode": mode, "top_k": top_k, "generate": generate},
+            json=body,
         )
         response.raise_for_status()
-        return response.json()
+        result = response.json()
+        if as_of is not None:
+            try:
+                if not isinstance(result, dict) or not isinstance(result.get("as_of"), str) or timestamp(result["as_of"]) != body["as_of"]:
+                    raise ValueError("Historical query echo does not match")
+            except ValueError:
+                raise CapabilityError("invalid_snapshot", "RAG service did not confirm the requested historical snapshot", 502) from None
+        return result
 
 
 @mcp.tool()

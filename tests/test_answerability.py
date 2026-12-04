@@ -108,3 +108,107 @@ def test_exactly_one_forward_per_passage_uses_label_logit_difference():
     assert all(call["use_cache"] is False and call["logits_to_keep"] == 1 for call in calls)
     texts = [decode_fixture(call["input_ids"][0])[1]["source"] for call in calls]
     assert texts == ["First source.", "Second source."]
+
+
+@pytest.mark.unit
+def test_grounded_prefill_keeps_only_public_tokens_between_calls():
+    from rags.answerability import GROUNDED_TASK
+
+    class Tokens(list):
+        def __getitem__(self, key):
+            if isinstance(key, tuple):
+                return [list.__getitem__(self, 0)[key[1]]]
+            return super().__getitem__(key)
+
+    def tokenize(messages, **_settings):
+        assert messages == [{"role": "system", "content": GROUNDED_TASK.instruction}]
+        return [11, 12]
+
+    suffixes = []
+    def infer(*, input_ids, past_key_values=None, **_settings):
+        if past_key_values is None:
+            assert input_ids == [[11, 12]]
+            return SimpleNamespace(past_key_values=[11, 12])
+        assert past_key_values == [11, 12]
+        past_key_values.extend(input_ids[0])
+        suffixes.append(input_ids[0])
+        return SimpleNamespace(logits="ok")
+
+    scorer = AnswerabilityScorer.__new__(AnswerabilityScorer)
+    scorer.task, scorer._system_prefix = GROUNDED_TASK, None
+    scorer.tokenizer = SimpleNamespace(apply_chat_template=tokenize)
+    scorer.torch = SimpleNamespace(long="long", tensor=lambda x, **_: Tokens(x), ones_like=lambda x: x)
+    scorer.model = infer
+    for tenant_suffix in ([101, 102], [201]):
+        assert scorer._next_logits([11, 12, *tenant_suffix]) == "ok"
+    assert suffixes == [[101, 102], [201]]
+    assert scorer._system_prefix == ([11, 12], [11, 12])
+    with pytest.raises(ValueError, match="public prefix"):
+        scorer._next_logits([11, 99, 103])
+
+
+@pytest.mark.unit
+def test_midpoint_calibration_preserves_partition_for_ties_and_adjacent_values():
+    import math
+    from rags.admission_eval import gap_midpoint
+
+    rows = [{"score": x} for x in (7.0, 7.0, 20.0, 22.0)]
+    assert gap_midpoint(rows, 20.0) == 13.5
+    assert gap_midpoint(rows, 7.0) == 7.0
+    adjacent = math.nextafter(1.0, math.inf)
+    assert gap_midpoint([{"score": 1.0}, {"score": adjacent}], adjacent) == adjacent
+
+
+@pytest.mark.unit
+def test_profile_prompt_selects_separate_model_state_and_reuses_legacy(tmp_path, monkeypatch):
+    from rags import admission, answerability
+
+    constructed = []
+    def construct(cache_dir, *, prompt_sha256=PROMPT_DIGEST):
+        constructed.append((cache_dir, prompt_sha256))
+        return object()
+
+    monkeypatch.setattr(answerability, "AnswerabilityScorer", construct)
+    args = (answerability.QWEN_MODEL, answerability.QWEN_REVISION, str(tmp_path))
+    admission._cached_scorer.cache_clear()
+    try:
+        legacy = admission.scorer_for(*args)
+        assert admission.scorer_for(*args, prompt_sha256=PROMPT_DIGEST) is legacy
+        grounded = admission.scorer_for(*args, prompt_sha256=answerability.GROUNDED_TASK.digest)
+        assert grounded is not legacy
+        assert admission.scorer_for(*args, prompt_sha256=answerability.GROUNDED_TASK.digest) is grounded
+        assert constructed == [(str(tmp_path), PROMPT_DIGEST), (str(tmp_path), answerability.GROUNDED_TASK.digest)]
+    finally:
+        admission._cached_scorer.cache_clear()
+
+
+@pytest.mark.unit
+def test_grounded_fields_preserve_angle_brackets_without_emitting_chat_control_tokens():
+    from rags.answerability import GROUNDED_TASK
+
+    scorer = renderer()
+    scorer.task = GROUNDED_TASK
+    question, passage = "What does <item> mean?", 'The <item> field stores "<name>".'
+    messages, payload = decode_fixture(scorer._render(question, passage))
+    assert payload == {"source": passage, "question": question}
+    assert all(character not in messages[1]["content"] for character in "<>")
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("field", ["chat_settings", "score_convention", "objective"])
+def test_grounded_profile_rejects_mixed_legacy_semantics(tmp_path, field):
+    from rags.admission import canonical_digest, load_profile
+
+    profiles = Path(__file__).resolve().parents[1] / "profiles"
+    profile = load_profile(str(profiles / "admission-qwen-grounded-v1.json"))
+    legacy = load_profile(str(profiles / "admission-qwen-t5.json"))
+    section = "calibration" if field == "objective" else "scorer"
+    profile[section][field] = legacy[section][field]
+    del profile["profile_id"]
+    profile["profile_id"] = canonical_digest(profile)
+    path = tmp_path / "mixed.json"
+    path.write_text(json.dumps(profile))
+
+    with pytest.raises(CapabilityError) as error:
+        load_profile(str(path))
+    assert error.value.code == "invalid_admission_profile"

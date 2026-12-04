@@ -356,3 +356,15 @@ PostgreSQL session advisory lock allocates adjacent message positions; the run
 revision compare-and-swap prevents duplicate finalization. Failure rolls back
 both messages and checkpoint. Owner/tenant scope and verified-citation checks
 remain in force, with no new schema or rewrite of old conversation messages.
+
+### Evidence used by calibrated generation
+
+For an ordinary generated answer with an operator-selected calibrated profile, RAGs packs the authorized candidates into the generation budget once. Only the body text of the retained items is scored. The same packed prompt supplies generation, and the response cites the corresponding source excerpts. Original chunk and revision identities survive truncation. A known contiguous character span is shortened to the returned prefix. Retrieval diagnostics count the original ranked candidates. Admission counts and scoring trace indices refer to the packed set in `budget.included_ids` order. A budget that fits no candidate produces `context_budget_exhausted`. If the packed set scores below threshold, the service abstains before calling the final generation provider.
+
+Retrieval-only queries assess the original passages. Structured aggregates retain their provenance-based decision. For a generated upstream draft, every declared citation must fit intact within the generation budget. The service assesses only those declared sources and returns those citations in retrieval order. The original ranked candidates remain visible in retrieval diagnostics. An uncited hit cannot supply the score used to admit a draft.
+
+### Explicit historical document queries
+
+An explicit, timezone-aware `as_of` on `/query` or the `search_knowledge` MCP tool selects a tenant-authorized snapshot. The response echoes the requested instant in UTC with microseconds. Local document citations include the selected revision’s `valid_from` and `valid_to`; the start is inclusive, the end is exclusive and a null end is open. The absence of these fields means the source has no locally verified validity interval. Remote federation and external web evidence retain their own source identities. Collection record versions do not establish a document-validity period.
+
+For a scoped generation request the system instruction identifies the requested instant. The model also receives budgeted JSON source records containing the chunk ID, title, section, revision, and the original body excerpt. The record includes validity only when the local document store established it. Titles and source text are data. Revision eligibility does not establish relevance or an event date. Existing calibrated scorer profiles continue to assess only the authorized original body text with their frozen input contracts. An ordinary question containing a date uses the default snapshot unless the caller explicitly supplies `as_of`.

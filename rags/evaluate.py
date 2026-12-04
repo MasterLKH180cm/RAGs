@@ -14,12 +14,13 @@ import time
 from collections import Counter
 from pathlib import Path
 
+from rags.admission import EvidenceAdmission
 from rags.backends import BackendUnavailable
 from rags.config import Settings
 from rags.providers import Providers
 from rags.registry import UPSTREAM_IDS, CapabilityError
 from rags.retrieval import MODES, RAGService
-from rags.storage import Store
+from rags.storage import Store, timestamp
 
 
 def percentile(values, fraction):
@@ -120,8 +121,53 @@ def reference_diagnostic_summary(rows: list[dict]) -> dict:
                                    "by_cause": removals}}
 
 
+def _packed_prefixes(service, question: str, result: dict, authorized: dict) -> dict:
+    """Reconstruct declared truncated excerpts from the authorized source snapshot."""
+    budget = result.get("budget") or {}
+    if not budget.get("truncated_ids") or not service.admission.profile or not result["citations"]:
+        return {}
+    candidates = result["retrieval_diagnostics"]["candidate_ids"]
+    if any(key not in authorized for key in candidates):
+        return {}
+    packed = service._evidence(question, [authorized[key] for key in candidates], result.get("as_of"))
+    if (budget.get("included_ids") != packed.included_ids or budget.get("truncated_ids") != packed.truncated_ids
+            or budget.get("dropped_ids") != packed.dropped_ids):
+        return {}
+    return {item.id: item.text for item in packed.items if item.id in packed.truncated_ids}
+
+
+def _valid_citation(source: dict | None, citation: dict, packed_prefix: str | None, *, as_of: str | None = None) -> bool:
+    if source is None or source["role"] not in {"leaf", "parent"} or source["id"] != citation.get("chunk_id"):
+        return False
+    if any(source.get(field) != citation.get(field) for field in ("document_id", "revision", "profile_id")):
+        return False
+    if as_of is not None:
+        # Store.scope returns canonical UTC bounds for local document revisions.
+        # A present null end is a verified open interval; an absent end is unknown.
+        if any(key not in source or key not in citation or source[key] != citation[key]
+               for key in ("valid_from", "valid_to")):
+            return False
+        valid_from, valid_to = source["valid_from"], source["valid_to"]
+        if not valid_from or as_of < valid_from or (valid_to is not None and as_of >= valid_to):
+            return False
+    start, end = source.get("start_char"), source.get("end_char")
+    if "start_char" not in citation or type(citation["start_char"]) is not type(start) or citation["start_char"] != start:
+        return False
+    text = source["content"]
+    if packed_prefix is not None:
+        if not packed_prefix or len(packed_prefix) >= len(text) or not text.startswith(packed_prefix):
+            return False
+        contiguous = type(start) is int and type(end) is int and end - start == len(text)
+        end = start + len(packed_prefix) if contiguous else None
+        text = packed_prefix
+    return (citation.get("text") == text and "end_char" in citation
+            and type(citation["end_char"]) is type(end) and citation["end_char"] == end)
+
+
 def run(dataset: dict, modes: list[str], k: int = 5, *, generate: bool = False,
-        admission_profile: str | None = None, progress=None) -> dict:
+        admission_profile: str | None = None, progress=None, admission: EvidenceAdmission | None = None) -> dict:
+    if admission is not None and admission_profile:
+        raise ValueError("Choose either a profile path or an evaluator-supplied admission policy")
     documents, cases = dataset["documents"], dataset["cases"]
     if not cases or not documents or not 1 <= k <= 20:
         raise ValueError("Evaluation requires documents, labelled cases and k=1..20")
@@ -143,6 +189,8 @@ def run(dataset: dict, modes: list[str], k: int = 5, *, generate: bool = False,
                             admission_policy="calibrated_required" if admission_profile else "compatibility",
                             admission_profile=admission_profile)
         service = RAGService(Store(settings.db_path), Providers(settings))
+        if admission is not None:
+            service.admission = admission
         for doc in documents:
             service.ingest("evaluation", doc["title"], doc["text"], doc.get("source", "evaluation"),
                            metadata=doc.get("metadata"), document_id=doc["id"],
@@ -180,15 +228,17 @@ def run(dataset: dict, modes: list[str], k: int = 5, *, generate: bool = False,
                 decisions.append({"outcome": outcome, "unanswerable": bool(case.get("unanswerable")),
                                   "language": language, "category": case.get("category", "unspecified"),
                                   "reference_diagnostics": diagnostic})
+                requested = case.get("options", {}).get("as_of")
+                as_of = timestamp(requested) if requested is not None else None
                 authorized = {c["id"]: c for c in service.store.scope(
-                    "evaluation", as_of=case.get("options", {}).get("as_of"),
-                    filters=case.get("options", {}).get("filters")) if c["role"] in {"leaf", "parent"}}
+                    "evaluation", as_of=as_of,
+                    filters=case.get("options", {}).get("filters"), include_embeddings=False)}
+                prefixes = _packed_prefixes(service, case["question"], result, authorized)
                 for citation in citations:
                     all_citations += 1
-                    source = authorized.get(citation["chunk_id"])
-                    valid_citations += bool(source and source["content"] == citation.get("text")
-                                            and all(source.get(key) == citation.get(key) for key in
-                                                    ("document_id", "revision", "profile_id", "start_char", "end_char")))
+                    chunk_id = citation.get("chunk_id")
+                    valid_citations += (as_of is None or result.get("as_of") == as_of) and _valid_citation(
+                        authorized.get(chunk_id), citation, prefixes.get(chunk_id), as_of=as_of)
                 if "expected_aggregate" in case:
                     actual = result.get("structured_result", {}).get("aggregate") or {}
                     structured_checks.append(actual.get("value") == case["expected_aggregate"])
@@ -239,7 +289,7 @@ def run(dataset: dict, modes: list[str], k: int = 5, *, generate: bool = False,
                 "language_assignment": "dataset label, otherwise presence of Han characters",
                 "provider_tokens": None, "estimated_cost_usd": None,
                 "usage_reason": "Hash/extractive evaluation with optional explicit local admission; no paid provider usage",
-                "admission_profile": admission_profile,
+                "admission_profile": (admission.profile["profile_id"] if admission and admission.profile else admission_profile),
                 "latency_scope": "retrieval_and_generation" if generate else "retrieval_only",
                 "errors": errors, "measurements": measurements,
             }

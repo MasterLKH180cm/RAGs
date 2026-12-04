@@ -25,7 +25,7 @@ generation behavior are separate from the execution checks below.
 | --- | --- | --- |
 | RAPTOR | Official source [`7da1d48a7e1d7dec61a63c9d9aae84e2dfaa5767`](https://github.com/parthsarthi03/raptor/tree/7da1d48a7e1d7dec61a63c9d9aae84e2dfaa5767); reported version `git-7da1d48` | [`raptor_adapter.py`](../rags/research/raptor_adapter.py) |
 | LightRAG | `lightrag-hku==1.5.7`, official source [`28ff1b05f2ac3f3e6fa14dd2cd33656579bd0c9c`](https://github.com/HKUDS/LightRAG/tree/28ff1b05f2ac3f3e6fa14dd2cd33656579bd0c9c) | [`lightrag_adapter.py`](../rags/research/lightrag_adapter.py) |
-| Microsoft GraphRAG | `graphrag==3.3.0`, official source [`5faaaf4f5685fa2056fa8c3bf9342cb089f2942f`](https://github.com/microsoft/graphrag/tree/5faaaf4f5685fa2056fa8c3bf9342cb089f2942f) | [`graphrag_adapter.py`](../rags/research/graphrag_adapter.py) |
+| Microsoft GraphRAG | `graphrag==3.3.0+rags.1` ([build and compatibility](GRAPHRAG_DEPENDENCY_BUILD.md)), official 3.3.0 source [`5faaaf4f5685fa2056fa8c3bf9342cb089f2942f`](https://github.com/microsoft/graphrag/tree/5faaaf4f5685fa2056fa8c3bf9342cb089f2942f) | [`graphrag_adapter.py`](../rags/research/graphrag_adapter.py) |
 | HippoRAG | Official source version `2.0.0a5`, [`d5c8329422e0a0b834a15874545cb6a74b4f9b26`](https://github.com/OSU-NLP-Group/HippoRAG/tree/d5c8329422e0a0b834a15874545cb6a74b4f9b26) | [`hipporag_adapter.py`](../rags/research/hipporag_adapter.py) |
 | Trained Self-RAG | Reference inference [`1fcdc420e48f50a7d7ab1ece5494221b93252e99`](https://github.com/AkariAsai/self-rag/tree/1fcdc420e48f50a7d7ab1ece5494221b93252e99), official checkpoint revision `190261383b0779ff66d2f95a73c7ad267d94b820` | [`selfrag_adapter.py`](../rags/research/selfrag_adapter.py), [`selfrag_runtime.py`](../rags/research/selfrag_runtime.py) |
 | CRAG | Reference [`de7c2961ae624a1483a138c5798e1f6d0c4fb0e0`](https://github.com/HuskyInSalt/CRAG/tree/de7c2961ae624a1483a138c5798e1f6d0c4fb0e0), individually hashed official evaluator artifacts | [`crag_adapter.py`](../rags/research/crag_adapter.py), [`crag_web.py`](../rags/research/crag_web.py) |
@@ -145,6 +145,17 @@ the remaining pinned dependencies resolve from PyPI. See the
 [LightRAG manifest](../requirements/research-lightrag.txt) for the full recorded
 dependency versions. The LightRAG wheel SHA-256 is
 `895b81d94ca447afc6290c0e049d339f6caed46fbf29e4324f6db987046c6fcb`.
+
+The LightRAG worker verifies SHA-256 hashes for all 84 locked releases. Reinstalling
+into the same dedicated environment removes stale packages, preserves the seeded
+pip installer for upstream tooling, and installs the local RAGs checkout.
+To recompile with the checked-in version preferences on Linux x86-64, run the uv
+command at the top of the manifest with the [LightRAG inputs](../requirements/research-lightrag.in).
+
+The [LightRAG installation and lifecycle results](../reports/lightrag-hash-lock-acceptance.json)
+record a clean install, removal of an extra package on reinstall, the trained BGE
+graph retrieval test, and ten HTTP checks including the independent Agent worker.
+The generation service supplied deterministic responses during these tests.
 
 The [README service example](README_REFERENCE.md#raptor-and-lightrag-services) shows
 provider credentials, tenant keys, service startup and the main API backend

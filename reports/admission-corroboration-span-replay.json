@@ -1,0 +1,987 @@
+{
+  "schema": "corroboration-span-replay-v1",
+  "model_id": "deepset/xlm-roberta-base-squad2",
+  "revision": "a5fab9908c8d856e8c583fd41ba6d92444e46477",
+  "verified_snapshot_sha256": {
+    "config.json": "ca7df357689e66661e1ca8011eeea04d9981114e8f4989e8b89f79b78f931bda",
+    "model.safetensors": "b3b3953828b8bc7794dc785ab29fb35d1efc988531633dd7bcf871728f883dd1",
+    "sentencepiece.bpe.model": "cfc8146abe2a0488e9e2a0c56de7952f7c11ab059eca145a0a727afce0db2865",
+    "special_tokens_map.json": "7638f5bbbe86ef6d604ef28ad3647dc690d6d117c81c0d63e885416be8da1150",
+    "tokenizer_config.json": "7a33226d4265e3989cc6341666af179d0cc710136f4059aae0dd8c0797cba556"
+  },
+  "reference_sha256": "394a06195cec14c1739e6e8f929ac705d1fd19ec82d6ea3900bad3c9c9c4e767",
+  "cpu": {
+    "intraop": 2,
+    "interop": 2
+  },
+  "packages": {
+    "torch": "2.15.0+cpu",
+    "transformers": "5.15.1",
+    "tokenizers": "0.22.2"
+  },
+  "passed": true,
+  "splits": {
+    "calibration": {
+      "fixture_sha256": "3b2468fdf31d7da0d9a4e5c950eae57ee9a5c2f82ae8a5dc65d812ebd9e365ed",
+      "cases_digest": "34efdc9f39994c6ec663070350bd62d2158416127045d2cda182bb18b3fa33ab",
+      "cases": 80,
+      "passages": 80,
+      "qwen_abstentions": 38,
+      "exact_margins": 80,
+      "max_windows": 1,
+      "truncated_passages": 0,
+      "passed": true,
+      "measurements": [
+        {
+          "case_id": "cal-en-apiary-positive-literal",
+          "passage_id": "cal-en-apiary-positive-literal-p1",
+          "margin": 9.059763073921204,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": false
+        },
+        {
+          "case_id": "cal-en-apiary-positive-semantic-only",
+          "passage_id": "cal-en-apiary-positive-semantic-only-p1",
+          "margin": 5.772786617279053,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": false
+        },
+        {
+          "case_id": "cal-en-apiary-negative-missing-field",
+          "passage_id": "cal-en-apiary-negative-missing-field-p1",
+          "margin": -5.6456451416015625,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": true
+        },
+        {
+          "case_id": "cal-en-apiary-negative-wrong-entity",
+          "passage_id": "cal-en-apiary-negative-wrong-entity-p1",
+          "margin": -9.114582777023315,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": true
+        },
+        {
+          "case_id": "cal-en-laundry-positive-literal",
+          "passage_id": "cal-en-laundry-positive-literal-p1",
+          "margin": 5.174766540527344,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": false
+        },
+        {
+          "case_id": "cal-en-laundry-positive-semantic-only",
+          "passage_id": "cal-en-laundry-positive-semantic-only-p1",
+          "margin": 2.5201430320739746,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": true
+        },
+        {
+          "case_id": "cal-en-laundry-negative-missing-field",
+          "passage_id": "cal-en-laundry-negative-missing-field-p1",
+          "margin": 4.067188620567322,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": true
+        },
+        {
+          "case_id": "cal-en-laundry-negative-wrong-date",
+          "passage_id": "cal-en-laundry-negative-wrong-date-p1",
+          "margin": -11.657126903533936,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": true
+        },
+        {
+          "case_id": "cal-en-observatory-positive-literal",
+          "passage_id": "cal-en-observatory-positive-literal-p1",
+          "margin": 11.205293536186218,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": false
+        },
+        {
+          "case_id": "cal-en-observatory-positive-semantic-only",
+          "passage_id": "cal-en-observatory-positive-semantic-only-p1",
+          "margin": -4.317382000386715,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": false
+        },
+        {
+          "case_id": "cal-en-observatory-negative-missing-field",
+          "passage_id": "cal-en-observatory-negative-missing-field-p1",
+          "margin": -12.73824167251587,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": true
+        },
+        {
+          "case_id": "cal-en-observatory-negative-wrong-entity",
+          "passage_id": "cal-en-observatory-negative-wrong-entity-p1",
+          "margin": -3.2345988750457764,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": true
+        },
+        {
+          "case_id": "cal-en-rowing-positive-literal",
+          "passage_id": "cal-en-rowing-positive-literal-p1",
+          "margin": 7.871998310089111,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": false
+        },
+        {
+          "case_id": "cal-en-rowing-positive-semantic-only",
+          "passage_id": "cal-en-rowing-positive-semantic-only-p1",
+          "margin": 5.700319290161133,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": false
+        },
+        {
+          "case_id": "cal-en-rowing-negative-missing-field",
+          "passage_id": "cal-en-rowing-negative-missing-field-p1",
+          "margin": 4.2119810581207275,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": true
+        },
+        {
+          "case_id": "cal-en-rowing-negative-wrong-date",
+          "passage_id": "cal-en-rowing-negative-wrong-date-p1",
+          "margin": -6.012061193585396,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": true
+        },
+        {
+          "case_id": "cal-en-binding-positive-literal",
+          "passage_id": "cal-en-binding-positive-literal-p1",
+          "margin": 6.805230736732483,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": false
+        },
+        {
+          "case_id": "cal-en-binding-positive-semantic-only",
+          "passage_id": "cal-en-binding-positive-semantic-only-p1",
+          "margin": 1.8803634643554688,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": false
+        },
+        {
+          "case_id": "cal-en-binding-negative-missing-field",
+          "passage_id": "cal-en-binding-negative-missing-field-p1",
+          "margin": 0.5061798095703125,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": true
+        },
+        {
+          "case_id": "cal-en-binding-negative-wrong-entity",
+          "passage_id": "cal-en-binding-negative-wrong-entity-p1",
+          "margin": -9.899864077568054,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": true
+        },
+        {
+          "case_id": "cal-en-seed-positive-literal",
+          "passage_id": "cal-en-seed-positive-literal-p1",
+          "margin": 7.087780714035034,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": false
+        },
+        {
+          "case_id": "cal-en-seed-positive-semantic-only",
+          "passage_id": "cal-en-seed-positive-semantic-only-p1",
+          "margin": -4.788457155227661,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": false
+        },
+        {
+          "case_id": "cal-en-seed-negative-missing-field",
+          "passage_id": "cal-en-seed-negative-missing-field-p1",
+          "margin": -1.86184561252594,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": true
+        },
+        {
+          "case_id": "cal-en-seed-negative-wrong-date",
+          "passage_id": "cal-en-seed-negative-wrong-date-p1",
+          "margin": -5.5353802517056465,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": true
+        },
+        {
+          "case_id": "cal-zh-baking-positive-literal",
+          "passage_id": "cal-zh-baking-positive-literal-p1",
+          "margin": 7.9354407787323,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": false
+        },
+        {
+          "case_id": "cal-zh-baking-positive-semantic-only",
+          "passage_id": "cal-zh-baking-positive-semantic-only-p1",
+          "margin": -4.0232894122600555,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": false
+        },
+        {
+          "case_id": "cal-zh-baking-negative-missing-field",
+          "passage_id": "cal-zh-baking-negative-missing-field-p1",
+          "margin": -2.5140650868415833,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": true
+        },
+        {
+          "case_id": "cal-zh-baking-negative-wrong-entity",
+          "passage_id": "cal-zh-baking-negative-wrong-entity-p1",
+          "margin": -5.030958654358983,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": true
+        },
+        {
+          "case_id": "cal-zh-pottery-positive-literal",
+          "passage_id": "cal-zh-pottery-positive-literal-p1",
+          "margin": 6.158313870429993,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": false
+        },
+        {
+          "case_id": "cal-zh-pottery-positive-semantic-only",
+          "passage_id": "cal-zh-pottery-positive-semantic-only-p1",
+          "margin": -3.2964101433753967,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": false
+        },
+        {
+          "case_id": "cal-zh-pottery-negative-missing-field",
+          "passage_id": "cal-zh-pottery-negative-missing-field-p1",
+          "margin": -3.1083975434303284,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": true
+        },
+        {
+          "case_id": "cal-zh-pottery-negative-wrong-date",
+          "passage_id": "cal-zh-pottery-negative-wrong-date-p1",
+          "margin": 2.5443761348724365,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": true
+        },
+        {
+          "case_id": "cal-zh-wood-positive-literal",
+          "passage_id": "cal-zh-wood-positive-literal-p1",
+          "margin": 4.5699251890182495,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": false
+        },
+        {
+          "case_id": "cal-zh-wood-positive-semantic-only",
+          "passage_id": "cal-zh-wood-positive-semantic-only-p1",
+          "margin": -2.445895344018936,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": false
+        },
+        {
+          "case_id": "cal-zh-wood-negative-missing-field",
+          "passage_id": "cal-zh-wood-negative-missing-field-p1",
+          "margin": -1.7569733262062073,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": true
+        },
+        {
+          "case_id": "cal-zh-wood-negative-wrong-entity",
+          "passage_id": "cal-zh-wood-negative-wrong-entity-p1",
+          "margin": -0.8594980239868164,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": true
+        },
+        {
+          "case_id": "cal-zh-shuttle-positive-literal",
+          "passage_id": "cal-zh-shuttle-positive-literal-p1",
+          "margin": 8.853914737701416,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": false
+        },
+        {
+          "case_id": "cal-zh-shuttle-positive-semantic-only",
+          "passage_id": "cal-zh-shuttle-positive-semantic-only-p1",
+          "margin": -0.8741250038146973,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": false
+        },
+        {
+          "case_id": "cal-zh-shuttle-negative-missing-field",
+          "passage_id": "cal-zh-shuttle-negative-missing-field-p1",
+          "margin": 4.193392276763916,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": true
+        },
+        {
+          "case_id": "cal-zh-shuttle-negative-wrong-date",
+          "passage_id": "cal-zh-shuttle-negative-wrong-date-p1",
+          "margin": 2.345603346824646,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": true
+        },
+        {
+          "case_id": "cal-zh-birds-positive-literal",
+          "passage_id": "cal-zh-birds-positive-literal-p1",
+          "margin": 8.420740127563477,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": false
+        },
+        {
+          "case_id": "cal-zh-birds-positive-semantic-only",
+          "passage_id": "cal-zh-birds-positive-semantic-only-p1",
+          "margin": -4.694081962108612,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": false
+        },
+        {
+          "case_id": "cal-zh-birds-negative-missing-field",
+          "passage_id": "cal-zh-birds-negative-missing-field-p1",
+          "margin": 4.762954473495483,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": true
+        },
+        {
+          "case_id": "cal-zh-birds-negative-wrong-entity",
+          "passage_id": "cal-zh-birds-negative-wrong-entity-p1",
+          "margin": -1.9086101055145264,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": true
+        },
+        {
+          "case_id": "cal-zh-dye-positive-literal",
+          "passage_id": "cal-zh-dye-positive-literal-p1",
+          "margin": 6.200047850608826,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": false
+        },
+        {
+          "case_id": "cal-zh-dye-positive-semantic-only",
+          "passage_id": "cal-zh-dye-positive-semantic-only-p1",
+          "margin": -4.148716615512967,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": false
+        },
+        {
+          "case_id": "cal-zh-dye-negative-missing-field",
+          "passage_id": "cal-zh-dye-negative-missing-field-p1",
+          "margin": -3.085401475429535,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": true
+        },
+        {
+          "case_id": "cal-zh-dye-negative-wrong-date",
+          "passage_id": "cal-zh-dye-negative-wrong-date-p1",
+          "margin": -0.34710025787353516,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": true
+        },
+        {
+          "case_id": "v2-newcal-zh-pavilion",
+          "passage_id": "v2-newcal-zh-pavilion-p1",
+          "margin": 6.940640687942505,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": false
+        },
+        {
+          "case_id": "v2-newcal-zh-fern",
+          "passage_id": "v2-newcal-zh-fern-p1",
+          "margin": -3.371799388900399,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": true
+        },
+        {
+          "case_id": "v2-newcal-en-turnstile",
+          "passage_id": "v2-newcal-en-turnstile-p1",
+          "margin": 6.376072645187378,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": false
+        },
+        {
+          "case_id": "v2-newcal-zh-tides",
+          "passage_id": "v2-newcal-zh-tides-p1",
+          "margin": -1.8728978633880615,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": true
+        },
+        {
+          "case_id": "v2-newcal-zh-acoustic",
+          "passage_id": "v2-newcal-zh-acoustic-p1",
+          "margin": 3.7635278701782227,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": false
+        },
+        {
+          "case_id": "v2-newcal-zh-gauge",
+          "passage_id": "v2-newcal-zh-gauge-p1",
+          "margin": 1.8722782135009766,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": false
+        },
+        {
+          "case_id": "v2-newcal-zh-volleyball",
+          "passage_id": "v2-newcal-zh-volleyball-p1",
+          "margin": 2.749691128730774,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": true
+        },
+        {
+          "case_id": "v2-newcal-en-wheat",
+          "passage_id": "v2-newcal-en-wheat-p1",
+          "margin": -0.30757641792297363,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": false
+        },
+        {
+          "case_id": "v2-newcal-zh-wind-vane",
+          "passage_id": "v2-newcal-zh-wind-vane-p1",
+          "margin": 0.924296498298645,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": false
+        },
+        {
+          "case_id": "v2-newcal-en-cedar",
+          "passage_id": "v2-newcal-en-cedar-p1",
+          "margin": 2.7127368450164795,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": true
+        },
+        {
+          "case_id": "v2-newcal-en-cairn",
+          "passage_id": "v2-newcal-en-cairn-p1",
+          "margin": 2.397032141685486,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": false
+        },
+        {
+          "case_id": "v2-newcal-zh-reed",
+          "passage_id": "v2-newcal-zh-reed-p1",
+          "margin": 3.988580346107483,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": false
+        },
+        {
+          "case_id": "v2-newcal-en-lagoon",
+          "passage_id": "v2-newcal-en-lagoon-p1",
+          "margin": 1.9701964855194092,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": false
+        },
+        {
+          "case_id": "v2-newcal-en-belfry",
+          "passage_id": "v2-newcal-en-belfry-p1",
+          "margin": -5.654775977134705,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": true
+        },
+        {
+          "case_id": "v2-newcal-zh-braid",
+          "passage_id": "v2-newcal-zh-braid-p1",
+          "margin": 6.291611433029175,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": true
+        },
+        {
+          "case_id": "v2-newcal-zh-seedling",
+          "passage_id": "v2-newcal-zh-seedling-p1",
+          "margin": 7.256183505058289,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": false
+        },
+        {
+          "case_id": "v2-newcal-en-cobble",
+          "passage_id": "v2-newcal-en-cobble-p1",
+          "margin": 3.3874669075012207,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": true
+        },
+        {
+          "case_id": "v2-newcal-en-reel",
+          "passage_id": "v2-newcal-en-reel-p1",
+          "margin": 3.974718689918518,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": false
+        },
+        {
+          "case_id": "v2-newcal-en-span",
+          "passage_id": "v2-newcal-en-span-p1",
+          "margin": 8.284159541130066,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": false
+        },
+        {
+          "case_id": "v2-newcal-en-rivulet",
+          "passage_id": "v2-newcal-en-rivulet-p1",
+          "margin": -2.9334821850061417,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": false
+        },
+        {
+          "case_id": "v2-newcal-zh-rivet",
+          "passage_id": "v2-newcal-zh-rivet-p1",
+          "margin": 5.7871551513671875,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": true
+        },
+        {
+          "case_id": "v2-newcal-en-axis",
+          "passage_id": "v2-newcal-en-axis-p1",
+          "margin": 6.500789642333984,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": false
+        },
+        {
+          "case_id": "v2-newcal-en-moraine",
+          "passage_id": "v2-newcal-en-moraine-p1",
+          "margin": 6.550320148468018,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": true
+        },
+        {
+          "case_id": "v2-newcal-en-stonewell",
+          "passage_id": "v2-newcal-en-stonewell-p1",
+          "margin": 1.8212755918502808,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": false
+        },
+        {
+          "case_id": "v2-newcal-zh-pebble",
+          "passage_id": "v2-newcal-zh-pebble-p1",
+          "margin": 3.385684609413147,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": false
+        },
+        {
+          "case_id": "v2-newcal-zh-spindle",
+          "passage_id": "v2-newcal-zh-spindle-p1",
+          "margin": 0.9342131614685059,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": false
+        },
+        {
+          "case_id": "v2-newcal-zh-ferry",
+          "passage_id": "v2-newcal-zh-ferry-p1",
+          "margin": 1.0898914337158203,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": true
+        },
+        {
+          "case_id": "v2-newcal-en-porch",
+          "passage_id": "v2-newcal-en-porch-p1",
+          "margin": -8.302271008491516,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": true
+        },
+        {
+          "case_id": "v2-newcal-zh-receiver",
+          "passage_id": "v2-newcal-zh-receiver-p1",
+          "margin": 8.481718182563782,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": false
+        },
+        {
+          "case_id": "v2-newcal-zh-cider",
+          "passage_id": "v2-newcal-zh-cider-p1",
+          "margin": -3.0349801778793335,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": false
+        },
+        {
+          "case_id": "v2-newcal-en-garnet",
+          "passage_id": "v2-newcal-en-garnet-p1",
+          "margin": -4.140043020248413,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": true
+        },
+        {
+          "case_id": "v2-newcal-en-chime",
+          "passage_id": "v2-newcal-en-chime-p1",
+          "margin": 1.7799357175827026,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": true
+        }
+      ]
+    },
+    "development": {
+      "fixture_sha256": "7eb04b9b301106d7ebb9e30b13e9b2d5ea2f2c3c0b86bd46360213c82232bcd0",
+      "cases_digest": "938df635f0816013db01d48e66e4701fb272d1917eb6a05405c51c0844ba0a4e",
+      "cases": 24,
+      "passages": 24,
+      "qwen_abstentions": 9,
+      "exact_margins": 24,
+      "max_windows": 1,
+      "truncated_passages": 0,
+      "passed": true,
+      "measurements": [
+        {
+          "case_id": "v2-newdev-en-signal",
+          "passage_id": "v2-newdev-en-signal-p1",
+          "margin": 6.271234750747681,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": true
+        },
+        {
+          "case_id": "v2-newdev-en-winder",
+          "passage_id": "v2-newdev-en-winder-p1",
+          "margin": -9.859025359153748,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": false
+        },
+        {
+          "case_id": "v2-newdev-zh-paper",
+          "passage_id": "v2-newdev-zh-paper-p1",
+          "margin": 2.8476064205169678,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": false
+        },
+        {
+          "case_id": "v2-newdev-zh-rapids",
+          "passage_id": "v2-newdev-zh-rapids-p1",
+          "margin": 7.840254783630371,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": false
+        },
+        {
+          "case_id": "v2-newdev-en-kestrel",
+          "passage_id": "v2-newdev-en-kestrel-p1",
+          "margin": 1.0836069583892822,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": true
+        },
+        {
+          "case_id": "v2-newdev-en-mantel",
+          "passage_id": "v2-newdev-en-mantel-p1",
+          "margin": -1.0832597613334656,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": false
+        },
+        {
+          "case_id": "v2-newdev-en-pearl",
+          "passage_id": "v2-newdev-en-pearl-p1",
+          "margin": 7.396743178367615,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": false
+        },
+        {
+          "case_id": "v2-newdev-zh-slope",
+          "passage_id": "v2-newdev-zh-slope-p1",
+          "margin": -1.126085638999939,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": true
+        },
+        {
+          "case_id": "v2-newdev-zh-basalt",
+          "passage_id": "v2-newdev-zh-basalt-p1",
+          "margin": 4.260175347328186,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": true
+        },
+        {
+          "case_id": "v2-newdev-zh-harbor",
+          "passage_id": "v2-newdev-zh-harbor-p1",
+          "margin": -3.7856883853673935,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": true
+        },
+        {
+          "case_id": "v2-newdev-en-dipper",
+          "passage_id": "v2-newdev-en-dipper-p1",
+          "margin": 7.319406747817993,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": false
+        },
+        {
+          "case_id": "v2-newdev-en-vellum",
+          "passage_id": "v2-newdev-en-vellum-p1",
+          "margin": -3.5858184099197388,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": false
+        },
+        {
+          "case_id": "v2-newdev-en-orchid",
+          "passage_id": "v2-newdev-en-orchid-p1",
+          "margin": 2.1800711154937744,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": false
+        },
+        {
+          "case_id": "v2-newdev-zh-mirror",
+          "passage_id": "v2-newdev-zh-mirror-p1",
+          "margin": -2.4281976222991943,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": true
+        },
+        {
+          "case_id": "v2-newdev-zh-terrace",
+          "passage_id": "v2-newdev-zh-terrace-p1",
+          "margin": 3.948719024658203,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": true
+        },
+        {
+          "case_id": "v2-newdev-en-reedbed",
+          "passage_id": "v2-newdev-en-reedbed-p1",
+          "margin": 1.7251935005187988,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": false
+        },
+        {
+          "case_id": "v2-newdev-zh-trolley",
+          "passage_id": "v2-newdev-zh-trolley-p1",
+          "margin": -1.6546569466590881,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": true
+        },
+        {
+          "case_id": "v2-newdev-zh-spore",
+          "passage_id": "v2-newdev-zh-spore-p1",
+          "margin": 7.2973668575286865,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": false
+        },
+        {
+          "case_id": "v2-newdev-en-paint",
+          "passage_id": "v2-newdev-en-paint-p1",
+          "margin": 1.0428199768066406,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": false
+        },
+        {
+          "case_id": "v2-newdev-zh-spring",
+          "passage_id": "v2-newdev-zh-spring-p1",
+          "margin": 2.352142095565796,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": false
+        },
+        {
+          "case_id": "v2-newdev-en-grain",
+          "passage_id": "v2-newdev-en-grain-p1",
+          "margin": 8.945977568626404,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": false
+        },
+        {
+          "case_id": "v2-newdev-zh-dial",
+          "passage_id": "v2-newdev-zh-dial-p1",
+          "margin": 0.5098394155502319,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": false
+        },
+        {
+          "case_id": "v2-newdev-zh-scales",
+          "passage_id": "v2-newdev-zh-scales-p1",
+          "margin": -1.39565908908844,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": false
+        },
+        {
+          "case_id": "v2-newdev-en-barometer",
+          "passage_id": "v2-newdev-en-barometer-p1",
+          "margin": -3.974048301577568,
+          "exact": true,
+          "windows": 1,
+          "truncated": false,
+          "qwen_abstained": true
+        }
+      ]
+    }
+  }
+}

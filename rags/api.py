@@ -173,7 +173,7 @@ class QueryIn(BaseModel):
     @field_validator("as_of")
     @classmethod
     def validate_as_of(cls, value):
-        return timestamp(value) if value else value
+        return timestamp(value) if value is not None else None
 
     @model_validator(mode="after")
     def validate_options(self):
