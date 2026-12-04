@@ -182,7 +182,7 @@ def test_mcp_registration_and_calls_obey_both_local_and_server_permissions(setti
     import rags.mcp_server as bridge
     from mcp.server.fastmcp import FastMCP
     app = create_app(replace(settings, features=flags("query")))
-    monkeypatch.setattr(bridge, "BASE_URL", "http://testserver")
+    monkeypatch.setattr(bridge, "BASE_URL", "https://testserver")
     monkeypatch.setattr(bridge, "HEADERS", {**AUTH, "X-RAGS-Interface": "mcp"})
     monkeypatch.setattr(bridge, "FEATURES", FeatureFlags())
     monkeypatch.setattr(bridge.httpx, "Client", lambda **kwargs: TestClient(app))

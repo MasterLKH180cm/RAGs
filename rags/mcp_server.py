@@ -7,6 +7,7 @@ import os
 
 import httpx
 
+from rags.client import ClientError, validated_api_endpoint
 from rags.features import FeatureFlags, strategy_features
 from rags.registry import CapabilityError
 
@@ -20,14 +21,26 @@ except ImportError as exc:
     raise SystemExit("Install MCP support: uv sync --locked --extra mcp (include other selected extras)") from exc
 
 mcp = FastMCP("rags")
-BASE_URL = os.getenv("RAGS_URL", "http://127.0.0.1:8000").rstrip("/")
+BASE_URL = os.getenv("RAGS_URL", "http://127.0.0.1:8000")
 API_KEY = os.getenv("RAGS_API_KEY", "local-development-key")
 HEADERS = {"Authorization": "Bearer " + API_KEY, "X-RAGS-Interface": "mcp"}
 
 
+def _client(timeout: float) -> httpx.Client:
+    allow_http = os.getenv("RAGS_MCP_ALLOW_INSECURE_HTTP", "false").lower()
+    if allow_http not in {"true", "false"}:
+        raise ValueError("RAGS_MCP_ALLOW_INSECURE_HTTP must be true or false")
+    try:
+        endpoint = validated_api_endpoint(BASE_URL, allow_insecure_http=allow_http == "true")
+    except ClientError:
+        raise ValueError("Invalid RAGS_URL. Use HTTPS or loopback HTTP. "
+                         "Private-network HTTP needs RAGS_MCP_ALLOW_INSECURE_HTTP=true.") from None
+    return httpx.Client(base_url=endpoint, timeout=timeout, trust_env=False, follow_redirects=False)
+
+
 def capabilities(client: httpx.Client, *requirements: str) -> dict:
     FEATURES.require("mcp", *requirements)
-    response = client.get(BASE_URL + "/capabilities", headers=HEADERS)
+    response = client.get("capabilities", headers=HEADERS)
     response.raise_for_status()
     payload = response.json()
     flags = payload.get("features") if isinstance(payload, dict) else None
@@ -42,7 +55,7 @@ def capabilities(client: httpx.Client, *requirements: str) -> dict:
 def configure_tools() -> None:
     """Advertise only tools permitted by both the bridge and the HTTP service."""
     FEATURES.require("mcp")
-    with httpx.Client(timeout=20) as client:
+    with _client(20) as client:
         remote = capabilities(client)["features"]
     for tool, feature in (("search_knowledge", "query"), ("list_knowledge_documents", "documents")):
         if not FEATURES.enabled(feature) or remote.get(feature) is not True:
@@ -54,14 +67,14 @@ def search_knowledge(question: str, mode: str = "hybrid", top_k: int = 5, genera
     """Retrieve tenant-authorized documents and generate an evidence-based response."""
     requirements = strategy_features(mode)
     FEATURES.require("mcp", *requirements)
-    with httpx.Client(timeout=90) as client:
+    with _client(90) as client:
         remote = capabilities(client, *requirements)
         if generate and remote.get("generation", {}).get("provider") != "extractive":
             FEATURES.require("model_generation")
             if remote["features"].get("model_generation") is not True:
                 raise CapabilityError("feature_disabled", "Feature is disabled: model_generation", 403)
         response = client.post(
-            BASE_URL + "/query",
+            "query",
             headers=HEADERS,
             json={"question": question, "mode": mode, "top_k": top_k, "generate": generate},
         )
@@ -73,10 +86,10 @@ def search_knowledge(question: str, mode: str = "hybrid", top_k: int = 5, genera
 def list_knowledge_documents() -> list[dict]:
     """List the documents available to this configured tenant."""
     FEATURES.require("mcp", "documents")
-    with httpx.Client(timeout=20) as client:
+    with _client(20) as client:
         capabilities(client, "documents")
         response = client.get(
-            BASE_URL + "/documents",
+            "documents",
             headers=HEADERS,
         )
         response.raise_for_status()

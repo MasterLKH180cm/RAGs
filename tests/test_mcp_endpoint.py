@@ -1,0 +1,109 @@
+"""RAG MCP uses the configured tenant API directly, including the discovery step."""
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+import threading
+
+import httpx
+import pytest
+
+from rags.features import FeatureFlags
+
+pytestmark = pytest.mark.integration
+FEATURES = FeatureFlags().as_dict()
+
+
+@pytest.fixture
+def bridge(monkeypatch):
+    import rags.mcp_server as module
+
+    monkeypatch.setattr(module, "FEATURES", FeatureFlags())
+    monkeypatch.setattr(module, "HEADERS", {"Authorization": "Bearer fixture-only", "X-RAGS-Interface": "mcp"})
+    monkeypatch.delenv("RAGS_MCP_ALLOW_INSECURE_HTTP", raising=False)
+    return module
+
+
+@pytest.mark.parametrize("entry", ["configure_tools", "list_knowledge_documents", "search_knowledge"])
+def test_plaintext_remote_is_rejected_before_sending_credentials(bridge, monkeypatch, entry):
+    monkeypatch.setattr(bridge, "BASE_URL", "http://office.example.test")
+    monkeypatch.setattr(bridge.httpx, "Client", lambda **_: pytest.fail("Invalid endpoint opened a client"))
+    arguments = ["paper ordering"] if entry == "search_knowledge" else []
+    with pytest.raises(ValueError, match="Invalid RAGS_URL"):
+        getattr(bridge, entry)(*arguments)
+
+
+@pytest.mark.parametrize(("endpoint", "setting", "error"), [
+    ("http://rags:8000", "tru", "must be true or false"),
+    ("https://sample-user:sample-password@office.example.test", "true", "Invalid RAGS_URL"),
+    ("https://office.example.test/rag?token=sample-password", "true", "Invalid RAGS_URL"),
+    ("https://office.example.test/rag#sample-password", "true", "Invalid RAGS_URL"),
+])
+def test_invalid_operator_configuration_is_redacted_before_connecting(bridge, monkeypatch, endpoint, setting, error):
+    monkeypatch.setenv("RAGS_MCP_ALLOW_INSECURE_HTTP", setting)
+    monkeypatch.setattr(bridge, "BASE_URL", endpoint)
+    monkeypatch.setattr(bridge.httpx, "Client", lambda **_: pytest.fail("Invalid endpoint opened a client"))
+    with pytest.raises(ValueError, match=error) as failure:
+        bridge.configure_tools()
+    assert "sample-password" not in str(failure.value)
+
+
+@pytest.mark.parametrize(("endpoint", "allow_http"), [
+    ("https://office.example.test/company/knowledge/", False),
+    ("http://rags:8000/company/knowledge", True),
+])
+def test_reverse_proxy_prefix_and_private_compose_opt_in(bridge, monkeypatch, endpoint, allow_http):
+    calls = []
+
+    def respond(request):
+        calls.append((request.method, str(request.url), request.headers["Authorization"]))
+        if request.url.path.endswith("/capabilities"):
+            return httpx.Response(200, json={"features": FEATURES})
+        return httpx.Response(200, json=[] if request.method == "GET" else {"answer": "A4"})
+
+    real_client = httpx.Client
+
+    def use_fixture(**kwargs):
+        assert kwargs["follow_redirects"] is False and kwargs["trust_env"] is False
+        return real_client(transport=httpx.MockTransport(respond), **kwargs)
+
+    monkeypatch.setattr(bridge.httpx, "Client", use_fixture)
+    monkeypatch.setattr(bridge, "BASE_URL", endpoint)
+    if allow_http:
+        monkeypatch.setenv("RAGS_MCP_ALLOW_INSECURE_HTTP", "true")
+    bridge.configure_tools()
+    assert bridge.list_knowledge_documents() == []
+    assert bridge.search_knowledge("paper ordering", mode="sparse", generate=False) == {"answer": "A4"}
+    expected = [("GET", "capabilities"), ("GET", "capabilities"), ("GET", "documents"),
+                ("GET", "capabilities"), ("POST", "query")]
+    assert calls == [(method, endpoint.rstrip("/") + "/" + path, "Bearer fixture-only") for method, path in expected]
+
+
+def test_direct_loopback_ignores_ambient_proxies_and_ca_files(bridge, monkeypatch, tmp_path):
+    calls = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            calls.append((self.path, self.headers.get("Authorization")))
+            content = json.dumps({"features": FEATURES} if self.path.endswith("/capabilities") else []).encode()
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(content)))
+            self.end_headers()
+            self.wfile.write(content)
+
+        def log_message(self, *args):
+            pass
+
+    for name in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"):
+        monkeypatch.setenv(name, "http://127.0.0.1:1")
+    for name in ("NO_PROXY", "no_proxy"):
+        monkeypatch.setenv(name, "")
+    monkeypatch.setenv("SSL_CERT_FILE", str(tmp_path / "unselected.pem"))
+    with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+        monkeypatch.setattr(bridge, "BASE_URL", f"http://127.0.0.1:{server.server_port}/team")
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            assert bridge.list_knowledge_documents() == []
+        finally:
+            server.shutdown()
+            thread.join(timeout=5)
+    assert calls == [("/team/capabilities", "Bearer fixture-only"), ("/team/documents", "Bearer fixture-only")]
