@@ -529,3 +529,44 @@ def test_calibrated_generation_retains_configuration_and_reviewer_precedence(ser
         answer = service.answer_result("lighthouse", "hybrid", True, result)
         assert answer["refusal_reason"] == reason and answer["citations"] == [] and answer["budget"] is None
     assert scorer.calls == []
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("echo", [None, "2024-02-02T00:00:00Z", "2024-02-01T08:00:00+08:00"])
+def test_historical_federation_requires_snapshot_echo_and_never_trusts_remote_document_validity(service, monkeypatch, echo):
+    service.settings = replace(service.settings, federated_sources={"remote": {
+        "url": "https://remote.example", "tenant_keys": {"a": "fixed-token"}}})
+    original = httpx.AsyncClient
+    remote_citation = {"chunk_id": "one", "document_id": "remote-row", "text": "unverified remote content",
+                       "valid_from": "fabricated", "valid_to": "fabricated", "revision": "remote-rev"}
+    requests = []
+    def respond(request):
+        requests.append(json.loads(request.content))
+        reply = _remote([remote_citation])
+        if echo:
+            reply["as_of"] = echo
+        return httpx.Response(200, json=reply)
+    monkeypatch.setattr(httpx, "AsyncClient", lambda **kw: original(transport=httpx.MockTransport(respond), **kw))
+    args = {"sources": ["remote"], "as_of": "2024-02-01T00:00:00Z", "generate": False}
+    if echo == "2024-02-01T08:00:00+08:00":
+        result = service.query("a", "Which content?", "federated", **args)
+        [citation] = result["citations"]
+        assert result["as_of"] == "2024-02-01T00:00:00.000000+00:00"
+        assert citation["origin_source"] == "remote" and "valid_from" not in citation and "valid_to" not in citation
+    else:
+        with pytest.raises(CapabilityError) as error:
+            service.query("a", "Which content?", "federated", **args)
+        assert error.value.code == "federated_source_failed" and "unverified remote" not in str(error.value)
+    assert requests[0]["as_of"] == "2024-02-01T00:00:00.000000+00:00"
+
+
+@pytest.mark.integration
+def test_explicit_historical_scope_does_not_admit_irrelevant_sources_or_change_scorer_inputs(service, tmp_path, monkeypatch):
+    source(service, text="The authorized cabin contains a wooden table.", valid_from="2020-01-01T00:00:00Z")
+    scorer = ProtocolScorer([-10.0])
+    service.admission, _ = configured_admission(tmp_path, scorer)
+    monkeypatch.setattr(service.provider, "complete", lambda *args: pytest.fail("Do not generate from a time match"))
+    question = "What is the boiler pressure?"
+    result = service.query("a", question, "naive", as_of="2020-07-01T00:00:00Z")
+    assert result["refusal_reason"] == "below_admission_threshold" and result["citations"] == []
+    assert scorer.calls == [(question, ["The authorized cabin contains a wooden table."])]
