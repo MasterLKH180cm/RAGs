@@ -15,8 +15,11 @@ uv venv --python "$research_python" --seed --allow-existing "$research_venv"
 research_venv="$(cd "$research_venv" && pwd)"
 if [[ "$research_engine" == full_graphrag ]]; then
   uv pip install --python "$research_venv/bin/python" --require-hashes -r "$research_repo/requirements/research-$research_engine.txt"
+elif [[ "$research_engine" == raptor || "$research_engine" == hipporag ]]; then
+  # These are dedicated workers. Reconcile upgrades too, including legacy CPU/model packages.
+  uv pip sync --python "$research_venv/bin/python" --torch-backend cpu --require-hashes "$research_repo/requirements/research-$research_engine.txt"
 elif [[ "$research_engine" == crag ]]; then
-  uv pip install --python "$research_venv/bin/python" --torch-backend cpu --require-hashes -r "$research_repo/requirements/research-crag.txt"
+  uv pip install --python "$research_venv/bin/python" --torch-backend cpu --require-hashes -r "$research_repo/requirements/research-$research_engine.txt"
 else
   uv pip install --python "$research_venv/bin/python" --torch-backend cpu -r "$research_repo/requirements/research-$research_engine.txt"
 fi

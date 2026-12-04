@@ -65,7 +65,8 @@ def test_actual_openie_fact_selection_and_ppr_preserve_source_snapshots(tmp_path
         root = Path(provider.encoder.model._model_dir)
         artifacts = {name: hashlib.sha256((root / name).read_bytes()).hexdigest()
                      for name in [provider.encoder.model.model_description.model_file, "tokenizer.json", "tokenizer_config.json"]}
-        versions = ["fastembed", "onnxruntime", "tokenizers", "numpy", "tiktoken", "igraph", "torch", "pandas", "pyarrow"]
+        versions = ["fastembed", "onnxruntime", "tokenizers", "numpy", "tiktoken", "igraph", "torch", "transformers",
+                    "pandas", "pyarrow"]
         report = {
             "schema": "actual-upstream-verification-v1", "engine": "hipporag",
             "verified_at": datetime.now(UTC).isoformat(), "python": platform.python_version(),
