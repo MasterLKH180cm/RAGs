@@ -105,3 +105,5 @@ The original enforced benchmark at implementation revision `b8c0c31` returned ex
 Of the 82 generation-enabled regression requests, 45 returned a context-packing record, 15 per retrieval mode. Every record had empty dropped and truncated citation lists. The other 37 requests returned no packing record. The 82 retrieval-only requests also returned no packing record. This run did not exercise partial context packing.
 
 Subsequent training-only experiments preserve this profile and the original gates. [Expanded calibration and development protocol](QWEN_EVIDENCE_V2_SPEC.md)
+
+The runtime verification accepted one fixed calibration request and refused a second. It compared full-prompt and public-prefix logits on four separately authored bilingual requests, then repeated the public-prefix path in reverse order with concurrent calls. All four decisions matched, the largest absolute margin difference was 0.0, and the concurrent replays returned identical scores. [Actual CPU contract and numerical replay](../reports/admission-runtime-qwen-grounded-v1.json)
