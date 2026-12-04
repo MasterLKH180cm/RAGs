@@ -1,13 +1,16 @@
 """Check converter output with six official config/tokenizer files and two deterministic tensors."""
 import argparse
+import hashlib
+import importlib.metadata
 import json
 import shutil
 import sys
 import tempfile
+import time
 from pathlib import Path
 
-import numpy as np
-import torch
+from packaging.requirements import Requirement
+from packaging.utils import canonicalize_name
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from rags.research.selfrag_runtime import VOCAB_SIZE
@@ -17,7 +20,29 @@ from scripts import selfrag_local as setup
 REFERENCE_SHA256 = "0231fe8d7c7dd5ce62f2995abb974669f06eb7dade000611f3aef807011ea413"
 
 
+def installed_lock(path: Path) -> dict:
+    expected = {}
+    for line in path.read_text().splitlines():
+        if line and line[0].isalnum():
+            req = Requirement(line.rstrip(" \\"))
+            [pin] = req.specifier
+            if pin.operator != "==" or "*" in pin.version:
+                raise ValueError(f"Exact release required for {req.name}")
+            expected[canonicalize_name(req.name)] = pin.version
+    actual = {canonicalize_name(d.metadata["Name"]): d.version for d in importlib.metadata.distributions()}
+    if expected != actual or not expected:
+        differences = {name: (expected.get(name), actual.get(name)) for name in sorted(expected.keys() | actual.keys())
+                       if expected.get(name) != actual.get(name)}
+        raise ValueError(f"Conversion environment differs from {path.name}: {differences}")
+    return {"sha256": hashlib.sha256(path.read_bytes()).hexdigest(), "packages": len(actual)}
+
+
 def check(assets: Path):
+    import numpy as np
+    import torch
+
+    started = time.monotonic()
+    lock = installed_lock(Path(__file__).resolve().parents[1] / "requirements/research-selfrag-convert.txt")
     setup.verify_conversion_python(sys.executable)
     archive = assets / "llama-source.tar.gz"
     if not setup.verified(archive, setup.SOURCE_ARCHIVE_BYTES, setup.SOURCE_ARCHIVE_SHA256):
@@ -55,10 +80,11 @@ def check(assets: Path):
         # The original 32 heads each permute pairs of RoPE channels before GGUF export.
         rows = values.reshape(32, 2, 64).swapaxes(1, 2).reshape(-1, 1)
         np.testing.assert_array_equal(tensors["blk.0.attn_q.weight"], np.broadcast_to(rows, (4096, 4096)))
-        return {"model": setup.CHECKPOINT_REPOSITORY, "checkpoint_revision": setup.CHECKPOINT_REVISION,
+        return {"installed_lock": lock, "elapsed_seconds": round(time.monotonic() - started, 3),
+                "model": setup.CHECKPOINT_REPOSITORY, "checkpoint_revision": setup.CHECKPOINT_REVISION,
                 "source_revision": setup.RUNTIME_REVISION, "runtime": setup.CONVERSION_VERSIONS,
                 "scope": "Two generated BF16 tensors, official config and vocabulary; no trained inference",
-                "gguf_bytes": output.stat().st_size, "gguf_sha256": REFERENCE_SHA256, "vocab_size": VOCAB_SIZE,
+                "gguf_bytes": output.stat().st_size, "gguf_sha256": setup.file_digest(output), "vocab_size": VOCAB_SIZE,
                 "reflection_tokens_checked": len(setup.TOKEN_IDS), "eot": 2, "tensor_values_checked": 4096**2 + 4096}
 
 
