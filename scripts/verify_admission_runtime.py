@@ -1,4 +1,4 @@
-"""Actual two-case inference and an explicitly historical frozen-evidence audit.
+"""Actual admission contract, public-prefill parity, and audit of frozen evidence.
 
 This does not repeat held-out quality scoring or approve profile promotion.
 Use rags.verify_admission --enforce-quality for the complete benchmark.
@@ -12,7 +12,7 @@ import time
 
 from rags.admission import EvidenceAdmission, canonical_digest, load_profile
 from rags.admission_eval import measurement_report, read_dataset, write_new
-from rags.verify_admission import correctness_gates, quality_gates, summarize_gates
+from rags.verify_admission import correctness_gates, exit_status, quality_gates, summarize_gates
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -28,6 +28,12 @@ FROZEN_SHA256 = {
     HOLDOUT: "c0cb3da867ee7c5cb2cfa79db68e9388ed83a02b1a7f01130953b6e9337167e4",
     REGRESSION: "b088a871deea5ca437a59f0931934cc6398d62cef1636893ae3270d3551a7709",
 }
+CURRENT_PROFILE = "profiles/admission-qwen-grounded-v1.json"
+CURRENT_RECORDED = "reports/admission-verification-qwen-grounded-v1.json"
+CURRENT_SHA256 = {name: FROZEN_SHA256[name] for name in (CALIBRATION, HOLDOUT, REGRESSION)} | {
+    CURRENT_PROFILE: "aefd69b4030ed86fe7c84af575c6968036b439e27ecc320dbbd73886c08b49bf",
+    CURRENT_RECORDED: "2f1b194360920b3a04248029a800e815e18b2df42b05837eaf5a6b5915960ccf",
+}
 CONTRACT_CASES = (
     ("cal-en-apiary-positive-literal", True),
     ("cal-en-apiary-negative-missing-field", False),
@@ -39,19 +45,20 @@ def require(condition: bool, message: str) -> None:
         raise ValueError(message)
 
 
-def audit_recorded(root: Path = ROOT) -> tuple[dict, dict, dict]:
+def audit_recorded(root: Path = ROOT, *, profile_path: str = PROFILE, report_path: str = RECORDED,
+                   hashes: dict = FROZEN_SHA256) -> tuple[dict, dict, dict]:
     """Recompute recorded gates without making any new model-quality claim."""
-    for name, expected in FROZEN_SHA256.items():
+    for name, expected in hashes.items():
         require(hashlib.sha256((root / name).read_bytes()).hexdigest() == expected,
                 "Frozen evidence changed: " + name)
-    profile = load_profile(str(root / PROFILE))
+    profile = load_profile(str(root / profile_path))
     calibration, holdout = (read_dataset(str(root / name)) for name in (CALIBRATION, HOLDOUT))
     require(calibration["split"] == "calibration" and holdout["split"] == "holdout", "Unexpected data split")
     require(profile["calibration"]["cases_digest"] == canonical_digest(calibration["cases"]),
             "Calibration/profile identity mismatch")
-    report = json.loads((root / RECORDED).read_text())
+    report = json.loads((root / report_path).read_text())
     require(report["profile_id"] == profile["profile_id"]
-            and report["profile_file_sha256"] == FROZEN_SHA256[PROFILE]
+            and report["profile_file_sha256"] == hashes[profile_path]
             and report["frozen_threshold"] == profile["threshold"], "Recorded profile identity mismatch")
     rows = report["holdout"]["measurements"]
     require([row["id"] for row in rows] == [case["id"] for case in holdout["cases"]], "Held-out coverage changed")
@@ -72,11 +79,13 @@ def audit_recorded(root: Path = ROOT) -> tuple[dict, dict, dict]:
     correctness = summarize_gates(correctness_gates(regression))
     quality = summarize_gates(quality_gates(recomputed_holdout, regression))
     require(correctness == report["correctness"] and quality == report["quality"], "Recorded gate accounting changed")
-    require(correctness["passed"] and not quality["passed"] and report["promotion_status"] == "failed"
-            and report["enforce_quality"] is True and report["exit_status"] == 2, "Recorded failure was concealed")
+    expected_exit = exit_status(correctness, quality)
+    require(report["promotion_status"] == ("passed" if expected_exit == 0 else "failed")
+            and report["enforce_quality"] is True and report["exit_status"] == expected_exit,
+            "Recorded enforced benchmark outcome changed")
     return profile, calibration, {
-        "report_path": RECORDED, "report_sha256": FROZEN_SHA256[RECORDED], "measured_at": report["measured_at"],
-        "profile_id": profile["profile_id"], "dataset_file_sha256": {name: FROZEN_SHA256[name]
+        "report_path": report_path, "report_sha256": hashes[report_path], "measured_at": report["measured_at"],
+        "profile_id": profile["profile_id"], "dataset_file_sha256": {name: hashes[name]
                                                                        for name in (CALIBRATION, HOLDOUT, REGRESSION)},
         "correctness": correctness, "quality": quality, "promotion_status": report["promotion_status"],
         "scope": "Historical complete local measurement; gates recomputed from recorded values, no fresh quality inference",
@@ -123,13 +132,17 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cache-dir")
     parser.add_argument("--report")
-    parser.add_argument("--profile", type=Path, default=ROOT / "profiles/admission-qwen-t5.json",
+    parser.add_argument("--profile", type=Path, default=ROOT / CURRENT_PROFILE,
                         help="Calibrated profile for the installed model runtime")
     parser.add_argument("--audit-only", action="store_true", help="Verify historical evidence without loading a model")
     args = parser.parse_args()
-    _, calibration, recorded = audit_recorded()
+    _, calibration, historical = audit_recorded()
+    if args.profile.resolve() == (ROOT / CURRENT_PROFILE).resolve():
+        _, _, recorded = audit_recorded(profile_path=CURRENT_PROFILE, report_path=CURRENT_RECORDED, hashes=CURRENT_SHA256)
+    else:
+        recorded = historical
     if args.audit_only:
-        print(json.dumps({"audit_status": "passed", "new_model_inference": False, "recorded_quality": recorded}, indent=2))
+        print(json.dumps({"audit_status": "passed", "new_model_inference": False, "recorded_quality": recorded, "historical_baseline": historical}, indent=2))
         return
     if not args.cache_dir or not args.report:
         parser.error("Actual runtime verification requires --cache-dir and a new --report destination")
@@ -161,11 +174,12 @@ def main() -> None:
         results.append({"case_id": case_id, "passed": True, **decision})
     result = {"schema_version": "admission-runtime-verification-v1", "status": "passed",
               "measured_at": datetime.now(timezone.utc).isoformat(), "profile_id": profile["profile_id"],
-              "cases": results, "elapsed_seconds": round(time.perf_counter() - started, 3),
+              "cases": results,
               "scope": "Two preselected calibration contract cases with actual pinned inference; no new held-out quality measurement or promotion",
-              "recorded_quality": recorded}
+              "recorded_quality": recorded, "historical_baseline": historical}
     if scorer.task.source_first:
         result["public_prefix_check"] = verify_public_prefill(scorer, profile["threshold"])
+    result["elapsed_seconds"] = round(time.perf_counter() - started, 3)
     write_new(args.report, result)
     print(json.dumps({"status": result["status"], "profile_id": result["profile_id"], "cases": results,
                       "scope": result["scope"], "recorded_quality_passed": recorded["quality"]["passed"],

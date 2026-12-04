@@ -87,3 +87,21 @@ docker compose up -d --force-recreate rags
 ```
 
 In the paired checkout also run `docker compose up -d --force-recreate api worker` to load their policy and allowlist. To change a deployed profile, repeat the copy, ID lookup, prewarm and service recreation. The CPU image was validated for Linux x86-64. It installs the selected application extras from `uv.lock`, replaces the GPU Torch dependency tree with a hash-checked CPU closure and uses the profile’s own checkpoint and runtime identity checks. [CPU dependency hashes](../requirements/torch-cpu.txt) · [RAGs standalone Compose](../compose.yaml)
+
+## Frozen grounded-v1 outcome
+
+The original enforced benchmark at implementation revision `b8c0c31` returned exit status 2. It passed 21/21 execution and citation correctness checks and 6/11 quality checks. The profile remains experimental. An independently registered bilingual business holdout also missed its acceptance targets. [Original complete measurement](../reports/admission-verification-qwen-grounded-v1.json) · [Independent business measurement](../reports/admission-business-grounded-v1.json)
+
+| Original frozen measure | Grounded-v1 | Required |
+| --- | ---: | ---: |
+| Answerable holdout retained | 15/16 | At least 15/16 |
+| Unanswerable holdout refused | 16/16 | At least 13/16 |
+| Semantic holdout retained | 7/8 | 8/8 |
+| Admitted hybrid Recall@3 in each generation mode | 0.70 | At least 0.85 |
+| Hybrid unanswerable refused in each generation mode | 4/4 | At least 3/4 |
+| Exact structured cases in each generation mode | 6/6 | 6/6 |
+| Temporal source accuracy in each generation mode | 0/4 | 4/4 |
+
+Of the 82 generation-enabled regression requests, 45 returned a context-packing record, 15 per retrieval mode. Every record had empty dropped and truncated citation lists. The other 37 requests returned no packing record. The 82 retrieval-only requests also returned no packing record. This run did not exercise partial context packing.
+
+Subsequent training-only experiments preserve this profile and the original gates. [Expanded calibration and development protocol](QWEN_EVIDENCE_V2_SPEC.md)

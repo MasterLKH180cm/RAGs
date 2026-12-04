@@ -519,8 +519,8 @@ jobs:
           import os
           from rags.admission import load_profile
           from rags.answerability import AnswerabilityScorer
-          scorer = AnswerabilityScorer(os.environ["RAGS_MODEL_CACHE"], allow_download=True)
-          scorer.verify(load_profile("profiles/admission-qwen-t5.json"))
+          profile = load_profile("profiles/admission-qwen-grounded-v1.json")
+          AnswerabilityScorer.from_profile(profile, os.environ["RAGS_MODEL_CACHE"], allow_download=True)
           print("Pinned artifacts, tokenizer, prompt and runtime match the frozen profile")
           PY
       - name: Run actual contract cases and audit recorded full quality evidence
@@ -544,7 +544,8 @@ jobs:
           lines = ["## Actual pinned admission runtime", "",
                    "Runtime contract status: **" + report["status"] + "**",
                    "Calibration contract cases scored in this run: " + str(len(report["cases"])),
-                   "Frozen profile: " + report["profile_id"], "",
+                   "Frozen profile: " + report["profile_id"],
+                   "Public-prefix/full-forward and concurrent comparisons: " + json.dumps(report["public_prefix_check"]), "",
                    "## Recorded full quality evidence", "",
                    "Recorded report: " + recorded["report_path"],
                    "Recorded report SHA-256: " + recorded["report_sha256"],
@@ -604,14 +605,14 @@ jobs:
           import os
           from rags.admission import load_profile
           from rags.answerability import AnswerabilityScorer
-          scorer = AnswerabilityScorer(os.environ["RAGS_MODEL_CACHE"], allow_download=True)
-          scorer.verify(load_profile("profiles/admission-qwen-t5.json"))
+          profile = load_profile("profiles/admission-qwen-grounded-v1.json")
+          AnswerabilityScorer.from_profile(profile, os.environ["RAGS_MODEL_CACHE"], allow_download=True)
           print("Pinned artifacts, tokenizer, prompt and runtime match the frozen profile")
           PY
       - name: Run the complete frozen benchmark and enforce every quality target
         run: >-
           "$RUNNER_TEMP/admission-venv/bin/python" -m rags.verify_admission
-          --profile profiles/admission-qwen-t5.json
+          --profile profiles/admission-qwen-grounded-v1.json
           --holdout examples/admission_holdout_v03.json
           --regression examples/eval_v02.json
           --cache-dir "$RAGS_MODEL_CACHE"
