@@ -49,3 +49,10 @@ grounded-v1 另經 RAG API、獨立 Agent worker、REST、SSE 及兩個 stdio MC
 
 
 獨立的多語抽取式問答試驗採用 `deepset/xlm-roberta-base-squad2` 的固定權重，以來源中的最佳回答片段與無答案分數比較。依既定校準目標取得門檻後，24 題開發集保留 12/12 個可答案例，僅拒絕 1/12 個不可答案例。該模型未進入部署清單或最終盲測。[事前規格、權重摘要及分項結果](../reports/admission-extractive-qa-feasibility.json)
+
+
+## 證據長度與歷史版本
+
+生成時若啟用校準評分，服務會先按模型長度限制組好輸入，再評分實際保留的正文。若唯一支持答案的句子被截掉，系統回傳證據不足並跳過最終模型呼叫。傳給模型與送回使用者的引用使用相同片段；原始候選的識別仍可從檢索診斷查看。[評分與生成實作](../rags/retrieval.py) · [長度、引用位置與拒答的回歸測試](../tests/test_admission.py)
+
+指定歷史查詢時，傳入有時區的 `as_of`。例如在 `POST /query` 或 MCP `search_knowledge` 指定 `2026-04-01T09:00:00+08:00`，服務會查詢該租戶在 `2026-04-01T01:00:00Z` 可見的版本。回應包含實際採用的時間及本機文件的有效區間，結束時間為開區間。遠端服務須確認相同時點。現有校準 profile 仍只按正文判斷能否回答；有效日期供選取版本與引用查證使用。[MCP 搜尋範例](MCP_MANAGEMENT.md#search-an-explicit-document-snapshot) · [服務與授權邊界](ARCHITECTURE.md)

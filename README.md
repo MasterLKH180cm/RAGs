@@ -250,6 +250,8 @@ performance result.
 
 The vision extra uses Pillow 13.0.0. The optional CPU model runtime uses Transformers 5.15.1. When enabling calibrated evidence admission, select a profile whose checkpoint, prompt and runtime match the installation. Review its measured retention, refusal and paraphrase results for your workload. [Profile setup, evaluation and research runtime versions](docs/RESEARCH_REMEDIATION_RESULTS.md)
 
+For a historical document search, pass a timezone-bearing `as_of` to HTTP `/query` or MCP `search_knowledge`. The response identifies the UTC snapshot used and the validity interval of local cited revisions. [Historical search example](docs/MCP_MANAGEMENT.md#search-an-explicit-document-snapshot)
+
 ## Technical specifications
 
 This section describes the shipped implementation in **`rags-platform 0.9.0`**.

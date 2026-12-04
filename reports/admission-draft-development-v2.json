@@ -1,0 +1,327 @@
+{
+  "schema_version": "evidence-development-trial-v1",
+  "scope": "Complete augmented calibration and separate development set. Independent qualification has not been performed for this candidate.",
+  "calibration_cases_digest": "34efdc9f39994c6ec663070350bd62d2158416127045d2cda182bb18b3fa33ab",
+  "development_cases_digest": "938df635f0816013db01d48e66e4701fb272d1917eb6a05405c51c0844ba0a4e",
+  "threshold": 0.9894789881291204,
+  "calibration": {
+    "cases": 80,
+    "positive": 40,
+    "negative": 40,
+    "positive_retained": 38,
+    "negative_refused": 37,
+    "false_refusals": 2,
+    "positive_retention": 0.95,
+    "refusal_recall": 0.925,
+    "refusal_precision": 0.9487179487179487,
+    "false_refusal_rate": 0.05,
+    "abstentions": 39,
+    "abstention_rate": 0.4875,
+    "semantic_only_positive": 20,
+    "semantic_only_retained": 18
+  },
+  "development": {
+    "cases": 24,
+    "positive": 12,
+    "negative": 12,
+    "positive_retained": 11,
+    "negative_refused": 9,
+    "false_refusals": 1,
+    "positive_retention": 0.9166666666666666,
+    "refusal_recall": 0.75,
+    "refusal_precision": 0.9,
+    "false_refusal_rate": 0.08333333333333333,
+    "abstentions": 10,
+    "abstention_rate": 0.4166666666666667,
+    "semantic_only_positive": 6,
+    "semantic_only_retained": 5
+  },
+  "calibration_requirements": {
+    "positive_retained": 38,
+    "negative_refused": 33
+  },
+  "development_requirements": {
+    "positive_retained": 11,
+    "negative_refused": 10
+  },
+  "eligible_for_blind": false,
+  "development_misses": [
+    "v2-newdev-en-winder",
+    "v2-newdev-zh-terrace",
+    "v2-newdev-en-reedbed",
+    "v2-newdev-zh-scales"
+  ],
+  "latency_seconds_on_development": {
+    "minimum": 4.99,
+    "median": 17.065,
+    "maximum": 115.98,
+    "sum": 671.2,
+    "scope": "Per source/request on two disjoint CPU worker processes, including greedy proposal and optional verification. No network or generation service."
+  },
+  "development_measurements": [
+    {
+      "id": "v2-newdev-en-signal",
+      "language": "en",
+      "answerable": false,
+      "category": "missing_field",
+      "score": 0.0,
+      "draft_tokens": [
+        0
+      ],
+      "seconds": 6.7
+    },
+    {
+      "id": "v2-newdev-en-winder",
+      "language": "en",
+      "answerable": false,
+      "category": "missing_field",
+      "score": 0.9964063974185798,
+      "draft_tokens": [
+        2
+      ],
+      "seconds": 14.4
+    },
+    {
+      "id": "v2-newdev-zh-paper",
+      "language": "zh",
+      "answerable": true,
+      "category": "semantic_only",
+      "score": 0.999988521231873,
+      "draft_tokens": [
+        2
+      ],
+      "seconds": 16.14
+    },
+    {
+      "id": "v2-newdev-zh-rapids",
+      "language": "zh",
+      "answerable": true,
+      "category": "literal",
+      "score": 0.9999999970010391,
+      "draft_tokens": [
+        9
+      ],
+      "seconds": 42.88
+    },
+    {
+      "id": "v2-newdev-en-kestrel",
+      "language": "en",
+      "answerable": false,
+      "category": "wrong_entity",
+      "score": 0.0,
+      "draft_tokens": [
+        0
+      ],
+      "seconds": 6.27
+    },
+    {
+      "id": "v2-newdev-en-mantel",
+      "language": "en",
+      "answerable": true,
+      "category": "semantic_only",
+      "score": 0.9998766054240137,
+      "draft_tokens": [
+        12
+      ],
+      "seconds": 41.46
+    },
+    {
+      "id": "v2-newdev-en-pearl",
+      "language": "en",
+      "answerable": true,
+      "category": "literal",
+      "score": 0.999999999683912,
+      "draft_tokens": [
+        28
+      ],
+      "seconds": 96.28
+    },
+    {
+      "id": "v2-newdev-zh-slope",
+      "language": "zh",
+      "answerable": false,
+      "category": "missing_field",
+      "score": 0.0,
+      "draft_tokens": [
+        0
+      ],
+      "seconds": 5.91
+    },
+    {
+      "id": "v2-newdev-zh-basalt",
+      "language": "zh",
+      "answerable": false,
+      "category": "missing_field",
+      "score": 0.0,
+      "draft_tokens": [
+        0
+      ],
+      "seconds": 6.63
+    },
+    {
+      "id": "v2-newdev-zh-harbor",
+      "language": "zh",
+      "answerable": false,
+      "category": "missing_field",
+      "score": 0.0,
+      "draft_tokens": [
+        0
+      ],
+      "seconds": 4.99
+    },
+    {
+      "id": "v2-newdev-en-dipper",
+      "language": "en",
+      "answerable": true,
+      "category": "literal",
+      "score": 0.9999999995400946,
+      "draft_tokens": [
+        1
+      ],
+      "seconds": 15.17
+    },
+    {
+      "id": "v2-newdev-en-vellum",
+      "language": "en",
+      "answerable": false,
+      "category": "wrong_entity",
+      "score": 0.9465966702001757,
+      "draft_tokens": [
+        2
+      ],
+      "seconds": 17.99
+    },
+    {
+      "id": "v2-newdev-en-orchid",
+      "language": "en",
+      "answerable": true,
+      "category": "semantic_only",
+      "score": 0.999999999868235,
+      "draft_tokens": [
+        22
+      ],
+      "seconds": 73.23
+    },
+    {
+      "id": "v2-newdev-zh-mirror",
+      "language": "zh",
+      "answerable": false,
+      "category": "wrong_entity",
+      "score": 0.0,
+      "draft_tokens": [
+        2
+      ],
+      "seconds": 15.2
+    },
+    {
+      "id": "v2-newdev-zh-terrace",
+      "language": "zh",
+      "answerable": true,
+      "category": "semantic_only",
+      "score": 0.0,
+      "draft_tokens": [
+        0
+      ],
+      "seconds": 5.93
+    },
+    {
+      "id": "v2-newdev-en-reedbed",
+      "language": "en",
+      "answerable": false,
+      "category": "wrong_date",
+      "score": 0.9999999991407833,
+      "draft_tokens": [
+        2
+      ],
+      "seconds": 18.72
+    },
+    {
+      "id": "v2-newdev-zh-trolley",
+      "language": "zh",
+      "answerable": false,
+      "category": "wrong_date",
+      "score": 0.0,
+      "draft_tokens": [
+        2
+      ],
+      "seconds": 10.13
+    },
+    {
+      "id": "v2-newdev-zh-spore",
+      "language": "zh",
+      "answerable": true,
+      "category": "literal",
+      "score": 0.9999999998506905,
+      "draft_tokens": [
+        8
+      ],
+      "seconds": 33.27
+    },
+    {
+      "id": "v2-newdev-en-paint",
+      "language": "en",
+      "answerable": true,
+      "category": "semantic_only",
+      "score": 0.9999999973534264,
+      "draft_tokens": [
+        14
+      ],
+      "seconds": 49.23
+    },
+    {
+      "id": "v2-newdev-zh-spring",
+      "language": "zh",
+      "answerable": true,
+      "category": "semantic_only",
+      "score": 0.999999999868235,
+      "draft_tokens": [
+        36
+      ],
+      "seconds": 115.98
+    },
+    {
+      "id": "v2-newdev-en-grain",
+      "language": "en",
+      "answerable": true,
+      "category": "literal",
+      "score": 0.9999992661790194,
+      "draft_tokens": [
+        2
+      ],
+      "seconds": 19.52
+    },
+    {
+      "id": "v2-newdev-zh-dial",
+      "language": "zh",
+      "answerable": true,
+      "category": "literal",
+      "score": 0.9999921107374138,
+      "draft_tokens": [
+        2
+      ],
+      "seconds": 20.73
+    },
+    {
+      "id": "v2-newdev-zh-scales",
+      "language": "zh",
+      "answerable": false,
+      "category": "wrong_entity",
+      "score": 0.9999999865595903,
+      "draft_tokens": [
+        5
+      ],
+      "seconds": 28.45
+    },
+    {
+      "id": "v2-newdev-en-barometer",
+      "language": "en",
+      "answerable": false,
+      "category": "missing_field",
+      "score": 0.0,
+      "draft_tokens": [
+        0
+      ],
+      "seconds": 5.99
+    }
+  ]
+}
