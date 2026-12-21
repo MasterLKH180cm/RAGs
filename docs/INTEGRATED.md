@@ -181,3 +181,19 @@ No further ranking variants will be selected on this regression suite.
 | [Search reader](../reports/admission-verification-qwen-search-v1.json) | 21/21 | 8/11 | 70% / 70% |
 | [Joint reader](../reports/admission-verification-qwen-joint-v1.json) | 21/21 | 9/11 | 80% / 80% |
 | [Joint reader with semantic ranking](../reports/admission-verification-qwen-ranked-v1.json) | 21/21 | 9/11 | 75% / 75% |
+
+### RAPTOR numerical recovery
+
+A shuffled real BGE replay reproduced a mixture fit with ill-defined empirical
+covariance. Retry only that local GMM/UMAP clustering operation at lower
+projection dimensions, from 3 to 2 and then 1. Keep the pinned implementation
+and the same authorized nodes. Log recovery locally without changing the strict HTTP response schema. Do not
+repeat embedding, summarization, HTTP requests or Agent actions for recovery.
+Unrelated errors and exhausted attempts must still fail closed.
+
+With 30 permutations of the synthetic corpus and real BGE embeddings, one
+pre-change run failed in scikit-learn's Gaussian mixture fit. All 30 passed
+with bounded recovery, including one run that required a second projection.
+UMAP is stochastic. These counts establish a reproduced failure path and
+exercise the fix. They do not estimate the production error rate or identify
+the internal exception of an earlier redacted CI failure.
