@@ -387,6 +387,10 @@ def test_raw_search_is_unassessed_and_ask_keeps_exact_versioned_source_evidence(
     generated = client.post(path + "/ask", headers=headers("reader-a"),
                             json={"question": "retention policy", "mode": "lexical"}).json()
     assert text in generated["answer"] and citation["chunk_id"] in generated["budget"]["included_ids"]
+    assert "as_of" not in generated and "valid_from" not in citation and "valid_to" not in citation
+    historical = client.post(path + "/ask", headers=headers("reader-a"),
+                             json={"question": "retention policy", "mode": "lexical", "as_of": "2024-01-01T00:00:00Z"})
+    assert historical.status_code == 422
     empty = client.post(path + "/ask", headers=headers("reader-a"),
                         json={"question": "unfindableword", "mode": "lexical"}).json()
     assert empty["outcome"] == "insufficient_evidence" and empty["citations"] == [] and empty["supported"] is False

@@ -71,7 +71,8 @@ def test_actual_standard_index_communities_local_graph_retrieval_and_duplicate_l
             "not_verified": ["trained_generation_quality", "paper_benchmark_reproduction", "global_search", "drift_search"],
             "python": platform.python_version(), "elapsed_seconds": elapsed,
             "runtime_versions": {name: importlib.metadata.version(name) for name in (
-                "graphrag", "graphrag-llm", "graspologic-native", "lancedb", "pandas", "fastembed", "onnxruntime", "tiktoken")},
+                "graphrag", "graphrag-llm", "graspologic-native", "lancedb", "pandas", "fastembed", "onnxruntime", "tiktoken",
+                "litellm", "nltk")},
             "embedding_artifacts_sha256": {name: hashlib.sha256((root / name).read_bytes()).hexdigest() for name in files},
             "checks": {"full_standard_pipeline": True, "original_source_projection": True,
                        "duplicate_source_ids_preserved": True, "isolated_replacement_snapshot": True,
@@ -164,3 +165,21 @@ def test_actual_upstream_parser_preserves_validated_records_names_and_final_weig
     assert relationships.to_dict("records") == [
         {"source": names[0], "target": names[1], "description": "A uses B", "source_id": "original", "weight": 8.0},
     ]
+
+
+@pytest.mark.skipif(os.getenv("RAGS_TEST_RESEARCH_UPSTREAMS") not in {"full_graphrag", "all"},
+                    reason="Explicit isolated GraphRAG worker smoke test")
+def test_http_backend_can_initialize_with_a_socks_proxy_and_loopback_bypass(monkeypatch):
+    import httpx
+
+    # The HTTP backend constructs all configured transports before selecting its loopback bypass.
+    for key in ("ALL_PROXY", "all_proxy"):
+        monkeypatch.setenv(key, "socks5://127.0.0.1:1080")
+    for key in ("NO_PROXY", "no_proxy"):
+        monkeypatch.setenv(key, "localhost,127.0.0.1")
+
+    async def check():
+        async with httpx.AsyncClient() as client:
+            assert not client.is_closed
+
+    asyncio.run(check())

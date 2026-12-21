@@ -365,6 +365,7 @@ def pack_context(
     items: Sequence[ContextItem | Mapping], *, tokenizer: Tokenizer, input_budget: int,
     fixed_prefix: str = "", fixed_suffix: str = "", separator: str = "\n\n",
     counter: Callable[[str], int] | None = None, counter_id: str | None = None,
+    format_item: Callable[[str, str], str] | None = None,
 ) -> PackedContext:
     """Fit evidence into a fully rendered prompt, preserving its fixed text.
 
@@ -402,6 +403,9 @@ def pack_context(
     blocks: list[str] = []
     dropped, truncated = [], []
 
+    def format_block(header: str, body: str) -> str:
+        return format_item(header, body) if format_item else header + "\n" + body
+
     def render(extra: str | None = None) -> str:
         values = blocks if extra is None else [*blocks, extra]
         return fixed_prefix + separator.join(values) + fixed_suffix
@@ -409,7 +413,7 @@ def pack_context(
     for item in normalized:
         header = item.header or f"[{item.id}]"
         value = item.text
-        block = header + "\n" + value
+        block = format_block(header, value)
         if not value or count(render(block)) > input_budget:
             # Search code-point boundaries and retain only a verified fitting
             # prefix. Token counts need not be strictly monotone; maximal packing
@@ -418,7 +422,7 @@ def pack_context(
             while low <= high:
                 middle = (low + high) // 2
                 candidate = value[:middle]
-                if count(render(header + "\n" + candidate)) <= input_budget:
+                if count(render(format_block(header, candidate))) <= input_budget:
                     fit = candidate
                     low = middle + 1
                 else:
@@ -428,7 +432,7 @@ def pack_context(
                 dropped.append(item.id)
                 continue
             truncated.append(item.id)
-            block = header + "\n" + value
+            block = format_block(header, value)
         accepted.append(ContextItem(item.id, value, header))
         blocks.append(block)
     rendered = render()

@@ -180,8 +180,8 @@ Then prepare the official checkpoint in an isolated conversion environment:
 ```bash
 uv sync --locked --extra dev
 uv venv --python python3.12 .venv-selfrag-convert
-uv pip install --python .venv-selfrag-convert/bin/python --torch-backend cpu \
-  -r requirements/research-selfrag-convert.txt
+uv pip sync --python .venv-selfrag-convert/bin/python --torch-backend cpu \
+  --require-hashes requirements/research-selfrag-convert.txt
 uv run --no-sync python scripts/selfrag_local.py prepare \
   --cache-dir /absolute/selfrag-cache \
   --llama-dir /absolute/runtime/llama-b12631 \

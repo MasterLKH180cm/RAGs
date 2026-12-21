@@ -1,0 +1,45 @@
+{
+  "schema": "research-python-lock-audit-v1",
+  "service": "https://api.osv.dev/v1/querybatch",
+  "checked_at_utc": "2026-12-04T10:52:20.652315+00:00",
+  "profiles": {
+    "crag": {
+      "lock": "research-crag.txt",
+      "sha256": "8c1c7369431dfe2dc1f5c0060070d3992464947a8b9a38bea029128cf02026f7",
+      "releases": 53,
+      "matches": {}
+    },
+    "full_graphrag": {
+      "lock": "research-full_graphrag.txt",
+      "sha256": "14e0f64bdcb3ea1f950faf001774b18290a8af96d6cb4dddbd67344c2cdad903",
+      "releases": 150,
+      "matches": {}
+    },
+    "hipporag": {
+      "lock": "research-hipporag.txt",
+      "sha256": "6e1ff06c98beac8d570b617748d525946ceb4f36b099611c2b184bd5b8faa93d",
+      "releases": 102,
+      "matches": {}
+    },
+    "lightrag": {
+      "lock": "research-lightrag.txt",
+      "sha256": "d09913e5ac861c6d8a63959ad9128e943b39987145da95e014bcc7904fba4d3d",
+      "releases": 84,
+      "matches": {}
+    },
+    "raptor": {
+      "lock": "research-raptor.txt",
+      "sha256": "013a8dcda8115bd885231ec967d22212de7e7e1d2eb8fae5029ff9332b625484",
+      "releases": 80,
+      "matches": {}
+    },
+    "selfrag-convert": {
+      "lock": "research-selfrag-convert.txt",
+      "sha256": "6cd59a978ee78e87f714f9d2d96dbaee91854ff77b1cfa13c4746c4eee3b236c",
+      "releases": 40,
+      "matches": {}
+    }
+  },
+  "scope": "PyPI release matches in research requirement locks, including upstream versions of local builds.",
+  "passed": true
+}

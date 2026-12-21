@@ -1,0 +1,539 @@
+{
+  "schema_version": "admission-runtime-verification-v1",
+  "status": "passed",
+  "measured_at": "2026-12-04T11:11:02.767972+00:00",
+  "profile_id": "a45a2a08624edafecead5d1f8bbb8aa0ea2c29f7a0f76d7392ba6d80e9049b3b",
+  "cases": [
+    {
+      "case_id": "cal-en-apiary-positive-literal",
+      "passed": true,
+      "admission": {
+        "policy_version": "evidence-admission-v1",
+        "decision": "accept",
+        "basis": "calibrated_answerability",
+        "profile_id": "a45a2a08624edafecead5d1f8bbb8aa0ea2c29f7a0f76d7392ba6d80e9049b3b",
+        "score": 27.625,
+        "threshold": 13.5,
+        "candidate_count": 1,
+        "accepted_count": 1
+      },
+      "supported": true,
+      "outcome": "success",
+      "refusal_reason": null,
+      "admission_trace": {
+        "action": "admission_scoring",
+        "input_token_limit": 1024,
+        "truncated_passages": 0,
+        "truncated_candidate_indices": []
+      }
+    },
+    {
+      "case_id": "cal-en-apiary-negative-missing-field",
+      "passed": true,
+      "admission": {
+        "policy_version": "evidence-admission-v1",
+        "decision": "abstain",
+        "basis": "calibrated_answerability",
+        "profile_id": "a45a2a08624edafecead5d1f8bbb8aa0ea2c29f7a0f76d7392ba6d80e9049b3b",
+        "score": -11.5,
+        "threshold": 13.5,
+        "candidate_count": 1,
+        "accepted_count": 0
+      },
+      "supported": false,
+      "outcome": "insufficient_evidence",
+      "refusal_reason": "below_admission_threshold",
+      "admission_trace": {
+        "action": "admission_scoring",
+        "input_token_limit": 1024,
+        "truncated_passages": 0,
+        "truncated_candidate_indices": []
+      }
+    }
+  ],
+  "scope": "Two preselected calibration contract cases with actual pinned inference; no new held-out quality measurement or promotion",
+  "recorded_quality": {
+    "report_path": "reports/admission-verification-qwen-grounded-v1.json",
+    "report_sha256": "2f1b194360920b3a04248029a800e815e18b2df42b05837eaf5a6b5915960ccf",
+    "measured_at": "2026-12-04T11:10:30.236414+00:00",
+    "profile_id": "a45a2a08624edafecead5d1f8bbb8aa0ea2c29f7a0f76d7392ba6d80e9049b3b",
+    "dataset_file_sha256": {
+      "examples/admission_calibration_v03.json": "1d28f1134a6cd599837e380ba067ff756bb6991fa3cb747d70c1754e7f1830c1",
+      "examples/admission_holdout_v03.json": "c0cb3da867ee7c5cb2cfa79db68e9388ed83a02b1a7f01130953b6e9337167e4",
+      "examples/eval_v02.json": "b088a871deea5ca437a59f0931934cc6398d62cef1636893ae3270d3551a7709"
+    },
+    "correctness": {
+      "passed": true,
+      "passed_count": 21,
+      "failed_count": 0,
+      "failures": [],
+      "gates": [
+        {
+          "name": "generate_false_hybrid_execution",
+          "actual": "available",
+          "required": "available without errors",
+          "passed": true
+        },
+        {
+          "name": "generate_false_hybrid_citation_records",
+          "actual": 45,
+          "required": 45,
+          "passed": true
+        },
+        {
+          "name": "generate_false_hybrid_typed_outcomes",
+          "actual": [],
+          "required": "no invalid decisions",
+          "passed": true
+        },
+        {
+          "name": "generate_false_structured_execution",
+          "actual": "available",
+          "required": "available without errors",
+          "passed": true
+        },
+        {
+          "name": "generate_false_structured_citation_records",
+          "actual": 51,
+          "required": 51,
+          "passed": true
+        },
+        {
+          "name": "generate_false_structured_typed_outcomes",
+          "actual": [],
+          "required": "no invalid decisions",
+          "passed": true
+        },
+        {
+          "name": "generate_false_temporal_execution",
+          "actual": "available",
+          "required": "available without errors",
+          "passed": true
+        },
+        {
+          "name": "generate_false_temporal_citation_records",
+          "actual": 45,
+          "required": 45,
+          "passed": true
+        },
+        {
+          "name": "generate_false_temporal_typed_outcomes",
+          "actual": [],
+          "required": "no invalid decisions",
+          "passed": true
+        },
+        {
+          "name": "generate_true_hybrid_execution",
+          "actual": "available",
+          "required": "available without errors",
+          "passed": true
+        },
+        {
+          "name": "generate_true_hybrid_citation_records",
+          "actual": 45,
+          "required": 45,
+          "passed": true
+        },
+        {
+          "name": "generate_true_hybrid_typed_outcomes",
+          "actual": [],
+          "required": "no invalid decisions",
+          "passed": true
+        },
+        {
+          "name": "generate_true_structured_execution",
+          "actual": "available",
+          "required": "available without errors",
+          "passed": true
+        },
+        {
+          "name": "generate_true_structured_citation_records",
+          "actual": 51,
+          "required": 51,
+          "passed": true
+        },
+        {
+          "name": "generate_true_structured_typed_outcomes",
+          "actual": [],
+          "required": "no invalid decisions",
+          "passed": true
+        },
+        {
+          "name": "generate_true_temporal_execution",
+          "actual": "available",
+          "required": "available without errors",
+          "passed": true
+        },
+        {
+          "name": "generate_true_temporal_citation_records",
+          "actual": 45,
+          "required": 45,
+          "passed": true
+        },
+        {
+          "name": "generate_true_temporal_typed_outcomes",
+          "actual": [],
+          "required": "no invalid decisions",
+          "passed": true
+        },
+        {
+          "name": "hybrid_generation_mode_consistency",
+          "actual": [],
+          "required": "identical evidence decisions",
+          "passed": true
+        },
+        {
+          "name": "structured_generation_mode_consistency",
+          "actual": [],
+          "required": "identical evidence decisions",
+          "passed": true
+        },
+        {
+          "name": "temporal_generation_mode_consistency",
+          "actual": [],
+          "required": "identical evidence decisions",
+          "passed": true
+        }
+      ]
+    },
+    "quality": {
+      "passed": false,
+      "passed_count": 6,
+      "failed_count": 5,
+      "failures": [
+        "holdout_semantic_only",
+        "generate_false_hybrid_admitted_recall_at_3",
+        "generate_false_temporal_exact",
+        "generate_true_hybrid_admitted_recall_at_3",
+        "generate_true_temporal_exact"
+      ],
+      "gates": [
+        {
+          "name": "holdout_positive_retention",
+          "actual": 15,
+          "required": "at least 15 of 16",
+          "passed": true
+        },
+        {
+          "name": "holdout_negative_refusal",
+          "actual": 16,
+          "required": "at least 13 of 16",
+          "passed": true
+        },
+        {
+          "name": "holdout_semantic_only",
+          "actual": 7,
+          "required": 8,
+          "passed": false
+        },
+        {
+          "name": "generate_false_hybrid_admitted_recall_at_3",
+          "actual": 0.7,
+          "required": "at least 0.85",
+          "passed": false
+        },
+        {
+          "name": "generate_false_hybrid_no_answer_refusals",
+          "actual": 4,
+          "required": "at least 3 of 4",
+          "passed": true
+        },
+        {
+          "name": "generate_false_structured_exact",
+          "actual": {
+            "accuracy": 1,
+            "cases": 6
+          },
+          "required": "6/6",
+          "passed": true
+        },
+        {
+          "name": "generate_false_temporal_exact",
+          "actual": {
+            "accuracy": 0,
+            "cases": 4
+          },
+          "required": "4/4",
+          "passed": false
+        },
+        {
+          "name": "generate_true_hybrid_admitted_recall_at_3",
+          "actual": 0.7,
+          "required": "at least 0.85",
+          "passed": false
+        },
+        {
+          "name": "generate_true_hybrid_no_answer_refusals",
+          "actual": 4,
+          "required": "at least 3 of 4",
+          "passed": true
+        },
+        {
+          "name": "generate_true_structured_exact",
+          "actual": {
+            "accuracy": 1,
+            "cases": 6
+          },
+          "required": "6/6",
+          "passed": true
+        },
+        {
+          "name": "generate_true_temporal_exact",
+          "actual": {
+            "accuracy": 0,
+            "cases": 4
+          },
+          "required": "4/4",
+          "passed": false
+        }
+      ]
+    },
+    "promotion_status": "failed",
+    "scope": "Historical complete local measurement; gates recomputed from recorded values, no fresh quality inference"
+  },
+  "historical_baseline": {
+    "report_path": "reports/admission-verification-qwen-v03.json",
+    "report_sha256": "a313583f6c6f8cc0ab70c396055be998988552796beb30943fe4d0dbb35a0707",
+    "measured_at": "2026-11-21T03:40:43.290209+00:00",
+    "profile_id": "0be2ce8f8c7eee905c58a231576e7f5ddc5c7e94b561cff603f3398dcd5ac8e4",
+    "dataset_file_sha256": {
+      "examples/admission_calibration_v03.json": "1d28f1134a6cd599837e380ba067ff756bb6991fa3cb747d70c1754e7f1830c1",
+      "examples/admission_holdout_v03.json": "c0cb3da867ee7c5cb2cfa79db68e9388ed83a02b1a7f01130953b6e9337167e4",
+      "examples/eval_v02.json": "b088a871deea5ca437a59f0931934cc6398d62cef1636893ae3270d3551a7709"
+    },
+    "correctness": {
+      "passed": true,
+      "passed_count": 21,
+      "failed_count": 0,
+      "failures": [],
+      "gates": [
+        {
+          "name": "generate_false_hybrid_execution",
+          "actual": "available",
+          "required": "available without errors",
+          "passed": true
+        },
+        {
+          "name": "generate_false_hybrid_citation_records",
+          "actual": 45,
+          "required": 45,
+          "passed": true
+        },
+        {
+          "name": "generate_false_hybrid_typed_outcomes",
+          "actual": [],
+          "required": "no invalid decisions",
+          "passed": true
+        },
+        {
+          "name": "generate_false_structured_execution",
+          "actual": "available",
+          "required": "available without errors",
+          "passed": true
+        },
+        {
+          "name": "generate_false_structured_citation_records",
+          "actual": 51,
+          "required": 51,
+          "passed": true
+        },
+        {
+          "name": "generate_false_structured_typed_outcomes",
+          "actual": [],
+          "required": "no invalid decisions",
+          "passed": true
+        },
+        {
+          "name": "generate_false_temporal_execution",
+          "actual": "available",
+          "required": "available without errors",
+          "passed": true
+        },
+        {
+          "name": "generate_false_temporal_citation_records",
+          "actual": 49,
+          "required": 49,
+          "passed": true
+        },
+        {
+          "name": "generate_false_temporal_typed_outcomes",
+          "actual": [],
+          "required": "no invalid decisions",
+          "passed": true
+        },
+        {
+          "name": "generate_true_hybrid_execution",
+          "actual": "available",
+          "required": "available without errors",
+          "passed": true
+        },
+        {
+          "name": "generate_true_hybrid_citation_records",
+          "actual": 45,
+          "required": 45,
+          "passed": true
+        },
+        {
+          "name": "generate_true_hybrid_typed_outcomes",
+          "actual": [],
+          "required": "no invalid decisions",
+          "passed": true
+        },
+        {
+          "name": "generate_true_structured_execution",
+          "actual": "available",
+          "required": "available without errors",
+          "passed": true
+        },
+        {
+          "name": "generate_true_structured_citation_records",
+          "actual": 51,
+          "required": 51,
+          "passed": true
+        },
+        {
+          "name": "generate_true_structured_typed_outcomes",
+          "actual": [],
+          "required": "no invalid decisions",
+          "passed": true
+        },
+        {
+          "name": "generate_true_temporal_execution",
+          "actual": "available",
+          "required": "available without errors",
+          "passed": true
+        },
+        {
+          "name": "generate_true_temporal_citation_records",
+          "actual": 49,
+          "required": 49,
+          "passed": true
+        },
+        {
+          "name": "generate_true_temporal_typed_outcomes",
+          "actual": [],
+          "required": "no invalid decisions",
+          "passed": true
+        },
+        {
+          "name": "hybrid_generation_mode_consistency",
+          "actual": [],
+          "required": "identical evidence decisions",
+          "passed": true
+        },
+        {
+          "name": "structured_generation_mode_consistency",
+          "actual": [],
+          "required": "identical evidence decisions",
+          "passed": true
+        },
+        {
+          "name": "temporal_generation_mode_consistency",
+          "actual": [],
+          "required": "identical evidence decisions",
+          "passed": true
+        }
+      ]
+    },
+    "quality": {
+      "passed": false,
+      "passed_count": 7,
+      "failed_count": 4,
+      "failures": [
+        "holdout_negative_refusal",
+        "holdout_semantic_only",
+        "generate_false_hybrid_admitted_recall_at_3",
+        "generate_true_hybrid_admitted_recall_at_3"
+      ],
+      "gates": [
+        {
+          "name": "holdout_positive_retention",
+          "actual": 15,
+          "required": "at least 15 of 16",
+          "passed": true
+        },
+        {
+          "name": "holdout_negative_refusal",
+          "actual": 9,
+          "required": "at least 13 of 16",
+          "passed": false
+        },
+        {
+          "name": "holdout_semantic_only",
+          "actual": 7,
+          "required": 8,
+          "passed": false
+        },
+        {
+          "name": "generate_false_hybrid_admitted_recall_at_3",
+          "actual": 0.7,
+          "required": "at least 0.85",
+          "passed": false
+        },
+        {
+          "name": "generate_false_hybrid_no_answer_refusals",
+          "actual": 4,
+          "required": "at least 3 of 4",
+          "passed": true
+        },
+        {
+          "name": "generate_false_structured_exact",
+          "actual": {
+            "accuracy": 1,
+            "cases": 6
+          },
+          "required": "6/6",
+          "passed": true
+        },
+        {
+          "name": "generate_false_temporal_exact",
+          "actual": {
+            "accuracy": 1,
+            "cases": 4
+          },
+          "required": "4/4",
+          "passed": true
+        },
+        {
+          "name": "generate_true_hybrid_admitted_recall_at_3",
+          "actual": 0.7,
+          "required": "at least 0.85",
+          "passed": false
+        },
+        {
+          "name": "generate_true_hybrid_no_answer_refusals",
+          "actual": 4,
+          "required": "at least 3 of 4",
+          "passed": true
+        },
+        {
+          "name": "generate_true_structured_exact",
+          "actual": {
+            "accuracy": 1,
+            "cases": 6
+          },
+          "required": "6/6",
+          "passed": true
+        },
+        {
+          "name": "generate_true_temporal_exact",
+          "actual": {
+            "accuracy": 1,
+            "cases": 4
+          },
+          "required": "4/4",
+          "passed": true
+        }
+      ]
+    },
+    "promotion_status": "failed",
+    "scope": "Historical complete local measurement; gates recomputed from recorded values, no fresh quality inference"
+  },
+  "public_prefix_check": {
+    "examples": 4,
+    "max_absolute_margin_difference": 0.0,
+    "full_forward_decisions_equal": true,
+    "concurrent_replays_identical": true
+  },
+  "elapsed_seconds": 69.311
+}

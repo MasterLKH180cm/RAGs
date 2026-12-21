@@ -1,0 +1,885 @@
+{
+  "indexed_at": "2026-12-04T10:31:05.188250+00:00",
+  "source": "https://api.osv.dev/v1/querybatch",
+  "scope": "Linux CPython 3.12 hash-locked Python research runtime packages. PyPI public versions; +cpu is the PyTorch wheel build label.",
+  "profiles": {
+    "raptor": {
+      "packages": 80,
+      "transformers": "5.15.1",
+      "source_commit": "7da1d48a7e1d7dec61a63c9d9aae84e2dfaa5767",
+      "advisory_records": 0,
+      "findings": {},
+      "requirements_sha256": "013a8dcda8115bd885231ec967d22212de7e7e1d2eb8fae5029ff9332b625484",
+      "all_locked_packages_installed_at_exact_version": true,
+      "extra_installed_packages": {
+        "pip": "26.3",
+        "rags-platform": "0.9.0"
+      },
+      "bootstrap_pip_osv_records": 0,
+      "upgrade_reconciliation": {
+        "installed_twice": true,
+        "unlocked_package_removed": "colorama==0.4.6",
+        "uv_pip_check": "passed"
+      },
+      "pytest": {
+        "tests": 1,
+        "errors": 0,
+        "failures": 0,
+        "skipped": 0
+      },
+      "algorithm": {
+        "schema": "actual-upstream-verification-v1",
+        "engine": "raptor",
+        "verified_at": "2026-12-04T10:35:14.083764+00:00",
+        "python": "3.12.16",
+        "verification": "actual_upstream_algorithm_real_bge_embeddings_deterministic_generation_fixture",
+        "not_verified": [
+          "trained_generation_quality",
+          "paper_benchmark_reproduction",
+          "paid_provider_quality"
+        ],
+        "runtime_versions": {
+          "fastembed": "0.9.1",
+          "onnxruntime": "1.32.0",
+          "tokenizers": "0.22.2",
+          "numpy": "2.5.5",
+          "tiktoken": "0.14.0",
+          "umap-learn": "0.5.12",
+          "scikit-learn": "1.9.1",
+          "torch": "2.15.0+cpu",
+          "transformers": "5.15.1",
+          "sentence-transformers": "5.7.0"
+        },
+        "embedding_artifacts_sha256": {
+          "model_optimized.onnx": "51f1bd0addd6e859e42c2c8021a5e5461385bb676a649f4b269aa445449f2431",
+          "tokenizer.json": "d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66",
+          "tokenizer_config.json": "0b29c7bfc889e53b36d9dd3e686dd4300f6525110eaa98c76a5dafceb2029f53"
+        },
+        "result": {
+          "hits": [
+            {
+              "chunk_id": "water-1",
+              "score": 1.0
+            },
+            {
+              "chunk_id": "water-2",
+              "score": 0.5
+            },
+            {
+              "chunk_id": "water-3",
+              "score": 0.5
+            },
+            {
+              "chunk_id": "water-4",
+              "score": 0.5
+            },
+            {
+              "chunk_id": "health-1",
+              "score": 0.125
+            },
+            {
+              "chunk_id": "health-2",
+              "score": 0.1111111111111111
+            },
+            {
+              "chunk_id": "space-1",
+              "score": 0.07142857142857142
+            },
+            {
+              "chunk_id": "space-2",
+              "score": 0.07142857142857142
+            },
+            {
+              "chunk_id": "space-3",
+              "score": 0.07142857142857142
+            },
+            {
+              "chunk_id": "space-4",
+              "score": 0.07142857142857142
+            }
+          ],
+          "implementation": {
+            "library": "raptor",
+            "version": "git-7da1d48",
+            "source_commit": "7da1d48a7e1d7dec61a63c9d9aae84e2dfaa5767",
+            "adapter_version": "v03"
+          },
+          "diagnostics": {
+            "embedding_model": "fastembed:BAAI/bge-small-en-v1.5",
+            "generation_provider": "fixture:deterministic-generation-v1",
+            "embedding_dimensions": 384,
+            "embedding_calls": 27,
+            "embedding_token_limit": 512,
+            "embedding_window_policy": "provider_exact_counter_reject_oversize",
+            "query_embedding_calls": 1,
+            "generation_calls": 22,
+            "score_kind": "reciprocal_selected_node_rank",
+            "source_count": 16,
+            "tree_nodes": 38,
+            "summary_layers": 4,
+            "summary_nodes": 22,
+            "selected_nodes": 20,
+            "selected_summary_nodes": 13
+          }
+        }
+      },
+      "http": {
+        "schema": "research-http-e2e-v03",
+        "verified_at": "2026-12-04T10:36:46.100736+00:00",
+        "engine": "raptor",
+        "implementation": {
+          "library": "raptor",
+          "version": "git-7da1d48",
+          "source_commit": "7da1d48a7e1d7dec61a63c9d9aae84e2dfaa5767",
+          "adapter_version": "v03"
+        },
+        "embedding_library": "fastembed:0.9.1",
+        "generation": "explicit_local_openai_protocol_deterministic_fixture",
+        "trained_generation_quality_verified": false,
+        "fixture_http_calls": 19,
+        "checks": {
+          "authentication": {
+            "invalid_token": 401,
+            "tenant_mismatch": 403,
+            "no_model_calls": true
+          },
+          "actual_upstream_http": {
+            "implementation": {
+              "library": "raptor",
+              "version": "git-7da1d48",
+              "source_commit": "7da1d48a7e1d7dec61a63c9d9aae84e2dfaa5767",
+              "adapter_version": "v03"
+            },
+            "diagnostics": {
+              "embedding_model": "fastembed:BAAI/bge-small-en-v1.5",
+              "generation_provider": "openai:fixture-deterministic-generation-v1",
+              "embedding_dimensions": 384,
+              "embedding_calls": 27,
+              "embedding_token_limit": 512,
+              "embedding_window_policy": "native_tokenizer_reject_oversize",
+              "query_embedding_calls": 1,
+              "generation_calls": 19,
+              "score_kind": "reciprocal_selected_node_rank",
+              "source_count": 16,
+              "tree_nodes": 35,
+              "summary_layers": 3,
+              "summary_nodes": 19,
+              "selected_nodes": 20,
+              "selected_summary_nodes": 13,
+              "engine_executed": true
+            },
+            "cited_chunk_ids": [
+              "0c2dfa62d111f3909c75647b429cb6ff",
+              "14a66bb2a0cb2bd36da3a2308431416e",
+              "24e8bded72e4f871fcef706df57cfc22",
+              "399e8592cd93b385839d1d87bdd5d4c7",
+              "3d5d0567fa91c36ce89e711f0a63dfd1",
+              "502f3dd5fb3ddd6ecfe98112a4253516",
+              "67219167c62958d5e04abe4807961424",
+              "a44bf3a71776c157926fd7846290f489",
+              "c5b959e7ca2fc5251237464645342361",
+              "da829cbd858dc8c24a016a3a59988844"
+            ],
+            "outcome": "success",
+            "request_index_removed": true
+          },
+          "updated_snapshot": {
+            "implementation": {
+              "library": "raptor",
+              "version": "git-7da1d48",
+              "source_commit": "7da1d48a7e1d7dec61a63c9d9aae84e2dfaa5767",
+              "adapter_version": "v03"
+            },
+            "diagnostics": {
+              "embedding_model": "fastembed:BAAI/bge-small-en-v1.5",
+              "generation_provider": "openai:fixture-deterministic-generation-v1",
+              "embedding_dimensions": 384,
+              "embedding_calls": 5,
+              "embedding_token_limit": 512,
+              "embedding_window_policy": "native_tokenizer_reject_oversize",
+              "query_embedding_calls": 1,
+              "generation_calls": 0,
+              "score_kind": "reciprocal_selected_node_rank",
+              "source_count": 4,
+              "tree_nodes": 4,
+              "summary_layers": 0,
+              "summary_nodes": 0,
+              "selected_nodes": 4,
+              "selected_summary_nodes": 0,
+              "engine_executed": true
+            },
+            "cited_chunk_ids": [
+              "24e8bded72e4f871fcef706df57cfc22",
+              "3d5d0567fa91c36ce89e711f0a63dfd1",
+              "a15c7ec43ad9a6552fb0d5581d10df0d",
+              "c5b959e7ca2fc5251237464645342361"
+            ],
+            "outcome": "success",
+            "request_index_removed": true
+          },
+          "historical_snapshot": {
+            "implementation": {
+              "library": "raptor",
+              "version": "git-7da1d48",
+              "source_commit": "7da1d48a7e1d7dec61a63c9d9aae84e2dfaa5767",
+              "adapter_version": "v03"
+            },
+            "diagnostics": {
+              "embedding_model": "fastembed:BAAI/bge-small-en-v1.5",
+              "generation_provider": "openai:fixture-deterministic-generation-v1",
+              "embedding_dimensions": 384,
+              "embedding_calls": 5,
+              "embedding_token_limit": 512,
+              "embedding_window_policy": "native_tokenizer_reject_oversize",
+              "query_embedding_calls": 1,
+              "generation_calls": 0,
+              "score_kind": "reciprocal_selected_node_rank",
+              "source_count": 4,
+              "tree_nodes": 4,
+              "summary_layers": 0,
+              "summary_nodes": 0,
+              "selected_nodes": 4,
+              "selected_summary_nodes": 0,
+              "engine_executed": true
+            },
+            "cited_chunk_ids": [
+              "24e8bded72e4f871fcef706df57cfc22",
+              "3d5d0567fa91c36ce89e711f0a63dfd1",
+              "a44bf3a71776c157926fd7846290f489",
+              "c5b959e7ca2fc5251237464645342361"
+            ],
+            "outcome": "success",
+            "request_index_removed": true
+          },
+          "tenant_source_isolation": {
+            "implementation": {
+              "library": "raptor",
+              "version": "git-7da1d48",
+              "source_commit": "7da1d48a7e1d7dec61a63c9d9aae84e2dfaa5767",
+              "adapter_version": "v03"
+            },
+            "diagnostics": {
+              "embedding_model": "fastembed:BAAI/bge-small-en-v1.5",
+              "generation_provider": "openai:fixture-deterministic-generation-v1",
+              "embedding_dimensions": 384,
+              "embedding_calls": 2,
+              "embedding_token_limit": 512,
+              "embedding_window_policy": "native_tokenizer_reject_oversize",
+              "query_embedding_calls": 1,
+              "generation_calls": 0,
+              "score_kind": "reciprocal_selected_node_rank",
+              "source_count": 1,
+              "tree_nodes": 1,
+              "summary_layers": 0,
+              "summary_nodes": 0,
+              "selected_nodes": 1,
+              "selected_summary_nodes": 0,
+              "engine_executed": true
+            },
+            "cited_chunk_ids": [
+              "bbdaea3288227a67e29f11b5036d1d8a"
+            ],
+            "outcome": "success",
+            "request_index_removed": true
+          },
+          "deleted_current_snapshot": {
+            "implementation": {
+              "library": "raptor",
+              "version": "git-7da1d48",
+              "source_commit": "7da1d48a7e1d7dec61a63c9d9aae84e2dfaa5767",
+              "adapter_version": "v03"
+            },
+            "diagnostics": {
+              "embedding_model": "fastembed:BAAI/bge-small-en-v1.5",
+              "generation_provider": "openai:fixture-deterministic-generation-v1",
+              "embedding_dimensions": 384,
+              "embedding_calls": 3,
+              "embedding_token_limit": 512,
+              "embedding_window_policy": "native_tokenizer_reject_oversize",
+              "query_embedding_calls": 1,
+              "generation_calls": 0,
+              "score_kind": "reciprocal_selected_node_rank",
+              "source_count": 2,
+              "tree_nodes": 2,
+              "summary_layers": 0,
+              "summary_nodes": 0,
+              "selected_nodes": 2,
+              "selected_summary_nodes": 0,
+              "engine_executed": true
+            },
+            "cited_chunk_ids": [
+              "24e8bded72e4f871fcef706df57cfc22",
+              "3d5d0567fa91c36ce89e711f0a63dfd1"
+            ],
+            "outcome": "success",
+            "request_index_removed": true
+          },
+          "deleted_historical_snapshot": {
+            "implementation": {
+              "library": "raptor",
+              "version": "git-7da1d48",
+              "source_commit": "7da1d48a7e1d7dec61a63c9d9aae84e2dfaa5767",
+              "adapter_version": "v03"
+            },
+            "diagnostics": {
+              "embedding_model": "fastembed:BAAI/bge-small-en-v1.5",
+              "generation_provider": "openai:fixture-deterministic-generation-v1",
+              "embedding_dimensions": 384,
+              "embedding_calls": 3,
+              "embedding_token_limit": 512,
+              "embedding_window_policy": "native_tokenizer_reject_oversize",
+              "query_embedding_calls": 1,
+              "generation_calls": 0,
+              "score_kind": "reciprocal_selected_node_rank",
+              "source_count": 2,
+              "tree_nodes": 2,
+              "summary_layers": 0,
+              "summary_nodes": 0,
+              "selected_nodes": 2,
+              "selected_summary_nodes": 0,
+              "engine_executed": true
+            },
+            "cited_chunk_ids": [
+              "24e8bded72e4f871fcef706df57cfc22",
+              "3d5d0567fa91c36ce89e711f0a63dfd1"
+            ],
+            "outcome": "success",
+            "request_index_removed": true
+          },
+          "empty_scope": {
+            "implementation": {
+              "library": "raptor",
+              "version": "git-7da1d48",
+              "source_commit": "7da1d48a7e1d7dec61a63c9d9aae84e2dfaa5767",
+              "adapter_version": "v03"
+            },
+            "diagnostics": {
+              "source_count": 0,
+              "engine_executed": false
+            },
+            "cited_chunk_ids": [],
+            "outcome": "insufficient_evidence",
+            "request_index_removed": true
+          },
+          "deadline_cleanup": {
+            "http_status": 504,
+            "code": "upstream_timeout",
+            "request_index_removed": true
+          }
+        },
+        "passed": true,
+        "elapsed_seconds": 85.98731950299953
+      }
+    },
+    "hipporag": {
+      "packages": 102,
+      "transformers": "5.15.1",
+      "source_commit": "d5c8329422e0a0b834a15874545cb6a74b4f9b26",
+      "advisory_records": 0,
+      "findings": {},
+      "requirements_sha256": "6e1ff06c98beac8d570b617748d525946ceb4f36b099611c2b184bd5b8faa93d",
+      "all_locked_packages_installed_at_exact_version": true,
+      "extra_installed_packages": {
+        "pip": "26.3",
+        "rags-platform": "0.9.0"
+      },
+      "bootstrap_pip_osv_records": 0,
+      "upgrade_reconciliation": {
+        "installed_twice": true,
+        "unlocked_package_removed": "colorama==0.4.6",
+        "uv_pip_check": "passed"
+      },
+      "pytest": {
+        "tests": 6,
+        "errors": 0,
+        "failures": 0,
+        "skipped": 0
+      },
+      "algorithm": {
+        "schema": "actual-upstream-verification-v1",
+        "engine": "hipporag",
+        "verified_at": "2026-12-04T10:31:48.148628+00:00",
+        "python": "3.12.16",
+        "verification": "actual_upstream_algorithm_real_bge_embeddings_deterministic_generation_fixture",
+        "not_verified": [
+          "trained_generation_quality",
+          "paper_benchmark_reproduction",
+          "paid_provider_quality"
+        ],
+        "runtime_versions": {
+          "fastembed": "0.9.1",
+          "onnxruntime": "1.32.0",
+          "tokenizers": "0.22.2",
+          "numpy": "2.5.5",
+          "tiktoken": "0.14.0",
+          "igraph": "0.11.8",
+          "torch": "2.15.0+cpu",
+          "pandas": "3.1.2",
+          "pyarrow": "26.0.1"
+        },
+        "embedding_artifacts_sha256": {
+          "model_optimized.onnx": "51f1bd0addd6e859e42c2c8021a5e5461385bb676a649f4b269aa445449f2431",
+          "tokenizer.json": "d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66",
+          "tokenizer_config.json": "0b29c7bfc889e53b36d9dd3e686dd4300f6525110eaa98c76a5dafceb2029f53"
+        },
+        "algorithm_elapsed_seconds": 20.063664572999187,
+        "result": {
+          "hits": [
+            {
+              "chunk_id": "water-1",
+              "score": 0.09185148149901655
+            },
+            {
+              "chunk_id": "water-2",
+              "score": 0.04448697961476943
+            },
+            {
+              "chunk_id": "water-4",
+              "score": 0.037225570067124236
+            },
+            {
+              "chunk_id": "water-3",
+              "score": 0.035889363622037575
+            },
+            {
+              "chunk_id": "health-1",
+              "score": 0.005522286902617531
+            },
+            {
+              "chunk_id": "health-2",
+              "score": 0.005038706460792133
+            },
+            {
+              "chunk_id": "space-3",
+              "score": 0.004915069689246744
+            },
+            {
+              "chunk_id": "space-4",
+              "score": 0.004741039401223307
+            },
+            {
+              "chunk_id": "space-2",
+              "score": 0.004380204569081927
+            },
+            {
+              "chunk_id": "space-1",
+              "score": 0.00405143206814878
+            },
+            {
+              "chunk_id": "health-4",
+              "score": 0.003199462677031471
+            },
+            {
+              "chunk_id": "health-3",
+              "score": 0.0024211734118736415
+            },
+            {
+              "chunk_id": "library-4",
+              "score": 0.0023749361909003977
+            },
+            {
+              "chunk_id": "library-1",
+              "score": 0.0022593442845319518
+            },
+            {
+              "chunk_id": "library-3",
+              "score": 0.002151505021189408
+            },
+            {
+              "chunk_id": "library-2",
+              "score": 0.0002249250945369195
+            }
+          ],
+          "implementation": {
+            "library": "hipporag",
+            "version": "2.0.0a5",
+            "source_commit": "d5c8329422e0a0b834a15874545cb6a74b4f9b26",
+            "adapter_version": "v10"
+          },
+          "diagnostics": {
+            "embedding_model": "fastembed:BAAI/bge-small-en-v1.5",
+            "generation_provider": "fixture:hipporag-deterministic-generation-v1",
+            "embedding_dimensions": 384,
+            "embedding_calls": 49,
+            "embedding_token_limit": 512,
+            "embedding_window_policy": "provider_exact_counter_reject_oversize",
+            "query_embedding_calls": 1,
+            "generation_calls": 33,
+            "score_kind": "personalized_pagerank",
+            "source_count": 16,
+            "unique_passages": 16,
+            "graph_nodes": 32,
+            "graph_edges": 48,
+            "retrieved_chunks": 16,
+            "ppr_calls": 1,
+            "extracted_triples": 16,
+            "linked_facts": 3,
+            "retrieval_path": "personalized_pagerank"
+          }
+        },
+        "duplicate_snapshot": {
+          "hits": [
+            {
+              "chunk_id": "duplicate-original",
+              "score": 0.1692307694585483
+            },
+            {
+              "chunk_id": "water-1",
+              "score": 0.1692307694585483
+            },
+            {
+              "chunk_id": "water-2",
+              "score": 0.04615384614649843
+            }
+          ],
+          "implementation": {
+            "library": "hipporag",
+            "version": "2.0.0a5",
+            "source_commit": "d5c8329422e0a0b834a15874545cb6a74b4f9b26",
+            "adapter_version": "v10"
+          },
+          "diagnostics": {
+            "embedding_model": "fastembed:BAAI/bge-small-en-v1.5",
+            "generation_provider": "fixture:hipporag-deterministic-generation-v1",
+            "embedding_dimensions": 384,
+            "embedding_calls": 8,
+            "embedding_token_limit": 512,
+            "embedding_window_policy": "provider_exact_counter_reject_oversize",
+            "query_embedding_calls": 1,
+            "generation_calls": 5,
+            "score_kind": "personalized_pagerank",
+            "source_count": 3,
+            "unique_passages": 2,
+            "graph_nodes": 5,
+            "graph_edges": 6,
+            "retrieved_chunks": 3,
+            "ppr_calls": 1,
+            "extracted_triples": 2,
+            "linked_facts": 2,
+            "retrieval_path": "personalized_pagerank"
+          }
+        },
+        "replacement_snapshot": {
+          "hits": [
+            {
+              "chunk_id": "different-tenant-same-id",
+              "score": 0.20975609770280698
+            }
+          ],
+          "implementation": {
+            "library": "hipporag",
+            "version": "2.0.0a5",
+            "source_commit": "d5c8329422e0a0b834a15874545cb6a74b4f9b26",
+            "adapter_version": "v10"
+          },
+          "diagnostics": {
+            "embedding_model": "fastembed:BAAI/bge-small-en-v1.5",
+            "generation_provider": "fixture:hipporag-deterministic-generation-v1",
+            "embedding_dimensions": 384,
+            "embedding_calls": 5,
+            "embedding_token_limit": 512,
+            "embedding_window_policy": "provider_exact_counter_reject_oversize",
+            "query_embedding_calls": 1,
+            "generation_calls": 3,
+            "score_kind": "personalized_pagerank",
+            "source_count": 1,
+            "unique_passages": 1,
+            "graph_nodes": 3,
+            "graph_edges": 3,
+            "retrieved_chunks": 1,
+            "ppr_calls": 1,
+            "extracted_triples": 1,
+            "linked_facts": 1,
+            "retrieval_path": "personalized_pagerank"
+          }
+        }
+      },
+      "http": {
+        "schema": "research-http-e2e-v03",
+        "verified_at": "2026-12-04T10:35:12.291933+00:00",
+        "engine": "hipporag",
+        "implementation": {
+          "library": "hipporag",
+          "version": "2.0.0a5",
+          "source_commit": "d5c8329422e0a0b834a15874545cb6a74b4f9b26",
+          "adapter_version": "v10"
+        },
+        "embedding_library": "fastembed:0.9.1",
+        "generation": "explicit_local_openai_protocol_deterministic_fixture",
+        "trained_generation_quality_verified": false,
+        "fixture_http_calls": 70,
+        "checks": {
+          "authentication": {
+            "invalid_token": 401,
+            "tenant_mismatch": 403,
+            "no_model_calls": true
+          },
+          "actual_upstream_http": {
+            "implementation": {
+              "library": "hipporag",
+              "version": "2.0.0a5",
+              "source_commit": "d5c8329422e0a0b834a15874545cb6a74b4f9b26",
+              "adapter_version": "v10"
+            },
+            "diagnostics": {
+              "embedding_model": "fastembed:BAAI/bge-small-en-v1.5",
+              "generation_provider": "openai:fixture-deterministic-generation-v1",
+              "embedding_dimensions": 384,
+              "embedding_calls": 49,
+              "embedding_token_limit": 512,
+              "embedding_window_policy": "native_tokenizer_reject_oversize",
+              "query_embedding_calls": 1,
+              "generation_calls": 33,
+              "score_kind": "personalized_pagerank",
+              "source_count": 17,
+              "unique_passages": 16,
+              "graph_nodes": 32,
+              "graph_edges": 48,
+              "retrieved_chunks": 17,
+              "ppr_calls": 1,
+              "extracted_triples": 16,
+              "linked_facts": 3,
+              "retrieval_path": "personalized_pagerank",
+              "engine_executed": true
+            },
+            "cited_chunk_ids": [
+              "054bc85efa50b431aaecc7880b6cd52a",
+              "17cd1d961b6e4c9b485282dabf603652",
+              "24ba94ba1342b8c01cdeca4ff115af91",
+              "38157163b06378f88e5baa65dee62f9c",
+              "44a032b8af7b813feb0cf066c4aa92b2",
+              "55cc27eab608dff6f3d0b6267551a211",
+              "5e2fa2c66e4c7a2fbca910bb12697e03",
+              "7ae166bb1ff3247b4f4a40f7e6692366",
+              "9490bf2022308f27458efe8019223b43",
+              "97077446dfe3dd43493a2d4e9d6ecce2",
+              "9cb1ec017e17c38e336e3fe2c9b67f23",
+              "a7b375ae4ec597251a33629669d6f074",
+              "abedca477db2ae9fcfca0a6cd7ca0eb0",
+              "c1faabf470573e316069b89e9e0935df",
+              "cc8696c9a0e23f31c1f2db360a456851",
+              "f67ab4cfe4960b55f9e790d58204ef54",
+              "fbe9b138d8220af6e73392c3ee3afe6d"
+            ],
+            "outcome": "success",
+            "request_index_removed": true
+          },
+          "duplicate_source_identity": {
+            "both_original_ids_preserved": true
+          },
+          "updated_snapshot": {
+            "implementation": {
+              "library": "hipporag",
+              "version": "2.0.0a5",
+              "source_commit": "d5c8329422e0a0b834a15874545cb6a74b4f9b26",
+              "adapter_version": "v10"
+            },
+            "diagnostics": {
+              "embedding_model": "fastembed:BAAI/bge-small-en-v1.5",
+              "generation_provider": "openai:fixture-deterministic-generation-v1",
+              "embedding_dimensions": 384,
+              "embedding_calls": 14,
+              "embedding_token_limit": 512,
+              "embedding_window_policy": "native_tokenizer_reject_oversize",
+              "query_embedding_calls": 1,
+              "generation_calls": 11,
+              "score_kind": "personalized_pagerank",
+              "source_count": 5,
+              "unique_passages": 5,
+              "graph_nodes": 9,
+              "graph_edges": 14,
+              "retrieved_chunks": 5,
+              "ppr_calls": 1,
+              "extracted_triples": 4,
+              "linked_facts": 3,
+              "retrieval_path": "personalized_pagerank",
+              "engine_executed": true
+            },
+            "cited_chunk_ids": [
+              "394c2d22114455414b304ab8fb40974d",
+              "7ae166bb1ff3247b4f4a40f7e6692366",
+              "a7b375ae4ec597251a33629669d6f074",
+              "abedca477db2ae9fcfca0a6cd7ca0eb0",
+              "fbe9b138d8220af6e73392c3ee3afe6d"
+            ],
+            "outcome": "success",
+            "request_index_removed": true
+          },
+          "historical_snapshot": {
+            "implementation": {
+              "library": "hipporag",
+              "version": "2.0.0a5",
+              "source_commit": "d5c8329422e0a0b834a15874545cb6a74b4f9b26",
+              "adapter_version": "v10"
+            },
+            "diagnostics": {
+              "embedding_model": "fastembed:BAAI/bge-small-en-v1.5",
+              "generation_provider": "openai:fixture-deterministic-generation-v1",
+              "embedding_dimensions": 384,
+              "embedding_calls": 13,
+              "embedding_token_limit": 512,
+              "embedding_window_policy": "native_tokenizer_reject_oversize",
+              "query_embedding_calls": 1,
+              "generation_calls": 9,
+              "score_kind": "personalized_pagerank",
+              "source_count": 5,
+              "unique_passages": 4,
+              "graph_nodes": 8,
+              "graph_edges": 12,
+              "retrieved_chunks": 5,
+              "ppr_calls": 1,
+              "extracted_triples": 4,
+              "linked_facts": 3,
+              "retrieval_path": "personalized_pagerank",
+              "engine_executed": true
+            },
+            "cited_chunk_ids": [
+              "054bc85efa50b431aaecc7880b6cd52a",
+              "7ae166bb1ff3247b4f4a40f7e6692366",
+              "a7b375ae4ec597251a33629669d6f074",
+              "abedca477db2ae9fcfca0a6cd7ca0eb0",
+              "fbe9b138d8220af6e73392c3ee3afe6d"
+            ],
+            "outcome": "success",
+            "request_index_removed": true
+          },
+          "tenant_source_isolation": {
+            "implementation": {
+              "library": "hipporag",
+              "version": "2.0.0a5",
+              "source_commit": "d5c8329422e0a0b834a15874545cb6a74b4f9b26",
+              "adapter_version": "v10"
+            },
+            "diagnostics": {
+              "embedding_model": "fastembed:BAAI/bge-small-en-v1.5",
+              "generation_provider": "openai:fixture-deterministic-generation-v1",
+              "embedding_dimensions": 384,
+              "embedding_calls": 5,
+              "embedding_token_limit": 512,
+              "embedding_window_policy": "native_tokenizer_reject_oversize",
+              "query_embedding_calls": 1,
+              "generation_calls": 3,
+              "score_kind": "personalized_pagerank",
+              "source_count": 1,
+              "unique_passages": 1,
+              "graph_nodes": 3,
+              "graph_edges": 3,
+              "retrieved_chunks": 1,
+              "ppr_calls": 1,
+              "extracted_triples": 1,
+              "linked_facts": 1,
+              "retrieval_path": "personalized_pagerank",
+              "engine_executed": true
+            },
+            "cited_chunk_ids": [
+              "3a95f171b0e25c699c19080c3f72f6c4"
+            ],
+            "outcome": "success",
+            "request_index_removed": true
+          },
+          "deleted_current_snapshot": {
+            "implementation": {
+              "library": "hipporag",
+              "version": "2.0.0a5",
+              "source_commit": "d5c8329422e0a0b834a15874545cb6a74b4f9b26",
+              "adapter_version": "v10"
+            },
+            "diagnostics": {
+              "embedding_model": "fastembed:BAAI/bge-small-en-v1.5",
+              "generation_provider": "openai:fixture-deterministic-generation-v1",
+              "embedding_dimensions": 384,
+              "embedding_calls": 11,
+              "embedding_token_limit": 512,
+              "embedding_window_policy": "native_tokenizer_reject_oversize",
+              "query_embedding_calls": 1,
+              "generation_calls": 7,
+              "score_kind": "personalized_pagerank",
+              "source_count": 3,
+              "unique_passages": 3,
+              "graph_nodes": 7,
+              "graph_edges": 9,
+              "retrieved_chunks": 3,
+              "ppr_calls": 1,
+              "extracted_triples": 3,
+              "linked_facts": 3,
+              "retrieval_path": "personalized_pagerank",
+              "engine_executed": true
+            },
+            "cited_chunk_ids": [
+              "7ae166bb1ff3247b4f4a40f7e6692366",
+              "a7b375ae4ec597251a33629669d6f074",
+              "fbe9b138d8220af6e73392c3ee3afe6d"
+            ],
+            "outcome": "success",
+            "request_index_removed": true
+          },
+          "deleted_historical_snapshot": {
+            "implementation": {
+              "library": "hipporag",
+              "version": "2.0.0a5",
+              "source_commit": "d5c8329422e0a0b834a15874545cb6a74b4f9b26",
+              "adapter_version": "v10"
+            },
+            "diagnostics": {
+              "embedding_model": "fastembed:BAAI/bge-small-en-v1.5",
+              "generation_provider": "openai:fixture-deterministic-generation-v1",
+              "embedding_dimensions": 384,
+              "embedding_calls": 11,
+              "embedding_token_limit": 512,
+              "embedding_window_policy": "native_tokenizer_reject_oversize",
+              "query_embedding_calls": 1,
+              "generation_calls": 7,
+              "score_kind": "personalized_pagerank",
+              "source_count": 3,
+              "unique_passages": 3,
+              "graph_nodes": 7,
+              "graph_edges": 9,
+              "retrieved_chunks": 3,
+              "ppr_calls": 1,
+              "extracted_triples": 3,
+              "linked_facts": 3,
+              "retrieval_path": "personalized_pagerank",
+              "engine_executed": true
+            },
+            "cited_chunk_ids": [
+              "7ae166bb1ff3247b4f4a40f7e6692366",
+              "a7b375ae4ec597251a33629669d6f074",
+              "fbe9b138d8220af6e73392c3ee3afe6d"
+            ],
+            "outcome": "success",
+            "request_index_removed": true
+          },
+          "empty_scope": {
+            "implementation": {
+              "library": "hipporag",
+              "version": "2.0.0a5",
+              "source_commit": "d5c8329422e0a0b834a15874545cb6a74b4f9b26",
+              "adapter_version": "v10"
+            },
+            "diagnostics": {
+              "source_count": 0,
+              "engine_executed": false
+            },
+            "cited_chunk_ids": [],
+            "outcome": "insufficient_evidence",
+            "request_index_removed": true
+          },
+          "deadline_cleanup": {
+            "http_status": 504,
+            "code": "upstream_timeout",
+            "request_index_removed": true
+          }
+        },
+        "passed": true,
+        "elapsed_seconds": 200.34719867500098
+      }
+    }
+  },
+  "schema": "research-retrieval-runtime-acceptance-v1",
+  "model": {
+    "repository": "Qdrant/bge-small-en-v1.5-onnx-Q",
+    "revision": "aa8f8b060edb00e03bfdd08813a2949946c8ba55",
+    "weight_and_tokenizer_hashes_checked_against_previous_acceptance": true
+  },
+  "baseline_advisories": "reports/research-transformers-advisories-20261204.json"
+}

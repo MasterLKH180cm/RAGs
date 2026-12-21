@@ -4,6 +4,7 @@ import hashlib
 import io
 import json
 import tarfile
+from pathlib import Path
 
 import httpx
 import pytest
@@ -140,3 +141,30 @@ def test_wrong_conversion_package_versions_fail_before_conversion(monkeypatch):
     monkeypatch.setattr(tool.subprocess, "run", lambda *_args, **_kwargs: Result())
     with pytest.raises(ValueError, match="dependencies differ"):
         tool.verify_conversion_python("operator-python")
+
+
+def test_conversion_manifest_versions_match_hashed_installer():
+    lock = Path(__file__).resolve().parents[1] / "requirements/research-selfrag-convert.txt"
+    entries = lock.read_text().replace("\\\n", "").splitlines()
+    pinned = {entry.split("==", 1)[0]: entry.split("==", 1)[1].split()[0]
+              for entry in entries if entry and entry[0].isalnum() and "==" in entry}
+    for name, version in tool.CONVERSION_VERSIONS.items():
+        assert pinned[name] == version
+    assert all("--hash=sha256:" in entry for entry in entries if entry and entry[0].isalnum())
+
+
+@pytest.mark.parametrize("actual", [["1.2"], ["1.1"], []])
+def test_conversion_inventory_rejects_drift_and_missing_packages(tmp_path, monkeypatch, actual):
+    from types import SimpleNamespace
+
+    from e2e_selfrag_conversion import installed_lock
+
+    lock = tmp_path / "requirements.txt"
+    lock.write_text("sample==1.2\n")
+    observed = [SimpleNamespace(metadata={"Name": "Sample"}, version=v) for v in actual]
+    monkeypatch.setattr("importlib.metadata.distributions", lambda: observed)
+    if actual == ["1.2"]:
+        assert installed_lock(lock) == {"sha256": hashlib.sha256(lock.read_bytes()).hexdigest(), "packages": 1}
+    else:
+        with pytest.raises(ValueError, match="differs"):
+            installed_lock(lock)

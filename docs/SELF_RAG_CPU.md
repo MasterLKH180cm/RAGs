@@ -1,6 +1,6 @@
 # Trained Self-RAG CPU execution
 
-The [research dependency review](RESEARCH_TRANSFORMERS_SECURITY.md) lists the known advisories in the isolated, cold-conversion environment and the exact upstream constraint.
+The [conversion acceptance](SELF_RAG_CONVERTER_ACCEPTANCE.md) records how the updated conversion environment preserves the original checkpoint identity. The research engines and offline converter each have their own dependency lock.
 
 The `self_rag` research adapter executes the actual trained
 `selfrag/selfrag_llama2_7b` checkpoint on a CPU, selects an authorized passage
@@ -151,8 +151,8 @@ export SELFRAG_WORK_ROOT="$PWD/../selfrag-local"
 mkdir -p "$SELFRAG_WORK_ROOT/runtime" "$SELFRAG_WORK_ROOT/model"
 uv sync --locked --extra dev
 uv venv --python python3.12 "$SELFRAG_WORK_ROOT/conversion"
-uv pip install --python "$SELFRAG_WORK_ROOT/conversion/bin/python" \
-  --torch-backend cpu -r requirements/research-selfrag-convert.txt
+uv pip sync --python "$SELFRAG_WORK_ROOT/conversion/bin/python" \
+  --torch-backend cpu --require-hashes requirements/research-selfrag-convert.txt
 
 curl --fail --location --proto '=https' --proto-redir '=https' --max-time 120 \
   https://github.com/ggml-org/llama.cpp/releases/download/b12631/llama-b12631-bin-ubuntu-x64.tar.gz \

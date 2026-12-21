@@ -273,8 +273,15 @@ def slow_server(phase):
                 pass
 
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-    thread = threading.Thread(target=lambda: server.serve_forever(poll_interval=0.01), daemon=True)
+    ready = threading.Event()
+
+    def serve():
+        ready.set()
+        server.serve_forever(poll_interval=0.01)
+
+    thread = threading.Thread(target=serve, daemon=True)
     thread.start()
+    assert ready.wait(timeout=2)
     try:
         yield f"http://127.0.0.1:{server.server_port}/generate", seen
     finally:
@@ -291,7 +298,9 @@ class TestRealProviderTransport:
         with slow_server(phase) as (url, seen):
             started = monotonic()
             with pytest.raises(CapabilityError) as error:
-                transport.post(url, headers={}, json={"input": "bounded"}, timeout=0.25)
+                # Loopback fixture measures the origin's header/body deadline independently
+                # of any proxy transports configured by the machine running the test.
+                transport.post(url, headers={}, json={"input": "bounded"}, timeout=0.25, trust_env=False)
             assert error.value.code == "provider_failed"
             assert monotonic() - started < 1.5
             assert seen == [("identity", b'{"input":"bounded"}')]

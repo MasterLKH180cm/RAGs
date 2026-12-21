@@ -107,3 +107,39 @@ def test_direct_loopback_ignores_ambient_proxies_and_ca_files(bridge, monkeypatc
             server.shutdown()
             thread.join(timeout=5)
     assert calls == [("/team/capabilities", "Bearer fixture-only"), ("/team/documents", "Bearer fixture-only")]
+
+
+def test_search_knowledge_forwards_only_an_explicit_normalized_snapshot(bridge, monkeypatch):
+    import json
+
+    payloads = []
+    def respond(request):
+        if request.url.path.endswith("/capabilities"):
+            return httpx.Response(200, json={"features": FEATURES})
+        payload = json.loads(request.content)
+        payloads.append(payload)
+        return httpx.Response(200, json={"citations": [], "as_of": payload.get("as_of")})
+    real_client = httpx.Client
+    monkeypatch.setattr(bridge, "BASE_URL", "https://knowledge.example")
+    monkeypatch.setattr(bridge.httpx, "Client", lambda **kw: real_client(transport=httpx.MockTransport(respond), **kw))
+    bridge.search_knowledge("Which version?", generate=False, as_of="2024-02-01T08:00:00+08:00")
+    bridge.search_knowledge("Which version in 2024?", generate=False)
+    assert payloads[0]["as_of"] == "2024-02-01T00:00:00.000000+00:00" and "as_of" not in payloads[1]
+    with pytest.raises(ValueError, match="timezone"):
+        bridge.search_knowledge("Which version?", as_of="2024-02-01")
+    assert len(payloads) == 2
+
+
+@pytest.mark.parametrize("reply", [{"citations": []}, {"as_of": "not a time", "citations": []},
+                                   {"as_of": "2028-01-01T00:00:00Z", "citations": []}])
+def test_scoped_mcp_search_rejects_unconfirmed_historical_responses(bridge, monkeypatch, reply):
+    def respond(request):
+        if request.url.path.endswith("/capabilities"):
+            return httpx.Response(200, json={"features": FEATURES})
+        return httpx.Response(200, json=reply)
+    real_client = httpx.Client
+    monkeypatch.setattr(bridge, "BASE_URL", "https://knowledge.example")
+    monkeypatch.setattr(bridge.httpx, "Client", lambda **kw: real_client(transport=httpx.MockTransport(respond), **kw))
+    with pytest.raises(bridge.CapabilityError) as error:
+        bridge.search_knowledge("Which version?", generate=False, as_of="2024-02-01T00:00:00Z")
+    assert error.value.code == "invalid_snapshot"

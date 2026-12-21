@@ -1,0 +1,291 @@
+{
+  "schema": "research-http-e2e-v03",
+  "verified_at": "2026-12-04T10:50:23.316048+00:00",
+  "engine": "full_graphrag",
+  "implementation": {
+    "library": "graphrag",
+    "version": "3.3.0",
+    "source_commit": "5faaaf4f5685fa2056fa8c3bf9342cb089f2942f",
+    "adapter_version": "v10"
+  },
+  "embedding_library": "fastembed:0.9.1",
+  "generation": "explicit_local_openai_protocol_deterministic_fixture",
+  "trained_generation_quality_verified": false,
+  "fixture_http_calls": 71,
+  "checks": {
+    "authentication": {
+      "invalid_token": 401,
+      "tenant_mismatch": 403,
+      "no_model_calls": true
+    },
+    "actual_upstream_http": {
+      "implementation": {
+        "library": "graphrag",
+        "version": "3.3.0",
+        "source_commit": "5faaaf4f5685fa2056fa8c3bf9342cb089f2942f",
+        "adapter_version": "v10"
+      },
+      "diagnostics": {
+        "embedding_model": "fastembed:BAAI/bge-small-en-v1.5",
+        "generation_provider": "openai:fixture-deterministic-generation-v1",
+        "embedding_dimensions": 384,
+        "embedding_calls": 33,
+        "embedding_token_limit": 512,
+        "embedding_window_policy": "native_tokenizer_reject_oversize",
+        "query_embedding_calls": 1,
+        "generation_calls": 34,
+        "score_kind": "reciprocal_local_source_rank",
+        "query_mode": "local_graph_context",
+        "source_count": 17,
+        "pipeline_stages": 9,
+        "text_units": 16,
+        "graph_nodes": 16,
+        "graph_edges": 16,
+        "communities": 4,
+        "community_reports": 4,
+        "retrieved_chunks": 17,
+        "retrieved_entities": 16,
+        "retrieved_relationships": 16,
+        "engine_executed": true
+      },
+      "cited_chunk_ids": [
+        "076f8d91f6630ddbb704ccccb87988b5",
+        "110170625c45c13cacf93fabc5a50c32",
+        "1537a055dff0dc8a38a0df542a26dabc",
+        "20c824bc30d7f9cb371db273b09a6851",
+        "2dc0181dac1c61a3306742d5ef74e5bc",
+        "3c36bc04c0dcd200ee3302a3287b1a9c",
+        "44bbda0b79445a2ed589d188104cffb5",
+        "4a1e59ac7055c348a0e6b1433c20945b",
+        "5ebb067398a4851f7e008e70bdf4b0ef",
+        "643dd55cecf32e266e2a42732c705544",
+        "6ed44cd12408156f2555fc2892556a9e",
+        "8ff3edeb54ac50a16f23f1c1fa2257b8",
+        "984573d68093c04b05e88cf531ae8984",
+        "b2cdf94f7116c7d6a690a05c247e4702",
+        "c94529ed6727c930da1a415960521eb0",
+        "d7d44a58c9475979c3d1e3164e8567b2",
+        "e948678e470d3150afc41a192cdebdf1"
+      ],
+      "outcome": "success",
+      "request_index_removed": true
+    },
+    "duplicate_source_identity": {
+      "both_original_ids_preserved": true
+    },
+    "updated_snapshot": {
+      "implementation": {
+        "library": "graphrag",
+        "version": "3.3.0",
+        "source_commit": "5faaaf4f5685fa2056fa8c3bf9342cb089f2942f",
+        "adapter_version": "v10"
+      },
+      "diagnostics": {
+        "embedding_model": "fastembed:BAAI/bge-small-en-v1.5",
+        "generation_provider": "openai:fixture-deterministic-generation-v1",
+        "embedding_dimensions": 384,
+        "embedding_calls": 10,
+        "embedding_token_limit": 512,
+        "embedding_window_policy": "native_tokenizer_reject_oversize",
+        "query_embedding_calls": 1,
+        "generation_calls": 12,
+        "score_kind": "reciprocal_local_source_rank",
+        "query_mode": "local_graph_context",
+        "source_count": 5,
+        "pipeline_stages": 9,
+        "text_units": 5,
+        "graph_nodes": 4,
+        "graph_edges": 4,
+        "communities": 2,
+        "community_reports": 2,
+        "retrieved_chunks": 5,
+        "retrieved_entities": 4,
+        "retrieved_relationships": 4,
+        "engine_executed": true
+      },
+      "cited_chunk_ids": [
+        "076f8d91f6630ddbb704ccccb87988b5",
+        "2ef06d35881c0e555560eeb432c68a73",
+        "5ebb067398a4851f7e008e70bdf4b0ef",
+        "b2cdf94f7116c7d6a690a05c247e4702",
+        "d7d44a58c9475979c3d1e3164e8567b2"
+      ],
+      "outcome": "success",
+      "request_index_removed": true
+    },
+    "historical_snapshot": {
+      "implementation": {
+        "library": "graphrag",
+        "version": "3.3.0",
+        "source_commit": "5faaaf4f5685fa2056fa8c3bf9342cb089f2942f",
+        "adapter_version": "v10"
+      },
+      "diagnostics": {
+        "embedding_model": "fastembed:BAAI/bge-small-en-v1.5",
+        "generation_provider": "openai:fixture-deterministic-generation-v1",
+        "embedding_dimensions": 384,
+        "embedding_calls": 9,
+        "embedding_token_limit": 512,
+        "embedding_window_policy": "native_tokenizer_reject_oversize",
+        "query_embedding_calls": 1,
+        "generation_calls": 9,
+        "score_kind": "reciprocal_local_source_rank",
+        "query_mode": "local_graph_context",
+        "source_count": 5,
+        "pipeline_stages": 9,
+        "text_units": 4,
+        "graph_nodes": 4,
+        "graph_edges": 4,
+        "communities": 2,
+        "community_reports": 2,
+        "retrieved_chunks": 5,
+        "retrieved_entities": 4,
+        "retrieved_relationships": 4,
+        "engine_executed": true
+      },
+      "cited_chunk_ids": [
+        "076f8d91f6630ddbb704ccccb87988b5",
+        "44bbda0b79445a2ed589d188104cffb5",
+        "5ebb067398a4851f7e008e70bdf4b0ef",
+        "b2cdf94f7116c7d6a690a05c247e4702",
+        "d7d44a58c9475979c3d1e3164e8567b2"
+      ],
+      "outcome": "success",
+      "request_index_removed": true
+    },
+    "tenant_source_isolation": {
+      "implementation": {
+        "library": "graphrag",
+        "version": "3.3.0",
+        "source_commit": "5faaaf4f5685fa2056fa8c3bf9342cb089f2942f",
+        "adapter_version": "v10"
+      },
+      "diagnostics": {
+        "embedding_model": "fastembed:BAAI/bge-small-en-v1.5",
+        "generation_provider": "openai:fixture-deterministic-generation-v1",
+        "embedding_dimensions": 384,
+        "embedding_calls": 4,
+        "embedding_token_limit": 512,
+        "embedding_window_policy": "native_tokenizer_reject_oversize",
+        "query_embedding_calls": 1,
+        "generation_calls": 2,
+        "score_kind": "reciprocal_local_source_rank",
+        "query_mode": "local_graph_context",
+        "source_count": 1,
+        "pipeline_stages": 9,
+        "text_units": 1,
+        "graph_nodes": 2,
+        "graph_edges": 1,
+        "communities": 1,
+        "community_reports": 1,
+        "retrieved_chunks": 1,
+        "retrieved_entities": 2,
+        "retrieved_relationships": 1,
+        "engine_executed": true
+      },
+      "cited_chunk_ids": [
+        "32da215c728896401e7cb0237b996488"
+      ],
+      "outcome": "success",
+      "request_index_removed": true
+    },
+    "deleted_current_snapshot": {
+      "implementation": {
+        "library": "graphrag",
+        "version": "3.3.0",
+        "source_commit": "5faaaf4f5685fa2056fa8c3bf9342cb089f2942f",
+        "adapter_version": "v10"
+      },
+      "diagnostics": {
+        "embedding_model": "fastembed:BAAI/bge-small-en-v1.5",
+        "generation_provider": "openai:fixture-deterministic-generation-v1",
+        "embedding_dimensions": 384,
+        "embedding_calls": 8,
+        "embedding_token_limit": 512,
+        "embedding_window_policy": "native_tokenizer_reject_oversize",
+        "query_embedding_calls": 1,
+        "generation_calls": 7,
+        "score_kind": "reciprocal_local_source_rank",
+        "query_mode": "local_graph_context",
+        "source_count": 3,
+        "pipeline_stages": 9,
+        "text_units": 3,
+        "graph_nodes": 4,
+        "graph_edges": 3,
+        "communities": 2,
+        "community_reports": 2,
+        "retrieved_chunks": 3,
+        "retrieved_entities": 4,
+        "retrieved_relationships": 3,
+        "engine_executed": true
+      },
+      "cited_chunk_ids": [
+        "076f8d91f6630ddbb704ccccb87988b5",
+        "b2cdf94f7116c7d6a690a05c247e4702",
+        "d7d44a58c9475979c3d1e3164e8567b2"
+      ],
+      "outcome": "success",
+      "request_index_removed": true
+    },
+    "deleted_historical_snapshot": {
+      "implementation": {
+        "library": "graphrag",
+        "version": "3.3.0",
+        "source_commit": "5faaaf4f5685fa2056fa8c3bf9342cb089f2942f",
+        "adapter_version": "v10"
+      },
+      "diagnostics": {
+        "embedding_model": "fastembed:BAAI/bge-small-en-v1.5",
+        "generation_provider": "openai:fixture-deterministic-generation-v1",
+        "embedding_dimensions": 384,
+        "embedding_calls": 8,
+        "embedding_token_limit": 512,
+        "embedding_window_policy": "native_tokenizer_reject_oversize",
+        "query_embedding_calls": 1,
+        "generation_calls": 7,
+        "score_kind": "reciprocal_local_source_rank",
+        "query_mode": "local_graph_context",
+        "source_count": 3,
+        "pipeline_stages": 9,
+        "text_units": 3,
+        "graph_nodes": 4,
+        "graph_edges": 3,
+        "communities": 2,
+        "community_reports": 2,
+        "retrieved_chunks": 3,
+        "retrieved_entities": 4,
+        "retrieved_relationships": 3,
+        "engine_executed": true
+      },
+      "cited_chunk_ids": [
+        "076f8d91f6630ddbb704ccccb87988b5",
+        "b2cdf94f7116c7d6a690a05c247e4702",
+        "d7d44a58c9475979c3d1e3164e8567b2"
+      ],
+      "outcome": "success",
+      "request_index_removed": true
+    },
+    "empty_scope": {
+      "implementation": {
+        "library": "graphrag",
+        "version": "3.3.0",
+        "source_commit": "5faaaf4f5685fa2056fa8c3bf9342cb089f2942f",
+        "adapter_version": "v10"
+      },
+      "diagnostics": {
+        "source_count": 0,
+        "engine_executed": false
+      },
+      "cited_chunk_ids": [],
+      "outcome": "insufficient_evidence",
+      "request_index_removed": true
+    },
+    "deadline_cleanup": {
+      "http_status": 504,
+      "code": "upstream_timeout",
+      "request_index_removed": true
+    }
+  },
+  "passed": true,
+  "elapsed_seconds": 69.78649165100069
+}
