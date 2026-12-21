@@ -374,3 +374,14 @@ def test_admin_workflow_isolation_between_tenants_and_subjects(config, monkeypat
         assert b.post(path + "/resume", headers=secured(key_b),
                       json={"expected_revision": run["revision"], "approved": True}).status_code == 404
         assert a.get(path).status_code == 200
+
+
+def test_integrated_admin_cannot_launch_a_second_workflow(config):
+    with TestClient(create_app(replace(config, platform_mode="integrated")), base_url=ORIGIN) as client:
+        assert sign_in(client).status_code == 200
+        assert client.get("/admin/api/session").json()["platform_mode"] == "integrated"
+        assert client.get("/admin/api/operations").json()["features"]["agents"] is False
+        result = client.post("/admin/api/agents/workflows/evidence_review/runs",
+                             headers=secured(csrf(client)), json={"question": "Find a rule"})
+        assert result.status_code in (403, 404)
+        assert not hasattr(client.app.state, "agent_engine")

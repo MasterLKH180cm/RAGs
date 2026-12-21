@@ -634,3 +634,29 @@ def test_grounded_budget_failure_precedes_scoring_when_any_declared_source_canno
     assert "two" in result["budget"]["truncated_ids" if clipped else "dropped_ids"]
     assert result["retrieval_diagnostics"]["candidate_ids"] == ["one", "two"]
     assert not scorer.calls and "Upstream answer" not in result["answer"]
+
+
+@pytest.mark.integration
+def test_semantic_rerank_respects_tenant_scope_and_local_opt_in(service, monkeypatch):
+    source(service)
+    source(service, "two", "A lighthouse signals at dusk.")
+    service.ingest("other", "Private", "A lighthouse secret.", "test", document_id="private")
+    service.settings = replace(service.settings, hybrid_rerank=True)
+    with pytest.raises(CapabilityError, match="Qwen"):
+        service.retrieve("a", "lighthouse")
+    calls = []
+
+    def choose(question, previews):
+        calls.append((question, previews))
+        return 1
+
+    monkeypatch.setattr(service.admission, "ranking_scorer", lambda: SimpleNamespace(best_match=choose))
+    chunks, _ = service.retrieve("a", "lighthouse", top_k=1)
+    assert len(calls) == 1 and len(calls[0][1]) == 2
+    assert "secret" not in str(calls) and chunks[0]["content"] in calls[0][1][1]
+    assert len(chunks) == 1 and chunks[0]["document_id"] in {"one", "two"}
+    service.retrieve("a", "lighthouse", mode="sparse")
+    assert len(calls) == 1
+    assert service.store.delete("a", "one", "2026-01-01T00:00:00Z")
+    assert len(service.retrieve("a", "lighthouse")[0]) == 1
+    assert len(calls) == 1

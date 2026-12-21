@@ -60,10 +60,10 @@ def _file_digest(path: Path) -> str:
 
 def _validate_scorer_identity(scorer: dict) -> None:
     common = {"model", "artifacts", "runtime", "score_convention", "limits", "aggregation"}
-    if not isinstance(scorer, dict) or not common <= scorer.keys() or scorer["aggregation"] != "max_original_passage":
+    if not isinstance(scorer, dict) or not common <= scorer.keys():
         raise ValueError("Invalid scorer identity")
     if scorer["model"] == MODEL:
-        if set(scorer) != common or scorer["score_convention"] != SCORE_CONVENTION or scorer["limits"] != LIMITS:
+        if scorer["aggregation"] != "max_original_passage" or set(scorer) != common or scorer["score_convention"] != SCORE_CONVENTION or scorer["limits"] != LIMITS:
             raise ValueError("Unsupported reranker settings")
         required = {"onnx/model_int8.onnx", "tokenizer.json", "tokenizer_config.json"}
         permitted = required | {"special_tokens_map.json", "config.json"}
@@ -73,7 +73,7 @@ def _validate_scorer_identity(scorer: dict) -> None:
         extra = {"revision", "prompt_sha256", "label_ids", "chat_template_sha256", "chat_settings"}
         task = TASKS.get(scorer.get("prompt_sha256"))
         if (scorer["model"] != QWEN_MODEL or set(scorer) != common | extra or scorer["revision"] != QWEN_REVISION
-                or task is None or scorer["score_convention"] != task.score_convention or scorer["limits"] != QWEN_LIMITS
+                or task is None or scorer["aggregation"] != task.aggregation or scorer["score_convention"] != task.score_convention or scorer["limits"] != QWEN_LIMITS
                 or scorer["chat_settings"] != task.chat_settings
                 or not isinstance(scorer["chat_template_sha256"], str) or not _DIGEST.fullmatch(scorer["chat_template_sha256"])):
             raise ValueError("Unsupported answerability settings")
@@ -108,8 +108,8 @@ def load_profile(path: str) -> dict:
         _validate_scorer_identity(profile["scorer"])
         if profile["languages"] != ["en", "zh"]:
             raise ValueError("Unsupported calibration languages")
-        from rags.answerability import GROUNDED_TASK
-        expected_objective = (MIDPOINT_OBJECTIVE if profile["scorer"].get("prompt_sha256") == GROUNDED_TASK.digest
+        from rags.answerability import MIDPOINT_TASKS
+        expected_objective = (MIDPOINT_OBJECTIVE if profile["scorer"].get("prompt_sha256") in MIDPOINT_TASKS
                               else OBJECTIVE)
         calibration = profile["calibration"]
         if (not isinstance(calibration, dict) or not _DIGEST.fullmatch(str(calibration.get("cases_digest", "")))
@@ -227,6 +227,21 @@ class EvidenceAdmission:
         self.profile = load_profile(profile_path) if profile_path else None
         self._scorer_override = scorer
 
+    def _verified_scorer(self):
+        identity = self.profile["scorer"]
+        revision = identity.get("revision") or canonical_digest(identity["artifacts"])
+        scorer = self._scorer_override or scorer_for(
+            identity["model"], revision, os.getenv("RAGS_MODEL_CACHE") or None, prompt_sha256=identity.get("prompt_sha256"))
+        scorer.verify(self.profile)
+        return scorer
+
+    def ranking_scorer(self):
+        from rags.answerability import QWEN_MODEL
+
+        if not self.profile or self.profile["scorer"]["model"] != QWEN_MODEL:
+            raise CapabilityError("requires_admission_profile", "Hybrid reranking requires a Qwen admission profile")
+        return self._verified_scorer()
+
     def assess(self, question: str, chunks: list[dict], *, model_supported=None, structured_exact=False) -> dict:
         count = len(chunks)
         if structured_exact:
@@ -238,13 +253,7 @@ class EvidenceAdmission:
             return self.refuse("no_candidates", "no_candidates", count)
         if self.policy == "calibrated_required" and not self.profile:
             raise CapabilityError("requires_admission_profile", "Required admission needs a configured calibrated profile")
-        scorer = None
-        if self.profile:
-            identity = self.profile["scorer"]
-            revision = identity.get("revision") or canonical_digest(identity["artifacts"])
-            scorer = self._scorer_override or scorer_for(
-                identity["model"], revision, os.getenv("RAGS_MODEL_CACHE") or None, prompt_sha256=identity.get("prompt_sha256"))
-            scorer.verify(self.profile)
+        scorer = self._verified_scorer() if self.profile else None
         if model_supported is False:
             return self.refuse("model_rejected", "model_review", count)
         if self.profile:

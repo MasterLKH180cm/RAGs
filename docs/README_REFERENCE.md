@@ -1327,6 +1327,8 @@ collection inventories and per-file JSON/XML/HTML coverage. A selected
 skip/xfail/xpass, an unclassified test or a missing production coverage file
 fails the required gate.
 
+For the integrated deployment, separate worker key, opt-in local ranking and current qualification status, see [integrated execution](INTEGRATED.md).
+
 Ordinary CI scores two calibration contract cases with Qwen and compares the public-prefix implementation with complete forwards and concurrent replays on four bilingual requests. It verifies the file identities and recomputes the original benchmark gates for grounded-v1 and the historical v0.3 baseline from their recorded measurements. The manual workflow option `full_admission_benchmark` repeats the complete benchmark with `--enforce-quality`. Changes to scoring or retrieval and proposed profile promotions require a fresh complete run. [CI resource specification](SPEC_V03.md#9-ci-resource-and-evidence-amendment) · [Grounded-v1 runtime comparison](../reports/admission-runtime-qwen-grounded-v1.json)
 
 ```bash

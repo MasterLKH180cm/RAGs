@@ -94,7 +94,7 @@ def _validate_reflection_tokens(generation: Generation) -> None:
 
 
 
-def score_generation(generation: Generation) -> dict:
+def _validate_generation(generation: Generation) -> None:
     if (not isinstance(generation, Generation) or generation.ended is not True
             or not 2 <= len(generation.token_ids) <= MAX_OUTPUT_TOKENS
             or generation.token_ids[-1] != 2
@@ -104,6 +104,10 @@ def score_generation(generation: Generation) -> dict:
             or type(generation.input_tokens) is not int or not 1 <= generation.input_tokens <= MAX_INPUT_TOKENS):
         raise CapabilityError("invalid_model_output", "Self-RAG returned an incomplete short-form generation", 502)
     _validate_reflection_tokens(generation)
+
+
+def score_generation(generation: Generation) -> dict:
+    _validate_generation(generation)
     support_indices = [index for index, token in enumerate(generation.token_ids) if token in SUPPORT]
     utility_indices = [index for index, token in enumerate(generation.token_ids) if token in UTILITY]
     if (len(support_indices) > 1 or len(utility_indices) > 1

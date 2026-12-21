@@ -92,6 +92,7 @@ def main() -> None:
     parser.add_argument("--holdout", default="examples/admission_holdout_v03.json")
     parser.add_argument("--regression", default="examples/eval_v02.json")
     parser.add_argument("--cache-dir", required=True)
+    parser.add_argument("--hybrid-rerank", action="store_true")
     parser.add_argument("--report", required=True)
     parser.add_argument("--comparison-report", help="Optional already-frozen measurement for a different profile; never used for selection")
     parser.add_argument("--enforce-quality", action=argparse.BooleanOptionalAction, default=True)
@@ -122,7 +123,7 @@ def main() -> None:
     for generate in (False, True):
         label = "generate_true" if generate else "generate_false"
         regression[label] = run(regression_data, ["hybrid", "structured", "temporal"], 3, generate=generate,
-                                admission_profile=args.profile,
+                                admission_profile=args.profile, hybrid_rerank=args.hybrid_rerank,
                                 progress=lambda mode, n, total, label=label: progress(label + "/" + mode, n, total))
     correctness = summarize_gates(correctness_gates(regression))
     quality = summarize_gates(quality_gates(held, regression))
@@ -134,6 +135,9 @@ def main() -> None:
               "holdout": held, "regression": regression, "elapsed_seconds": round(time.perf_counter() - started, 3),
               "scope": "Fixed-profile synthetic measurement; no paid generation, no model/prompt/threshold retuning; all inference is local",
               "comparison": None}
+    if args.hybrid_rerank:
+        from rags.semantic_rank import PROMPT_SHA, RANKER
+        report["hybrid_rerank"] = {"ranker": RANKER, "prompt_sha256": PROMPT_SHA}
     if args.comparison_report:
         comparison = json.loads(Path(args.comparison_report).read_text(encoding="utf-8"))
         report["comparison"] = {"profile_id": comparison["profile_id"], "metrics": comparison["metrics"],

@@ -6,6 +6,7 @@ and PostgreSQL vector ranking in the same repeatable database snapshot.
 """
 from __future__ import annotations
 
+from string import Template
 import hashlib
 import json
 import uuid
@@ -30,6 +31,13 @@ from rags.collections.records import (
     MAX_BATCH, MAX_RECORDS, MAX_SCAN_BYTES, PAGE_SIZE, SCHEMA, TABLE_FIELDS as TABLE_FIELDS,
     _configuration, _decode_vector, _error, _generation, _invalid, _json, _next_generation, _prepared,
 )
+
+
+def _bindings(count: int) -> str:
+    """Only the count shapes the SQL. IDs always travel as bound values."""
+    if type(count) is not int or count < 1:
+        raise ValueError("A nonempty set of bindings is required")
+    return ",".join(["?"] * count)
 
 
 class CollectionSnapshot:
@@ -58,12 +66,14 @@ class CollectionSnapshot:
         missing = sorted(requested - self._embedding_cache.keys())
         for start in range(0, len(missing), PAGE_SIZE):
             selected = missing[start:start + PAGE_SIZE]
-            placeholders = ",".join("?" for _ in selected)
+            placeholders = _bindings(len(selected))
             expression = "v.embedding::text" if self._owner.store.is_postgres else "v.embedding"
             rows = self._connection.execute(
-                f"SELECT r.id,r.version,{expression} AS embedding FROM rag_collection_records r "
-                "JOIN rag_collection_versions v ON v.tenant=r.tenant AND v.id=r.version "
-                f"WHERE r.tenant=? AND r.collection_id=? AND r.id IN ({placeholders}) ORDER BY r.id",
+                Template(
+                    "SELECT r.id,r.version,$expression AS embedding FROM rag_collection_records r JOIN "
+                    "rag_collection_versions v ON v.tenant=r.tenant AND v.id=r.version WHERE r.tenant=? AND "
+                    "r.collection_id=? AND r.id IN ($placeholders) ORDER BY r.id"
+                ).substitute(expression=expression, placeholders=placeholders),
                 (self._tenant, self.collection["id"], *selected),
             ).fetchall()
             if {row["id"] for row in rows} != set(selected):
@@ -286,11 +296,13 @@ class CollectionStore:
         versions = sorted(set(versions))
         for start in range(0, len(versions), MAX_BATCH):
             selected = versions[start:start + MAX_BATCH]
-            placeholders = ",".join("?" for _ in selected)
+            placeholders = _bindings(len(selected))
             connection.execute(
-                f"DELETE FROM rag_collection_versions WHERE tenant=? AND id IN ({placeholders}) AND NOT EXISTS "
-                "(SELECT 1 FROM rag_collection_records r WHERE r.tenant=rag_collection_versions.tenant "
-                "AND r.version=rag_collection_versions.id)",
+                Template(
+                    "DELETE FROM rag_collection_versions WHERE tenant=? AND id IN ($placeholders) AND NOT EXISTS "
+                    "(SELECT 1 FROM rag_collection_records r WHERE r.tenant=rag_collection_versions.tenant AND "
+                    "r.version=rag_collection_versions.id)"
+                ).substitute(placeholders=placeholders),
                 (tenant, *selected),
             )
 
@@ -402,7 +414,7 @@ class CollectionStore:
                     # SQLite's bind count stays bounded even for an internal
                     # caller selecting up to the entire configured collection.
                     selected = sorted(selected_ids)[:PAGE_SIZE]
-                    predicate += " AND r.id IN (" + ",".join("?" for _ in selected) + ")"
+                    predicate += " AND r.id IN (" + _bindings(len(selected)) + ")"
                     parameters.extend(selected)
                 elif last is not None:
                     key = 'r.id COLLATE "C"' if self.store.is_postgres else "r.id"
@@ -410,9 +422,11 @@ class CollectionStore:
                     parameters.append(last)
                 order = 'r.id COLLATE "C"' if self.store.is_postgres else "r.id"
                 rows = connection.execute(
-                    f"SELECT {fields} FROM rag_collection_records r JOIN rag_collection_versions v "
-                    "ON v.tenant=r.tenant AND v.id=r.version WHERE r.tenant=? AND r.collection_id=?" +
-                    predicate + f" ORDER BY {order} LIMIT ?", (*parameters, PAGE_SIZE),
+                    Template(
+                        "SELECT $fields FROM rag_collection_records r JOIN rag_collection_versions v ON "
+                        "v.tenant=r.tenant AND v.id=r.version WHERE r.tenant=? AND r.collection_id=?$predicate ORDER BY "
+                        "$order LIMIT ?"
+                    ).substitute(fields=fields, predicate=predicate, order=order), (*parameters, PAGE_SIZE),
                 ).fetchall()
                 scanned = self._append_snapshot_rows(rows, include_embeddings, records, scanned)
                 if selected_ids is not None:
@@ -429,12 +443,14 @@ class CollectionStore:
 
     def _existing_records(self, prepared, connection, tenant, cid):
         identifiers = [record["id"] for record in prepared]
-        placeholders = ",".join("?" for _ in identifiers)
+        placeholders = _bindings(len(identifiers))
         expression = "v.embedding::text" if self.store.is_postgres else "v.embedding"
         rows = connection.execute(
-            f"SELECT r.id,r.version,r.created_at,v.document,v.metadata,v.sparse_embedding,{expression} AS embedding "
-            "FROM rag_collection_records r JOIN rag_collection_versions v ON v.tenant=r.tenant AND v.id=r.version "
-            f"WHERE r.tenant=? AND r.collection_id=? AND r.id IN ({placeholders})", (tenant, cid, *identifiers),
+            Template(
+                "SELECT r.id,r.version,r.created_at,v.document,v.metadata,v.sparse_embedding,$expression AS "
+                "embedding FROM rag_collection_records r JOIN rag_collection_versions v ON v.tenant=r.tenant AND "
+                "v.id=r.version WHERE r.tenant=? AND r.collection_id=? AND r.id IN ($placeholders)"
+            ).substitute(expression=expression, placeholders=placeholders), (tenant, cid, *identifiers),
         ).fetchall()
         return {row["id"]: dict(row) for row in rows}
 
@@ -491,8 +507,10 @@ class CollectionStore:
                 vector = postgres.vector_literal(record["embedding"])
                 vector_parameter = "?::vector" if self.store.is_postgres else "?"
                 connection.execute(
-                    "INSERT INTO rag_collection_versions(tenant,id,document,metadata,embedding,embedding_dimensions,"
-                    "sparse_embedding,created_at) VALUES(?,?,?,?," + vector_parameter + ",?,?,?)",
+                    Template(
+                        "INSERT INTO rag_collection_versions(tenant,id,document,metadata,embedding,embedding_dimensions,sparse_embedding,created_at) "
+                        "VALUES(?,?,?,?,$vector_parameter,?,?,?)"
+                    ).substitute(vector_parameter=vector_parameter),
                     (tenant, version, record["document"], _json(record["metadata"]), vector, len(record["embedding"]),
                      _json(record["sparse_embedding"]), at),
                 )
@@ -531,9 +549,12 @@ class CollectionStore:
             self._expect(current, expected_generation)
             if not ids:
                 return {"collection_id": cid, "generation": current["generation"], "deleted": 0}
-            placeholders = ",".join("?" for _ in ids)
+            placeholders = _bindings(len(ids))
             rows = connection.execute(
-                f"SELECT id,version FROM rag_collection_records WHERE tenant=? AND collection_id=? AND id IN ({placeholders})",
+                Template(
+                    "SELECT id,version FROM rag_collection_records WHERE tenant=? AND collection_id=? AND id IN "
+                    "($placeholders)"
+                ).substitute(placeholders=placeholders),
                 (tenant, cid, *ids),
             ).fetchall()
             if not rows:
@@ -542,7 +563,9 @@ class CollectionStore:
             retired = {row["version"] for row in rows}
             self._lock_versions(connection, tenant, retired)
             connection.execute(
-                f"DELETE FROM rag_collection_records WHERE tenant=? AND collection_id=? AND id IN ({placeholders})",
+                Template(
+                    "DELETE FROM rag_collection_records WHERE tenant=? AND collection_id=? AND id IN ($placeholders)"
+                ).substitute(placeholders=placeholders),
                 (tenant, cid, *ids),
             )
             self._gc(connection, tenant, retired)
@@ -557,8 +580,10 @@ class CollectionStore:
         expression = "embedding::text" if self.store.is_postgres else "embedding"
         versions = {}
         for row in connection.execute(
-            f"SELECT tenant,id,document,metadata,{expression} AS embedding,embedding_dimensions,sparse_embedding,created_at "
-            "FROM rag_collection_versions",
+            Template(
+                "SELECT tenant,id,document,metadata,$expression AS "
+                "embedding,embedding_dimensions,sparse_embedding,created_at FROM rag_collection_versions"
+            ).substitute(expression=expression),
         ):
             item = dict(row)
             if item["document"] is not None:

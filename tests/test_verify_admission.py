@@ -1,5 +1,11 @@
 """Gate accounting fixtures verify failure visibility, never model quality."""
 import copy
+import json
+
+import pytest
+
+from scripts.verify_admission_runtime import (CALIBRATION, FROZEN_SHA256, HOLDOUT, REGRESSION,
+                                              ROOT, audit_recorded)
 
 from rags.verify_admission import correctness_gates, exit_status, quality_gates, summarize_gates
 
@@ -49,3 +55,27 @@ def test_contract_gate_rejects_refused_citations_and_generation_mode_disagreemen
     regression["generate_false"]["hybrid"]["measurements"] = [invalid]
     result = summarize_gates(correctness_gates(regression))
     assert result["failures"] == ["generate_false_hybrid_typed_outcomes", "hybrid_generation_mode_consistency"]
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("experiment", ["search", "joint", "ranked"])
+def test_reader_verification_is_reproducible_from_frozen_records(experiment):
+    from rags.semantic_rank import PROMPT_SHA
+
+    hashes = {name: FROZEN_SHA256[name] for name in (CALIBRATION, HOLDOUT, REGRESSION)} | {
+        "examples/admission_calibration_joint_v1.json": "b871d53ffea43b7ef2bf02a3a154104264d9ea3aa406e1cf5975132935803496",
+        "profiles/admission-qwen-search-v1.json": "db7298ee392d89936b21a19398bc3e200cd6d89e0355805f14333fa552ddab9b",
+        "profiles/admission-qwen-joint-v1.json": "4f5fbecaba70969c41ae1e3262d3d08fcf9ff945c810262e7650d6371a8fe12c",
+        "reports/admission-verification-qwen-search-v1.json": "dacdc9e198fe6427c08be1d9651cd779ffc630e53365e957099b6600c59b6839",
+        "reports/admission-verification-qwen-joint-v1.json": "a38293ee0c2bd72968787853adc990ec1c667b615c76877c3d68775b49a07c11",
+        "reports/admission-verification-qwen-ranked-v1.json": "1b499f53f54f97dca5d1f360c9a139806ff40c3286f99a9139c75de8fb392699",
+    }
+    profile = "search" if experiment == "search" else "joint"
+    calibration = CALIBRATION if profile == "search" else "examples/admission_calibration_joint_v1.json"
+    report = f"reports/admission-verification-qwen-{experiment}-v1.json"
+    _, _, results = audit_recorded(profile_path=f"profiles/admission-qwen-{profile}-v1.json",
+                                   report_path=report, hashes=hashes, calibration_path=calibration)
+    assert results["correctness"]["passed_count"] == 21
+    if experiment == "ranked":
+        assert json.loads((ROOT / report).read_text())["hybrid_rerank"] == {
+            "ranker": "qwen-listwise-v1", "prompt_sha256": PROMPT_SHA}

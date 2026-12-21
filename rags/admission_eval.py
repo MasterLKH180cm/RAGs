@@ -38,6 +38,8 @@ def score_cases(dataset: dict, scorer, *, progress=None) -> list[dict]:
                      "category": case["category"], "score": max(result.scores),
                      "passage_scores": list(result.scores), "truncated_passages": len(result.truncated_indices),
                      "original_pair_tokens": list(result.original_pair_tokens)})
+        if getattr(scorer, "identity", {}).get("aggregation") == "ordered_sources_single_window_v1":
+            rows[-1]["joint_score"] = rows[-1].pop("passage_scores")[0]
         if progress:
             progress(len(rows), len(dataset["cases"]))
     return rows
@@ -98,8 +100,8 @@ def build_profile(dataset: dict, scorer, rows: list[dict]) -> dict:
         raise ValueError("Only the calibration split can choose a threshold")
     threshold, metrics = choose_threshold(rows)
     objective = OBJECTIVE
-    from rags.answerability import GROUNDED_TASK
-    if scorer.identity.get("prompt_sha256") == GROUNDED_TASK.digest:
+    from rags.answerability import MIDPOINT_TASKS
+    if scorer.identity.get("prompt_sha256") in MIDPOINT_TASKS:
         objective = MIDPOINT_OBJECTIVE
         threshold = gap_midpoint(rows, threshold)
     profile = {"schema_version": PROFILE_SCHEMA, "scorer": scorer.identity, "threshold": threshold,
@@ -145,7 +147,8 @@ def main() -> None:
     parser.add_argument("--profile", required=True, help="New output profile for calibration, frozen input for evaluation")
     parser.add_argument("--report", required=True)
     parser.add_argument("--cache-dir", default=None)
-    parser.add_argument("--scorer", choices=["bge", "qwen", "qwen-grounded"], default="bge", help="Calibration scorer; evaluation dispatches from the frozen profile")
+    parser.add_argument("--offline", action="store_true", help="Require cached model files during calibration")
+    parser.add_argument("--scorer", choices=["bge", "qwen", "qwen-grounded", "qwen-search", "qwen-joint"], default="bge", help="Calibration scorer; evaluation dispatches from the frozen profile")
     parser.add_argument("--enforce-quality", action="store_true",
                         help="For evaluate, write the report and exit 2 if a frozen holdout target failed")
     args = parser.parse_args()
@@ -161,14 +164,14 @@ def main() -> None:
     if Path(args.report).exists() or (args.action == "calibrate" and Path(args.profile).exists()):
         parser.error("Refusing to overwrite an existing profile or report")
     profile = load_profile(args.profile) if args.action == "evaluate" else None
-    use_qwen = args.scorer in {"qwen", "qwen-grounded"} if profile is None else profile["scorer"]["model"] == "Qwen/Qwen3-1.7B"
+    use_qwen = args.scorer in {"qwen", "qwen-grounded", "qwen-search", "qwen-joint"} if profile is None else profile["scorer"]["model"] == "Qwen/Qwen3-1.7B"
     if use_qwen:
-        from rags.answerability import AnswerabilityScorer, GROUNDED_TASK, LEGACY_TASK
+        from rags.answerability import AnswerabilityScorer, GROUNDED_TASK, JOINT_TASK, LEGACY_TASK, SEARCH_TASK
         prompt = (profile["scorer"]["prompt_sha256"] if profile else
-                  (GROUNDED_TASK if args.scorer == "qwen-grounded" else LEGACY_TASK).digest)
-        scorer = AnswerabilityScorer(args.cache_dir, allow_download=args.action == "calibrate", prompt_sha256=prompt)
+                  {"qwen-joint": JOINT_TASK, "qwen-search": SEARCH_TASK, "qwen-grounded": GROUNDED_TASK, "qwen": LEGACY_TASK}[args.scorer].digest)
+        scorer = AnswerabilityScorer(args.cache_dir, allow_download=args.action == "calibrate" and not args.offline, prompt_sha256=prompt)
     else:
-        scorer = CrossEncoderScorer(args.cache_dir, allow_download=args.action == "calibrate")
+        scorer = CrossEncoderScorer(args.cache_dir, allow_download=args.action == "calibrate" and not args.offline)
     if profile:
         scorer.verify(profile)
     rows = score_cases(dataset, scorer)

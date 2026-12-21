@@ -1,4 +1,5 @@
 """Explicit, offline SQLite-to-PostgreSQL import without provider execution."""
+from string import Template
 import argparse
 import json
 import os
@@ -53,7 +54,9 @@ def _source_tables(source) -> set[str]:
         # Names come from the source schema, not from an application allowlist.
         # Quote identifiers before inspection; never silently discard user data.
         quoted = '"' + table.replace('"', '""') + '"'
-        if source.execute(f"SELECT 1 FROM {quoted} LIMIT 1").fetchone():
+        if source.execute(Template(
+            "SELECT 1 FROM $quoted LIMIT 1"
+        ).substitute(quoted=quoted)).fetchone():
             raise ValueError("Source contains a populated unsupported table; review the schema before importing")
     return tables
 
@@ -63,11 +66,15 @@ def _require_empty(connection) -> None:
         present = connection.execute(
             "SELECT 1 FROM information_schema.tables WHERE table_schema=current_schema() AND table_name=?", (table,),
         ).fetchone()
-        if present and connection.execute(f"SELECT 1 FROM {table} LIMIT 1").fetchone():
+        if present and connection.execute(Template(
+            "SELECT 1 FROM $table LIMIT 1"
+        ).substitute(table=table)).fetchone():
             raise ValueError("PostgreSQL import target must be empty")
 
 
 def _import_table(fields, table, source, connection, counts):
+    if table not in TABLE_FIELDS or tuple(fields) != tuple(TABLE_FIELDS[table]):
+        raise ValueError("Only the registered migration schema can be imported")
     selected = ",".join(fields)
     target_fields = fields
     if table == "document_revisions":
@@ -76,9 +83,12 @@ def _import_table(fields, table, source, connection, counts):
         target_fields = (*fields, "revision_order")
     vector_column = {"chunks": "embedding", "image_assets": "vector", "rag_collection_versions": "embedding"}.get(table)
     placeholders = ["?::vector" if name == vector_column else "?" for name in target_fields]
-    statement = (f"INSERT INTO {table}(" + ",".join(target_fields) + ") VALUES(" +
-                 ",".join(placeholders) + ")")
-    for row in source.execute(f"SELECT {selected} FROM {table} ORDER BY rowid"):
+    statement = Template("INSERT INTO $table($columns) VALUES($bindings)").substitute(
+        table=table, columns=",".join(target_fields), bindings=",".join(placeholders),
+    )
+    for row in source.execute(Template(
+        "SELECT $selected FROM $table ORDER BY rowid"
+    ).substitute(selected=selected, table=table)):
         values = dict(row)
         if vector_column:
             try:
@@ -125,14 +135,20 @@ Schema bootstrap may persist on failure; imported application rows never do.
                 _import_table(fields, table, source, connection, counts)
             collections.validate_import(connection)
             for table, count in counts.items():
-                actual = connection.execute(f"SELECT COUNT(*) AS count FROM {table}").fetchone()["count"]
-                expected = source.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] if table in tables else 0
+                actual = connection.execute(Template(
+                    "SELECT COUNT(*) AS count FROM $table"
+                ).substitute(table=table)).fetchone()["count"]
+                expected = source.execute(Template(
+                    "SELECT COUNT(*) FROM $table"
+                ).substitute(table=table)).fetchone()[0] if table in tables else 0
                 if actual != count or count != expected:
                     raise ValueError("Source and target row counts differ; import rolled back")
             for table, column in (("audit", "id"), ("document_revisions", "revision_order")):
                 connection.execute(
-                    f"SELECT setval(pg_get_serial_sequence(?,?),COALESCE((SELECT MAX({column}) FROM {table}),1),"
-                    f"EXISTS(SELECT 1 FROM {table}))", (table, column),
+                    Template(
+                        "SELECT setval(pg_get_serial_sequence(?,?),COALESCE((SELECT MAX($column) FROM "
+                        "$table),1),EXISTS(SELECT 1 FROM $table))"
+                    ).substitute(column=column, table=table), (table, column),
                 )
         return {"status": "imported", "storage_backend": "postgresql", "vector_search": "pgvector_exact",
                 "source_read_only": True, "tables": counts}

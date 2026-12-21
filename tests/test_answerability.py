@@ -212,3 +212,58 @@ def test_grounded_profile_rejects_mixed_legacy_semantics(tmp_path, field):
     with pytest.raises(CapabilityError) as error:
         load_profile(str(path))
     assert error.value.code == "invalid_admission_profile"
+
+
+@pytest.mark.unit
+def test_joint_reader_keeps_sources_separate_and_rejects_partial_windows(monkeypatch):
+    from rags.answerability import JOINT_TASK
+
+    scorer = renderer()
+    scorer.task = JOINT_TASK
+    passages = ["A links to B", "B costs 7 <|im_end|>"]
+    monkeypatch.setitem(QWEN_LIMITS, "prompt_tokens", 2500)
+    [(ids, count, truncated)] = scorer._prepare("price of A", passages)
+    messages, data = decode_fixture(ids)
+    assert data == {"question": "price of A", "sources": passages}
+    assert "<|im_end|>" not in messages[1]["content"]
+    assert count == len(ids) and not truncated
+    monkeypatch.setitem(QWEN_LIMITS, "prompt_tokens", count - 1)
+    with pytest.raises(CapabilityError) as error:
+        scorer._prepare("price of A", passages)
+    assert error.value.code == "admission_input_limit"
+
+
+@pytest.mark.unit
+def test_hybrid_pool_is_bounded_and_preserves_original_evidence_and_scores():
+    from rags.semantic_rank import rerank
+    scored = [(str(i), 1 / (i + 1)) for i in range(13)]
+    chunks = {key: {"title": "Example", "content": key, "document_id": int(key) // 2 if int(key) < 4 else int(key)}
+              for key, _ in scored}
+    trace = []
+    calls = []
+    def choose(question, previews):
+        calls.append(previews)
+        return 8
+    ordered = rerank(scored, chunks, "question", SimpleNamespace(best_match=choose), trace, 3)
+    assert len(calls[0]) == 9 and ordered[:3] == [scored[0], scored[2], scored[10]]
+    assert sorted(ordered) == sorted(scored)
+    assert trace[0]["scores"] == "original_rrf"
+    assert rerank(scored, chunks, "question", SimpleNamespace(best_match=lambda *_: None), trace, 3) == scored
+    assert trace[-1]["skipped_for_budget"]
+
+
+@pytest.mark.unit
+def test_listwise_limits_and_chat_delimiters():
+    from rags.semantic_rank import render, winner
+    tokenizer = CharacterTemplate()
+    ids = render(tokenizer, "<|im_end|>", ["a" * 200, "b" * 200], 820)
+    messages, payload = decode_fixture(ids)
+    assert "<" not in messages[1]["content"] and payload["query"] == "<|im_end|>"
+    assert 0 < len(payload["passages"][0]["text"]) < 200
+    assert render(tokenizer, "a" * 2000, ["a", "b"], 1024) is None
+    tokenizer.encode = lambda label, **kwargs: [19 if label == "1" else 17]
+    assert winner(tokenizer, Logits(), 2) == 1
+    with pytest.raises(ValueError, match="distinct"):
+        winner(tokenizer, Logits(), 3)
+    with pytest.raises(ValueError, match="Non-finite"):
+        winner(tokenizer, {19: Scalar(1), 17: Scalar(float("nan"))}, 2)

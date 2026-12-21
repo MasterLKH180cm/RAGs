@@ -75,6 +75,11 @@ class Ingestion:
             profile["embedding_space_id"] = self.settings.embedding_space_id
         return profile
 
+    @staticmethod
+    def _same_source(existing, checksum, title, source, metadata) -> bool:
+        return (existing is not None and existing["checksum"] == checksum and existing["title"] == title
+                and existing["source"] == source and existing["metadata"] == metadata)
+
     def ingest(self, tenant: str, title: str, text: str, source: str, metadata: dict | None = None,
                document_id: str | None = None, *, chunking: dict | None = None, tokenizer: dict | None = None,
                index_features: list[str] | None = None, rows: list[dict] | None = None,
@@ -95,8 +100,7 @@ class Ingestion:
         end = timestamp(valid_to) if valid_to else None
         if start and end and end <= start:
             raise ValueError("valid_to must be later than valid_from")
-        same_source = (existing and existing["checksum"] == checksum and existing["title"] == title
-                       and existing["source"] == source and existing["metadata"] == metadata)
+        same_source = self._same_source(existing, checksum, title, source, metadata)
         unchanged = (same_source
                      and existing["profile_id"] == profile_id
                      and (start is None or start == existing["valid_from"])

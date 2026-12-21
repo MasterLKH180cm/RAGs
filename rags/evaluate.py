@@ -204,6 +204,39 @@ def _score_answer(generate, result, case, exact, f1s):
             f1s.append(f1)
 
 
+def _evidence_decision(result, case, relevant, raw_found, found):
+    outcome = result.get("outcome")
+    if outcome not in {"success", "insufficient_evidence"}:
+        raise ValueError("Query result lacks a valid typed evidence outcome")
+    language = case.get("language") or ("zh" if re.search(r"[\u3400-\u9fff]", case["question"]) else "en")
+    diagnostic = reference_diagnostics(relevant, raw_found, found, outcome=outcome,
+                                       refusal_reason=result["refusal_reason"])
+    return {"outcome": outcome, "unanswerable": bool(case.get("unanswerable")),
+                      "language": language, "category": case.get("category", "unspecified"),
+                      "reference_diagnostics": diagnostic}
+
+
+def _decision_metrics(decisions):
+    def grouped(field):
+        groups = {}
+        for row in decisions:
+            groups.setdefault(row[field], []).append(row)
+        return {key: refusal_metrics(groups[key]) for key in sorted(groups)}
+
+    summary = refusal_metrics(decisions)
+    summary.pop("cases", None)
+    return {**summary, "reference_diagnostics": reference_diagnostic_summary(decisions),
+            "refusal_by_language": grouped("language"), "refusal_by_category": grouped("category")}
+
+
+def _measurement_status(selected, completed, errors):
+    if not selected:
+        return "not_applicable"
+    if not completed:
+        return "unavailable"
+    return "partial" if errors else "available"
+
+
 def _evaluate_mode(cases, mode, service, k, generate, admission, progress, reports, admission_profile):
     selected_cases = [c for c in cases if not c.get("modes") or mode in c["modes"]]
     admitted_ranking, raw_ranking, decisions, latency, exact, f1s = [], [], [], [], [], []
@@ -228,15 +261,8 @@ def _evaluate_mode(cases, mode, service, k, generate, admission, progress, repor
         if relevant:
             admitted_ranking.append(retrieval_metrics(found, relevant, k))
             raw_ranking.append(retrieval_metrics(raw_found, relevant, k))
-        outcome = result.get("outcome")
-        if outcome not in {"success", "insufficient_evidence"}:
-            raise ValueError("Query result lacks a valid typed evidence outcome")
-        language = case.get("language") or ("zh" if re.search(r"[\u3400-\u9fff]", case["question"]) else "en")
-        diagnostic = reference_diagnostics(relevant, raw_found, found, outcome=outcome,
-                                           refusal_reason=result["refusal_reason"])
-        decisions.append({"outcome": outcome, "unanswerable": bool(case.get("unanswerable")),
-                          "language": language, "category": case.get("category", "unspecified"),
-                          "reference_diagnostics": diagnostic})
+        decision = _evidence_decision(result, case, relevant, raw_found, found)
+        decisions.append(decision)
         valid, total = _validate_citations(case, service, result, citations)
         valid_citations += valid
         all_citations += total
@@ -247,10 +273,10 @@ def _evaluate_mode(cases, mode, service, k, generate, admission, progress, repor
             temporal_checks.append(any(case["expected_text"] in c["text"] for c in citations))
         _score_answer(generate, result, case, exact, f1s)
         measurements.append({"id": case.get("id"), "category": case.get("category", "unspecified"),
-                             "language": language, "raw_candidate_document_ids": raw_found,
+                             "language": decision["language"], "raw_candidate_document_ids": raw_found,
                              "retrieved_document_ids": found, "mode_used": result["mode_used"],
-                             "reference_diagnostics": diagnostic,
-                             "outcome": outcome, "refusal_reason": result["refusal_reason"],
+                             "reference_diagnostics": decision["reference_diagnostics"],
+                             "outcome": decision["outcome"], "refusal_reason": result["refusal_reason"],
                              "supported": result["supported"], "admission": result["admission"],
                              "returned_citation_count": len(citations), "answer_is_null": result["answer"] is None,
                              "budget": result.get("budget"), "usage": result.get("usage")})
@@ -259,8 +285,7 @@ def _evaluate_mode(cases, mode, service, k, generate, admission, progress, repor
     def mean(values):
         return round(statistics.mean(values), 4) if values else None
     reports[mode] = {
-        "status": ("not_applicable" if not selected_cases else "available" if latency and not errors
-                   else "partial" if latency else "unavailable"),
+        "status": _measurement_status(selected_cases, latency, errors),
         "cases": len(selected_cases), "evaluated_cases": len(latency), "k": k,
         **mean_metrics(admitted_ranking), "raw_candidates": mean_metrics(raw_ranking),
         "admitted_evidence": mean_metrics(admitted_ranking), "ranking_cases": len(admitted_ranking),
@@ -276,12 +301,7 @@ def _evaluate_mode(cases, mode, service, k, generate, admission, progress, repor
         "structured_exact_accuracy": mean(structured_checks),
         "temporal_source_accuracy": mean(temporal_checks),
         "structured_cases": len(structured_checks), "temporal_cases": len(temporal_checks),
-        **{key: value for key, value in refusal_metrics(decisions).items() if key != "cases"},
-        "reference_diagnostics": reference_diagnostic_summary(decisions),
-        "refusal_by_language": {lang: refusal_metrics([d for d in decisions if d["language"] == lang])
-                                for lang in sorted({d["language"] for d in decisions})},
-        "refusal_by_category": {category: refusal_metrics([d for d in decisions if d["category"] == category])
-                                for category in sorted({d["category"] for d in decisions})},
+        **_decision_metrics(decisions),
         "language_assignment": "dataset label, otherwise presence of Han characters",
         "provider_tokens": None, "estimated_cost_usd": None,
         "usage_reason": "Hash/extractive evaluation with optional explicit local admission; no paid provider usage",
@@ -292,7 +312,7 @@ def _evaluate_mode(cases, mode, service, k, generate, admission, progress, repor
 
 
 def run(dataset: dict, modes: list[str], k: int = 5, *, generate: bool = False,
-        admission_profile: str | None = None, progress=None, admission: EvidenceAdmission | None = None) -> dict:
+        admission_profile: str | None = None, hybrid_rerank: bool = False, progress=None, admission: EvidenceAdmission | None = None) -> dict:
     if admission is not None and admission_profile:
         raise ValueError("Choose either a profile path or an evaluator-supplied admission policy")
     documents, cases = dataset["documents"], dataset["cases"]
@@ -306,7 +326,7 @@ def run(dataset: dict, modes: list[str], k: int = 5, *, generate: bool = False,
                             openai_base_url="https://api.openai.com/v1", embedding_model="text-embedding-3-small",
                             chat_model="", anthropic_key="", anthropic_model="",
                             admission_policy="calibrated_required" if admission_profile else "compatibility",
-                            admission_profile=admission_profile)
+                            admission_profile=admission_profile, hybrid_rerank=hybrid_rerank)
         service = RAGService(Store(settings.db_path), Providers(settings))
         if admission is not None:
             service.admission = admission

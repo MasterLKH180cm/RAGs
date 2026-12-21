@@ -47,13 +47,13 @@ def require(condition: bool, message: str) -> None:
 
 
 def audit_recorded(root: Path = ROOT, *, profile_path: str = PROFILE, report_path: str = RECORDED,
-                   hashes: dict = FROZEN_SHA256) -> tuple[dict, dict, dict]:
+                   hashes: dict = FROZEN_SHA256, calibration_path: str = CALIBRATION) -> tuple[dict, dict, dict]:
     """Recompute recorded gates without making any new model-quality claim."""
     for name, expected in hashes.items():
         require(hashlib.sha256((root / name).read_bytes()).hexdigest() == expected,
                 "Frozen evidence changed: " + name)
     profile = load_profile(str(root / profile_path))
-    calibration, holdout = (read_dataset(str(root / name)) for name in (CALIBRATION, HOLDOUT))
+    calibration, holdout = (read_dataset(str(root / name)) for name in (calibration_path, HOLDOUT))
     require(calibration["split"] == "calibration" and holdout["split"] == "holdout", "Unexpected data split")
     require(profile["calibration"]["cases_digest"] == canonical_digest(calibration["cases"]),
             "Calibration/profile identity mismatch")
@@ -87,7 +87,7 @@ def audit_recorded(root: Path = ROOT, *, profile_path: str = PROFILE, report_pat
     return profile, calibration, {
         "report_path": report_path, "report_sha256": hashes[report_path], "measured_at": report["measured_at"],
         "profile_id": profile["profile_id"], "dataset_file_sha256": {name: hashes[name]
-                                                                       for name in (CALIBRATION, HOLDOUT, REGRESSION)},
+                                                                       for name in (calibration_path, HOLDOUT, REGRESSION)},
         "correctness": correctness, "quality": quality, "promotion_status": report["promotion_status"],
         "scope": "Historical complete local measurement; gates recomputed from recorded values, no fresh quality inference",
     }

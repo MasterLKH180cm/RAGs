@@ -51,7 +51,7 @@ def _encoder(directory, *, specials=False):
 
 
 @pytest.fixture
-def actual_encoder(tmp_path, require_sentence_runtime):
+def actual_encoder(tmp_path):
     return _encoder(tmp_path / "tiny-transformer")
 
 
