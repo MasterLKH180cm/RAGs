@@ -35,7 +35,7 @@ class EmbeddingProfile:
     token_limit: int | None = None
     space_id: str = ""
 
-    def __post_init__(self):
+    def _validate_encoder(self):
         if (not isinstance(self.provider, str) or self.provider not in PROVIDERS
                 or not isinstance(self.model, str) or not self.model or len(self.model) > 150
                 or any(ord(c) <= 32 or ord(c) == 127 for c in self.model)):
@@ -53,6 +53,8 @@ class EmbeddingProfile:
             raise ValueError("Embedding dimensions must be an integer from 1 to 4096")
         if self.provider in {"local", "fastembed", "router"} and self.dimensions is not None:
             raise ValueError("This embedding adapter does not accept dimension overrides")
+
+    def _validate_tokenizer(self):
         for prefix in (self.query_prefix, self.document_prefix):
             if not isinstance(prefix, str) or len(prefix) > 1024 or "\x00" in prefix:
                 raise ValueError("Embedding input prefixes must be bounded text")
@@ -73,6 +75,8 @@ class EmbeddingProfile:
             if type(self.token_limit) is not int or not 1 <= self.token_limit <= 100_000:
                 raise ValueError("Embedding token limit must be an integer from 1 to 100000")
             object.__setattr__(self, "tokenizer", dict(self.tokenizer))
+
+    def _validate_endpoint(self):
         validate_model_auth_mode(self.auth_mode)
         if self.base_url is not None:
             if not isinstance(self.base_url, str) or not self.base_url or len(self.base_url) > 2048:
@@ -91,6 +95,11 @@ class EmbeddingProfile:
             object.__setattr__(self, "base_url", self.base_url.rstrip("/"))
         if self.base_url is not None and self.provider not in {"openai", "ollama"}:
             raise ValueError("Only direct HTTP embedding profiles accept an endpoint")
+
+    def __post_init__(self):
+        self._validate_encoder()
+        self._validate_tokenizer()
+        self._validate_endpoint()
         if self.api_key_env and not self.base_url:
             raise ValueError("A profile credential requires an explicit endpoint")
         if self.provider == "ollama" and self.base_url is None:

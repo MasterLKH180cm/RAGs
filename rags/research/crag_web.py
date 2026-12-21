@@ -158,6 +158,17 @@ async def public_addresses(host: str) -> list[str]:
     return [str(address) for address in sorted(addresses, key=lambda address: (address.version, int(address)))]
 
 
+def _check_read_headers(response):
+    if response.status_code != 200:
+        raise CapabilityError("external_source_failed", "CRAG external source did not return a successful bounded response", 502)
+    if response.headers.get("content-encoding", "identity").strip().lower() != "identity":
+        raise CapabilityError("external_source_failed", "Compressed CRAG external responses are not accepted", 502)
+    length = response.headers.get("content-length")
+    if length is not None and (not length.isascii() or not length.isdecimal()
+                               or len(length) > 20 or int(length) > MAX_RESPONSE_BYTES):
+        raise CapabilityError("external_source_failed", "CRAG external response has an invalid byte length", 502)
+
+
 async def _read(url: str, *, method: str, deadline: float, headers: dict | None = None,
                 content: bytes | None = None) -> tuple[bytes, str]:
     parsed = urlsplit(url)
@@ -175,14 +186,7 @@ async def _read(url: str, *, method: str, deadline: float, headers: dict | None 
         client.stream(method, target, headers=request_headers, content=content,
                       extensions={"sni_hostname": parsed.hostname}) as response,
     ):
-        if response.status_code != 200:
-            raise CapabilityError("external_source_failed", "CRAG external source did not return a successful bounded response", 502)
-        if response.headers.get("content-encoding", "identity").strip().lower() != "identity":
-            raise CapabilityError("external_source_failed", "Compressed CRAG external responses are not accepted", 502)
-        length = response.headers.get("content-length")
-        if length is not None and (not length.isascii() or not length.isdecimal()
-                                   or len(length) > 20 or int(length) > MAX_RESPONSE_BYTES):
-            raise CapabilityError("external_source_failed", "CRAG external response has an invalid byte length", 502)
+        _check_read_headers(response)
         body = bytearray()
         if response.is_stream_consumed:
             if len(response.content) > MAX_RESPONSE_BYTES:
@@ -276,6 +280,35 @@ def extract_text(raw: bytes, content_type: str, maximum: int) -> tuple[str, str]
     return title, text
 
 
+def _result_urls(media, raw, requested):
+    if media.split(";", 1)[0].strip().lower() != "application/json":
+        raise CapabilityError("external_source_failed", "CRAG search did not return JSON media", 502)
+    try:
+        body = strict_json(raw)
+        organic = body.get("organic") if isinstance(body, dict) else None
+        if (not isinstance(organic, list) or len(organic) > MAX_SOURCES
+                or any(not isinstance(row, dict) or not isinstance(row.get("link"), str) for row in organic)):
+            raise ValueError("Invalid search results")
+    except (ValueError, TypeError, RecursionError):
+        raise CapabilityError("external_source_failed", "CRAG search returned invalid bounded results", 502) from None
+    return list(dict.fromkeys(validate_url(row["link"], requested) for row in organic))
+
+
+async def _fetch_sources(urls, deadline, namespace):
+    results, size = [], 0
+    for url in urls:
+        remaining = MAX_TOTAL_TEXT_BYTES - size
+        if remaining <= 0:
+            break
+        raw, content_type = await _read(url, method="GET", deadline=deadline)
+        title, text = extract_text(raw, content_type, min(MAX_TEXT_BYTES, remaining))
+        size += len(text.encode("utf-8"))
+        digest = hashlib.sha256(text.encode("utf-8")).hexdigest()
+        results.append({"id": external_source_id(namespace, url, digest), "url": url, "title": title,
+                        "text": text, "content_sha256": digest, "fetched_at": datetime.now(UTC).isoformat()})
+    return results
+
+
 async def acquire_async(question: str, namespace: str, hosts: list[str], provider_bridge) -> list[dict]:
     requested = _authorized_hosts(hosts)
     if (not isinstance(question, str) or not 1 <= len(question) <= 2000 or not question.strip()
@@ -310,29 +343,8 @@ async def acquire_async(question: str, namespace: str, hosts: list[str], provide
             raw, media = await _read(SEARCH_URL, method="POST", deadline=deadline,
                                     headers={"X-API-KEY": credential, "Content-Type": "application/json", "Accept": "application/json"},
                                     content=payload)
-            if media.split(";", 1)[0].strip().lower() != "application/json":
-                raise CapabilityError("external_source_failed", "CRAG search did not return JSON media", 502)
-            try:
-                body = strict_json(raw)
-                organic = body.get("organic") if isinstance(body, dict) else None
-                if (not isinstance(organic, list) or len(organic) > MAX_SOURCES
-                        or any(not isinstance(row, dict) or not isinstance(row.get("link"), str) for row in organic)):
-                    raise ValueError("Invalid search results")
-            except (ValueError, TypeError, RecursionError):
-                raise CapabilityError("external_source_failed", "CRAG search returned invalid bounded results", 502) from None
-            urls = list(dict.fromkeys(validate_url(row["link"], requested) for row in organic))
-            results, size = [], 0
-            for url in urls:
-                remaining = MAX_TOTAL_TEXT_BYTES - size
-                if remaining <= 0:
-                    break
-                raw, content_type = await _read(url, method="GET", deadline=deadline)
-                title, text = extract_text(raw, content_type, min(MAX_TEXT_BYTES, remaining))
-                size += len(text.encode("utf-8"))
-                digest = hashlib.sha256(text.encode("utf-8")).hexdigest()
-                results.append({"id": external_source_id(namespace, url, digest), "url": url, "title": title,
-                                "text": text, "content_sha256": digest, "fetched_at": datetime.now(UTC).isoformat()})
-            return results
+            urls = _result_urls(media, raw, requested)
+            return await _fetch_sources(urls, deadline, namespace)
     except CapabilityError:
         raise
     except TimeoutError:

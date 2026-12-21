@@ -71,6 +71,18 @@ def file_digest(path: Path) -> str:
     return digest.hexdigest()
 
 
+def _verify_libraries(directory):
+    for filename, digest in LIBRARY_HASHES.items():
+        artifact = directory / filename
+        if artifact.is_symlink() or not artifact.is_file() or file_digest(artifact) != digest:
+            raise ValueError("runtime")
+    # The loader's versioned dependencies resolve through these shipped links.
+    for short, target in (("libggml.so.1", "libggml.so.1.0.0"),
+                          ("libggml-base.so.1", "libggml-base.so.1.0.0")):
+        if (directory / short).resolve() != directory / target:
+            raise ValueError("runtime link")
+
+
 def verified_paths() -> tuple[Path, Path, int]:
     """Verify all executable artifacts before the first dlopen or model read."""
     model_value = os.getenv("RAGS_SELFRAG_MODEL_PATH", "")
@@ -88,15 +100,7 @@ def verified_paths() -> tuple[Path, Path, int]:
             raise ValueError("paths")
         if not model.is_file() or model.stat().st_size != MODEL_BYTES or file_digest(model) != MODEL_SHA256:
             raise ValueError("checkpoint")
-        for filename, digest in LIBRARY_HASHES.items():
-            artifact = directory / filename
-            if artifact.is_symlink() or not artifact.is_file() or file_digest(artifact) != digest:
-                raise ValueError("runtime")
-        # The loader's versioned dependencies resolve through these shipped links.
-        for short, target in (("libggml.so.1", "libggml.so.1.0.0"),
-                              ("libggml-base.so.1", "libggml-base.so.1.0.0")):
-            if (directory / short).resolve() != directory / target:
-                raise ValueError("runtime link")
+        _verify_libraries(directory)
     except (OSError, ValueError) as exc:
         raise CapabilityError("requires_backend", "Self-RAG checkpoint or pinned CPU runtime verification failed") from exc
     return model, directory, threads
@@ -168,6 +172,25 @@ class Generation:
 class SelfRagRuntime:
     """One CPU model and one sequence; no sampling, fallback or prompt truncation."""
 
+    def _load_cpu_backend(self, directory):
+        self._libraries = [C.CDLL(str(directory / "libggml-base.so.1.0.0"), mode=C.RTLD_GLOBAL)]
+        ggml = C.CDLL(str(directory / "libggml.so.1.0.0"), mode=C.RTLD_GLOBAL)
+        self._libraries.append(ggml)
+        candidates = []
+        for name in LIBRARY_HASHES:
+            if name.startswith("libggml-cpu-"):
+                library = C.CDLL(str(directory / name))
+                self._libraries.append(library)
+                score = _function(library, "ggml_backend_score", C.c_int, [])()
+                candidates.append((score, name))
+        score, name = max(candidates)
+        if score <= 0:
+            raise ValueError("CPU runtime unavailable")
+        backend = _function(ggml, "ggml_backend_load", C.c_void_p, [C.c_char_p])(os.fsencode(directory / name))
+        if not backend:
+            raise ValueError("CPU backend unavailable")
+        self.cpu_backend = name
+
     def __init__(self):
         self.model = self.context = None
         self.vocab = None
@@ -179,23 +202,7 @@ class SelfRagRuntime:
             raise CapabilityError("research_capacity", "Only one native Self-RAG model may run in this process", 429)
         self._locked = True
         try:
-            self._libraries = [C.CDLL(str(directory / "libggml-base.so.1.0.0"), mode=C.RTLD_GLOBAL)]
-            ggml = C.CDLL(str(directory / "libggml.so.1.0.0"), mode=C.RTLD_GLOBAL)
-            self._libraries.append(ggml)
-            candidates = []
-            for name in LIBRARY_HASHES:
-                if name.startswith("libggml-cpu-"):
-                    library = C.CDLL(str(directory / name))
-                    self._libraries.append(library)
-                    score = _function(library, "ggml_backend_score", C.c_int, [])()
-                    candidates.append((score, name))
-            score, name = max(candidates)
-            if score <= 0:
-                raise ValueError("CPU runtime unavailable")
-            backend = _function(ggml, "ggml_backend_load", C.c_void_p, [C.c_char_p])(os.fsencode(directory / name))
-            if not backend:
-                raise ValueError("CPU backend unavailable")
-            self.cpu_backend = name
+            self._load_cpu_backend(directory)
             self.lib = C.CDLL(str(directory / "libllama.so.1.0.0"))
             self._bind()
             self.lib.llama_backend_init()

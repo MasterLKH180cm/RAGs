@@ -28,6 +28,22 @@ class LocalArtifactTokenizer(_SpanTokenizer):
     unit = "model_tokens"
     count_kind = "exact_encoding"
 
+    def _load_huggingface(self, raw):
+        try:
+            from tokenizers import Tokenizer
+        except ImportError as exc:
+            raise ValueError("Hugging Face tokenizer requires the tokenizers extra: uv sync --extra tokenizers") from exc
+        try:
+            self._tokenizer = Tokenizer.from_str(raw.decode("utf-8", errors="strict"))
+            # A saved training/export configuration must never silently trim
+            # source text or charge padded tokens as the text's exact count.
+            self._tokenizer.no_truncation()
+            self._tokenizer.no_padding()
+            self._vocab_size = self._tokenizer.get_vocab_size(with_added_tokens=True)
+            self._version = version("tokenizers")
+        except Exception as exc:
+            raise ValueError("Invalid Hugging Face tokenizer.json artifact") from exc
+
     def __init__(self, config: TokenizerConfig):
         if config.backend not in {"huggingface", "sentencepiece"}:
             raise ValueError("Expected a local artifact tokenizer backend")
@@ -42,20 +58,7 @@ class LocalArtifactTokenizer(_SpanTokenizer):
         if config.sha256 is not None and config.sha256 != self._digest:
             raise ValueError("Registered tokenizer artifact digest mismatch")
         if self._backend == "huggingface":
-            try:
-                from tokenizers import Tokenizer
-            except ImportError as exc:
-                raise ValueError("Hugging Face tokenizer requires the tokenizers extra: uv sync --extra tokenizers") from exc
-            try:
-                self._tokenizer = Tokenizer.from_str(raw.decode("utf-8", errors="strict"))
-                # A saved training/export configuration must never silently trim
-                # source text or charge padded tokens as the text's exact count.
-                self._tokenizer.no_truncation()
-                self._tokenizer.no_padding()
-                self._vocab_size = self._tokenizer.get_vocab_size(with_added_tokens=True)
-                self._version = version("tokenizers")
-            except Exception as exc:
-                raise ValueError("Invalid Hugging Face tokenizer.json artifact") from exc
+            self._load_huggingface(raw)
         else:
             try:
                 import sentencepiece

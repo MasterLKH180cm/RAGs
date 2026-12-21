@@ -142,41 +142,34 @@ class CollectionService:
         finally:
             execution_deadline.reset(token)
 
-    def _dispatch(self, principal: Principal, operation: str, cid: str | None, request):
-        tenant = principal.tenant
-        if operation == "create":
-            if request.embedding is not None and request.embedding.mode == "profile":
-                selected = self._profile_service(request.embedding.profile_id)
-                return selected._create(tenant, request.model_copy(update={"embedding": None}))
-            return self._create(tenant, request)
-        if operation == "list":
-            if request.name is not None:
-                found = self.database.find_by_name(tenant, request.name)
-                rows = [found] if found is not None else []
-                return {"items": rows[request.offset:request.offset + request.limit], "total": len(rows),
-                        "limit": request.limit, "offset": request.offset}
-            return {"items": self.database.list(tenant, request.limit, request.offset),
-                    "total": self.database.collection_count(tenant), "limit": request.limit, "offset": request.offset}
-        if operation == "get":
-            return self.database.get(tenant, cid)
-        if operation == "modify":
-            return self.database.modify(tenant, cid, **request.model_dump())
-        if operation == "delete_collection":
-            return self.database.delete_collection(tenant, cid, expected_generation=request.expected_generation)
-        if operation == "fork":
-            return self.database.fork(tenant, cid, request.name, metadata=request.metadata,
-                                      expected_generation=request.expected_generation)
-        if operation in {"count", "indexing_status"}:
-            info = self.database.get(tenant, cid)
-            result = {"collection_id": cid, "generation": info["generation"], "count": info["record_count"]}
-            if operation == "indexing_status":
-                selected = self._service_for_info(info, required=False)
-                result.update(state="ready", consistency="transactional", record_count=info["record_count"],
-                              vector_count=info["record_count"], pending_operations=0,
-                              embedding=info["configuration"]["embedding"],
-                              text_query_profile_matches=selected is not None and selected._configured_matches(info),
-                              index="pgvector_exact" if self.store.is_postgres else "float32_cosine_exact")
-            return result
+    def _create_collection(self, request, tenant):
+        if request.embedding is not None and request.embedding.mode == "profile":
+            selected = self._profile_service(request.embedding.profile_id)
+            return selected._create(tenant, request.model_copy(update={"embedding": None}))
+        return self._create(tenant, request)
+
+    def _list_collections(self, request, tenant):
+        if request.name is not None:
+            found = self.database.find_by_name(tenant, request.name)
+            rows = [found] if found is not None else []
+            return {"items": rows[request.offset:request.offset + request.limit], "total": len(rows),
+                    "limit": request.limit, "offset": request.offset}
+        return {"items": self.database.list(tenant, request.limit, request.offset),
+                "total": self.database.collection_count(tenant), "limit": request.limit, "offset": request.offset}
+
+    def _collection_status(self, tenant, cid, operation):
+        info = self.database.get(tenant, cid)
+        result = {"collection_id": cid, "generation": info["generation"], "count": info["record_count"]}
+        if operation == "indexing_status":
+            selected = self._service_for_info(info, required=False)
+            result.update(state="ready", consistency="transactional", record_count=info["record_count"],
+                          vector_count=info["record_count"], pending_operations=0,
+                          embedding=info["configuration"]["embedding"],
+                          text_query_profile_matches=selected is not None and selected._configured_matches(info),
+                          index="pgvector_exact" if self.store.is_postgres else "float32_cosine_exact")
+        return result
+
+    def _dispatch_records(self, operation, tenant, cid, request, principal):
         if operation in {"add", "update", "upsert"}:
             return self._write(tenant, cid, operation, request)
         if operation == "get_records":
@@ -193,6 +186,30 @@ class CollectionService:
         if operation == "ask":
             return self._ask(principal, cid, request)
         raise _invalid()
+
+    def _dispatch_existing(self, operation, tenant, cid, request):
+        if operation == "get":
+            return self.database.get(tenant, cid)
+        if operation == "modify":
+            return self.database.modify(tenant, cid, **request.model_dump())
+        if operation == "delete_collection":
+            return self.database.delete_collection(tenant, cid, expected_generation=request.expected_generation)
+        if operation == "fork":
+            return self.database.fork(tenant, cid, request.name, metadata=request.metadata,
+                                      expected_generation=request.expected_generation)
+        if operation in {"count", "indexing_status"}:
+            return self._collection_status(tenant, cid, operation)
+        raise _invalid()
+
+    def _dispatch(self, principal: Principal, operation: str, cid: str | None, request):
+        tenant = principal.tenant
+        if operation == "create":
+            return self._create_collection(request, tenant)
+        if operation == "list":
+            return self._list_collections(request, tenant)
+        if operation in {"get", "modify", "delete_collection", "fork", "count", "indexing_status"}:
+            return self._dispatch_existing(operation, tenant, cid, request)
+        return self._dispatch_records(operation, tenant, cid, request, principal)
 
     def _profile_service(self, alias: str):
         # Authorization and tenant-scoped lookup happen in dispatch before this
@@ -251,6 +268,28 @@ class CollectionService:
         compile_filters(request.where, request.where_document,
                         allow_regex=self.settings.features.enabled("collections.regex"))
 
+    def _openai_counter(self):
+        self.settings.features.require("tokenizer.tiktoken")
+        name = self.settings.embedding_model
+        if self.settings.embedding_provider == "router":
+            resolved = self.provider.model_router.config.models.get(name, "")
+            name = resolved.removeprefix("openai/") if resolved.startswith("openai/") else ""
+        if name not in {"text-embedding-3-small", "text-embedding-3-large", "text-embedding-ada-002"}:
+            raise CapabilityError("requires_provider", "Configured model needs an explicit supported embedding token window; precomputed vectors remain available")
+        tokenizer = resolve_tokenizer({"backend": "tiktoken", "model": name})
+        count, maximum = lambda text, query=False: tokenizer.count(text), 8191
+        return count, maximum
+
+    @staticmethod
+    def _check_input_lengths(texts, count, query, maximum):
+        for text in texts:
+            remaining_timeout(30)
+            units = count(text, query=query)
+            if type(units) is not int or units < 0:
+                raise CapabilityError("invalid_embedding", "Embedding token counter returned an invalid value", 502)
+            if units > maximum:
+                raise CapabilityError("context_budget_exceeded", "Complete collection input exceeds the embedding token window", 422)
+
     def _preflight_embeddings(self, texts: list[str], *, query: bool = False) -> None:
         """Count every complete input before encoding any member of a batch."""
         if not texts:
@@ -282,22 +321,8 @@ class CollectionService:
             except ImportError as exc:
                 raise CapabilityError("requires_provider", "Configured embedding runtime is unavailable") from exc
         else:
-            self.settings.features.require("tokenizer.tiktoken")
-            name = self.settings.embedding_model
-            if self.settings.embedding_provider == "router":
-                resolved = self.provider.model_router.config.models.get(name, "")
-                name = resolved.removeprefix("openai/") if resolved.startswith("openai/") else ""
-            if name not in {"text-embedding-3-small", "text-embedding-3-large", "text-embedding-ada-002"}:
-                raise CapabilityError("requires_provider", "Configured model needs an explicit supported embedding token window; precomputed vectors remain available")
-            tokenizer = resolve_tokenizer({"backend": "tiktoken", "model": name})
-            count, maximum = lambda text, query=False: tokenizer.count(text), 8191
-        for text in texts:
-            remaining_timeout(30)
-            units = count(text, query=query)
-            if type(units) is not int or units < 0:
-                raise CapabilityError("invalid_embedding", "Embedding token counter returned an invalid value", 502)
-            if units > maximum:
-                raise CapabilityError("context_budget_exceeded", "Complete collection input exceeds the embedding token window", 422)
+            count, maximum = self._openai_counter()
+        self._check_input_lengths(texts, count, query, maximum)
 
     def _embed(self, text: str, *, query: bool = False) -> list[float]:
         remaining_timeout(30)
@@ -324,6 +349,38 @@ class CollectionService:
         if vector is not None and vector["space_id"] != info["configuration"]["sparse_space_id"]:
             raise CapabilityError("embedding_space_mismatch", "Sparse vector space does not match this collection", 409)
 
+    def _prepare_records(self, request, existing, info):
+        prepared, needs_embedding = [], []
+        for index, identifier in enumerate(request.ids):
+            old = existing.get(identifier, {})
+            document = request.documents[index] if request.documents is not None else old.get("document")
+            metadata = request.metadatas[index] if request.metadatas is not None else old.get("metadata", {})
+            sparse = request.sparse_embeddings[index] if request.sparse_embeddings is not None else old.get("sparse_embedding")
+            self._sparse_binding(info, sparse)
+            if request.embeddings is not None:
+                vector = request.embeddings[index]
+                self._vector_binding(info, vector, request.embedding_space_id)
+            elif old and (document is None or document == old["document"]):
+                vector = old["embedding"]
+            else:
+                if not document or not document.strip():
+                    raise _invalid("New records require nonempty text or an explicit vector")
+                if not self._configured_matches(info):
+                    raise CapabilityError("embedding_space_mismatch", "Text encoding requires this collection's configured embedding profile", 409)
+                vector = None
+                needs_embedding.append((index, document))
+            prepared.append({"id": identifier, "document": document, "metadata": metadata,
+                             "embedding": vector, "sparse_embedding": sparse})
+        return prepared, needs_embedding
+
+    def _check_write_constraints(self, mode, existing, request, info):
+        if mode == "add" and existing:
+            raise CapabilityError("collection_conflict", "At least one record already exists", 409)
+        if mode == "update" and len(existing) != len(request.ids):
+            raise CapabilityError("record_not_found", "At least one record does not exist", 404)
+        if info["record_count"] + len(set(request.ids) - set(existing)) > self.config.max_records:
+            raise CapabilityError("collection_limit_exceeded", "Collection record limit would be exceeded", 422)
+
     def _write(self, tenant: str, cid: str, mode: str, request: RecordBatch) -> dict:
         if len(request.ids) > self.config.max_batch:
             raise CapabilityError("collection_limit_exceeded", "Record batch exceeds the configured limit", 422)
@@ -347,33 +404,8 @@ class CollectionService:
             selected = self._service_for_info(info)
             if selected is not self:
                 return selected._write(tenant, cid, mode, request)
-        if mode == "add" and existing:
-            raise CapabilityError("collection_conflict", "At least one record already exists", 409)
-        if mode == "update" and len(existing) != len(request.ids):
-            raise CapabilityError("record_not_found", "At least one record does not exist", 404)
-        if info["record_count"] + len(set(request.ids) - set(existing)) > self.config.max_records:
-            raise CapabilityError("collection_limit_exceeded", "Collection record limit would be exceeded", 422)
-        prepared, needs_embedding = [], []
-        for index, identifier in enumerate(request.ids):
-            old = existing.get(identifier, {})
-            document = request.documents[index] if request.documents is not None else old.get("document")
-            metadata = request.metadatas[index] if request.metadatas is not None else old.get("metadata", {})
-            sparse = request.sparse_embeddings[index] if request.sparse_embeddings is not None else old.get("sparse_embedding")
-            self._sparse_binding(info, sparse)
-            if request.embeddings is not None:
-                vector = request.embeddings[index]
-                self._vector_binding(info, vector, request.embedding_space_id)
-            elif old and (document is None or document == old["document"]):
-                vector = old["embedding"]
-            else:
-                if not document or not document.strip():
-                    raise _invalid("New records require nonempty text or an explicit vector")
-                if not self._configured_matches(info):
-                    raise CapabilityError("embedding_space_mismatch", "Text encoding requires this collection's configured embedding profile", 409)
-                vector = None
-                needs_embedding.append((index, document))
-            prepared.append({"id": identifier, "document": document, "metadata": metadata,
-                             "embedding": vector, "sparse_embedding": sparse})
+        self._check_write_constraints(mode, existing, request, info)
+        prepared, needs_embedding = self._prepare_records(request, existing, info)
         self._preflight_embeddings([text for _, text in needs_embedding])
         self.provider.begin_usage()
         for index, text in needs_embedding:
@@ -427,6 +459,18 @@ class CollectionService:
         if request.query_sparse is not None:
             self._sparse_binding(info, request.query_sparse)
 
+    def _search_vectors(self, request, info):
+        cache, vectors = {}, []
+        for search in request.searches:
+            vector = search.query_embedding
+            if search.uses_dense and vector is None and info["record_count"]:
+                if search.query_text not in cache:
+                    cache[search.query_text] = self._embed(search.query_text, query=True)
+                vector = cache[search.query_text]
+                self._vector_binding(info, vector, info["configuration"]["embedding"]["space_id"])
+            vectors.append(vector)
+        return vectors
+
     def _search(self, tenant: str, cid: str, request: SearchBatch) -> tuple[dict, dict]:
         if len(request.searches) > self.config.max_queries:
             raise CapabilityError("collection_limit_exceeded", "Search batch exceeds the configured limit", 422)
@@ -443,15 +487,7 @@ class CollectionService:
                      if search.uses_dense and search.query_embedding is None and info["record_count"]]
         self._preflight_embeddings(to_encode, query=True)
         self.provider.begin_usage()
-        cache, vectors = {}, []
-        for search in request.searches:
-            vector = search.query_embedding
-            if search.uses_dense and vector is None and info["record_count"]:
-                if search.query_text not in cache:
-                    cache[search.query_text] = self._embed(search.query_text, query=True)
-                vector = cache[search.query_text]
-                self._vector_binding(info, vector, info["configuration"]["embedding"]["space_id"])
-            vectors.append(vector)
+        vectors = self._search_vectors(request, info)
         remaining_timeout(30)
         with self.database.read_snapshot(tenant, cid) as snapshot:
             current = snapshot.collection

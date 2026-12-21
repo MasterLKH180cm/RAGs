@@ -147,18 +147,23 @@ def _typed_group(value) -> tuple:
     raise _invalid_data()
 
 
-def _project(
-    snapshot, records: list[dict], fields: list[str], *,
-    scores: dict[str, float] | None = None, distances: dict[str, float] | None = None,
-) -> list[dict]:
-    if not set(fields) <= SEARCH_FIELDS:
-        raise _invalid_search()
+def _load_embeddings(fields, records, snapshot):
     embeddings = {}
     if "embedding" in fields and records:
         identifiers = [record["id"] for record in records]
         embeddings = snapshot.embeddings(identifiers)
         if set(embeddings) != set(identifiers):
             raise _invalid_data()
+    return embeddings
+
+
+def _project(
+    snapshot, records: list[dict], fields: list[str], *,
+    scores: dict[str, float] | None = None, distances: dict[str, float] | None = None,
+) -> list[dict]:
+    if not set(fields) <= SEARCH_FIELDS:
+        raise _invalid_search()
+    embeddings = _load_embeddings(fields, records, snapshot)
     result = []
     for record in records:
         item = {"id": record["id"], "version": record["version"]}
@@ -205,14 +210,7 @@ def execute_get(snapshot, request: GetRecords, *, deadline: float) -> dict:
     })
 
 
-def execute_search(
-    snapshot, search: SearchQuery, *, query_embedding: list[float] | None, deadline: float,
-) -> dict:
-    """Rank an already-authorized snapshot; this module never calls a provider."""
-    records = select_matching_records(
-        snapshot, search.where, search.where_document, search.ids, deadline=deadline,
-    )
-    lookup = {record["id"]: record for record in records}
+def _rank_dense(snapshot, records, search, query_embedding, lookup):
     distances = {}
     dense_ranking = []
     # An empty filtered snapshot has no vector distances to compute. In particular,
@@ -230,6 +228,31 @@ def execute_search(
                 raise _invalid_data()
             distances[identifier] = min(2.0, max(0.0, distance))
         dense_ranking = sorted(distances, key=lambda identifier: (distances[identifier], identifier))
+    return distances, dense_ranking
+
+
+def _diversify(search, ranked, lookup):
+    if search.group_by is not None:
+        counts: Counter = Counter()
+        diversified = []
+        for identifier, score in ranked:
+            group = _typed_group(lookup[identifier]["metadata"].get(search.group_by.field, _MISSING))
+            if counts[group] < search.group_by.max_per_group:
+                diversified.append((identifier, score))
+                counts[group] += 1
+        ranked = diversified
+    return ranked
+
+
+def execute_search(
+    snapshot, search: SearchQuery, *, query_embedding: list[float] | None, deadline: float,
+) -> dict:
+    """Rank an already-authorized snapshot; this module never calls a provider."""
+    records = select_matching_records(
+        snapshot, search.where, search.where_document, search.ids, deadline=deadline,
+    )
+    lookup = {record["id"]: record for record in records}
+    distances, dense_ranking = _rank_dense(snapshot, records, search, query_embedding, lookup)
     lexical_ranking = []
     sparse_scores = []
     if search.mode == "lexical" or search.uses_sparse:
@@ -253,15 +276,7 @@ def execute_search(
     else:
         raise _invalid_search()
     candidate_count = len(ranked)
-    if search.group_by is not None:
-        counts: Counter = Counter()
-        diversified = []
-        for identifier, score in ranked:
-            group = _typed_group(lookup[identifier]["metadata"].get(search.group_by.field, _MISSING))
-            if counts[group] < search.group_by.max_per_group:
-                diversified.append((identifier, score))
-                counts[group] += 1
-        ranked = diversified
+    ranked = _diversify(search, ranked, lookup)
     scores = dict(ranked)
     page = ranked[search.offset:search.offset + search.limit]
     return _bounded_result({

@@ -84,6 +84,55 @@ class ResearchFailure(Exception):
         super().__init__(code)
 
 
+def _model_secrets(generation, include_secret, embedding, config, allowed):
+    if generation in {"openai", "anthropic"}:
+        include_secret("RAGS_GENERATION_API_KEY")
+        if (os.getenv("RAGS_GENERATION_AUTH_MODE", "required") != "none"
+                and not any(os.getenv(k) for k in ("RAGS_GENERATION_API_KEY", "RAGS_GENERATION_API_KEY_FILE"))):
+            include_secret("OPENAI_API_KEY" if generation == "openai" else "ANTHROPIC_API_KEY")
+    if embedding in {"openai", "ollama"} and config.engine != "crag" and os.getenv("RAGS_EMBEDDING_AUTH_MODE", "required") != "none":
+        include_secret("RAGS_EMBEDDING_API_KEY")
+        if embedding == "openai" and not any(os.getenv(k) for k in ("RAGS_EMBEDDING_API_KEY", "RAGS_EMBEDDING_API_KEY_FILE")):
+            include_secret("OPENAI_API_KEY")
+    if generation == "router" or (embedding == "router" and config.engine != "crag"):
+        allowed.update({"RAGS_ROUTER_ENABLED", "RAGS_ROUTER_GATEWAY_URL", "RAGS_ROUTER_MODELS_JSON",
+                        "RAGS_ROUTER_MODEL_OPTIONS_JSON", "RAGS_ROUTER_ALLOW_HTTP", "RAGS_ROUTER_AUTH_MODE",
+                        "RAGS_ROUTER_CA_FILE", "RAGS_ROUTER_MAX_OUTPUT_TOKENS"})
+        include_secret("RAGS_ROUTER_API_KEY")
+
+
+def _provider_environment(allowed, config):
+    generation = os.getenv("RAGS_MODEL_PROVIDER", "extractive").lower()
+    embedding = os.getenv("RAGS_EMBEDDING_PROVIDER", "local").lower()
+
+    def include_secret(name):
+        allowed.update((name, name + "_FILE"))
+
+    if config.engine != "self_rag":
+        _model_secrets(generation, include_secret, embedding, config, allowed)
+    if config.engine == "self_rag":
+        allowed.update({"RAGS_SELFRAG_MODEL_PATH", "RAGS_SELFRAG_LLAMA_DIR", "RAGS_SELFRAG_THREADS"})
+    if config.engine == "crag":
+        allowed.add("RAGS_CRAG_MODEL_PATH")
+        if config.external_hosts:
+            include_secret("RAGS_CRAG_SEARCH_KEY")
+
+
+def _normalize_paths(environment):
+    for name in ("RAGS_MODEL_CACHE", "TIKTOKEN_CACHE_DIR"):
+        if environment.get(name):
+            environment[name] = str(Path(environment[name]).resolve())
+    for name in ("RAGS_EMBEDDING_TOKENIZER_JSON", "RAGS_GENERATION_TOKENIZER_JSON"):
+        if environment.get(name):
+            from rags.model_profiles import strict_json
+            from rags.tokenization import TokenizerConfig
+            config_value = strict_json(environment[name])
+            TokenizerConfig(**config_value)
+            if config_value.get("path") is not None:
+                config_value["path"] = str(Path(config_value["path"]).resolve())
+            environment[name] = json.dumps(config_value)
+
+
 def worker_environment(config: ResearchSettings) -> dict:
     # Only runtime setup and explicit provider settings cross into the child.
     # Caller credentials, other tenant keys and unrelated service secrets do not.
@@ -104,33 +153,7 @@ def worker_environment(config: ResearchSettings) -> dict:
         "RAGS_GENERATION_BASE_URL", "RAGS_GENERATION_MODEL",
         "RAGS_GENERATION_PROTOCOL", "RAGS_REASONING_EFFORT", "RAGS_GENERATION_AUTH_MODE",
     }
-    generation = os.getenv("RAGS_MODEL_PROVIDER", "extractive").lower()
-    embedding = os.getenv("RAGS_EMBEDDING_PROVIDER", "local").lower()
-
-    def include_secret(name):
-        allowed.update((name, name + "_FILE"))
-
-    if config.engine != "self_rag":
-        if generation in {"openai", "anthropic"}:
-            include_secret("RAGS_GENERATION_API_KEY")
-            if (os.getenv("RAGS_GENERATION_AUTH_MODE", "required") != "none"
-                    and not any(os.getenv(k) for k in ("RAGS_GENERATION_API_KEY", "RAGS_GENERATION_API_KEY_FILE"))):
-                include_secret("OPENAI_API_KEY" if generation == "openai" else "ANTHROPIC_API_KEY")
-        if embedding in {"openai", "ollama"} and config.engine != "crag" and os.getenv("RAGS_EMBEDDING_AUTH_MODE", "required") != "none":
-            include_secret("RAGS_EMBEDDING_API_KEY")
-            if embedding == "openai" and not any(os.getenv(k) for k in ("RAGS_EMBEDDING_API_KEY", "RAGS_EMBEDDING_API_KEY_FILE")):
-                include_secret("OPENAI_API_KEY")
-        if generation == "router" or (embedding == "router" and config.engine != "crag"):
-            allowed.update({"RAGS_ROUTER_ENABLED", "RAGS_ROUTER_GATEWAY_URL", "RAGS_ROUTER_MODELS_JSON",
-                            "RAGS_ROUTER_MODEL_OPTIONS_JSON", "RAGS_ROUTER_ALLOW_HTTP", "RAGS_ROUTER_AUTH_MODE",
-                            "RAGS_ROUTER_CA_FILE", "RAGS_ROUTER_MAX_OUTPUT_TOKENS"})
-            include_secret("RAGS_ROUTER_API_KEY")
-    if config.engine == "self_rag":
-        allowed.update({"RAGS_SELFRAG_MODEL_PATH", "RAGS_SELFRAG_LLAMA_DIR", "RAGS_SELFRAG_THREADS"})
-    if config.engine == "crag":
-        allowed.add("RAGS_CRAG_MODEL_PATH")
-        if config.external_hosts:
-            include_secret("RAGS_CRAG_SEARCH_KEY")
+    _provider_environment(allowed, config)
     environment = {key: value for key, value in os.environ.items() if key in allowed}
     environment.update(OMP_NUM_THREADS="2", OPENBLAS_NUM_THREADS="2", NUMBA_NUM_THREADS="2",
                        TOKENIZERS_PARALLELISM="false", PYTHONUNBUFFERED="1", PYTHONDONTWRITEBYTECODE="1",
@@ -149,18 +172,7 @@ def worker_environment(config: ResearchSettings) -> dict:
     if config.raptor_source:
         environment["RAGS_RAPTOR_SOURCE"] = config.raptor_source
         environment["PYTHONPATH"] = os.pathsep.join(filter(None, [config.raptor_source, environment.get("PYTHONPATH")]))
-    for name in ("RAGS_MODEL_CACHE", "TIKTOKEN_CACHE_DIR"):
-        if environment.get(name):
-            environment[name] = str(Path(environment[name]).resolve())
-    for name in ("RAGS_EMBEDDING_TOKENIZER_JSON", "RAGS_GENERATION_TOKENIZER_JSON"):
-        if environment.get(name):
-            from rags.model_profiles import strict_json
-            from rags.tokenization import TokenizerConfig
-            config_value = strict_json(environment[name])
-            TokenizerConfig(**config_value)
-            if config_value.get("path") is not None:
-                config_value["path"] = str(Path(config_value["path"]).resolve())
-            environment[name] = json.dumps(config_value)
+    _normalize_paths(environment)
     return environment
 
 
@@ -176,6 +188,25 @@ class ProcessRunner:
         self.environment = worker_environment(config)
         if config.work_dir:
             Path(config.work_dir).mkdir(parents=True, exist_ok=True)
+
+    @staticmethod
+    def _raise_worker_error(payload):
+        # Never return arbitrary subprocess/provider error text.
+        code = payload.get("error") if isinstance(payload, dict) else None
+        if code == "feature_disabled":
+            raise ResearchFailure(code, 403)
+        if code in {"requires_provider", "requires_dependency", "requires_source"}:
+            raise ResearchFailure(code, 503)
+        if code in {"requires_external_source", "requires_search_credentials"}:
+            raise ResearchFailure(code, 503)
+        if code == "external_source_forbidden":
+            raise ResearchFailure(code, 403)
+        if code == "external_source_timeout":
+            raise ResearchFailure(code, 504)
+        if code in {"context_budget_exceeded", "research_limit_exceeded", "insufficient_graph_evidence",
+                    "invalid_research_input"}:
+            raise ResearchFailure(code, 422)
+        raise ResearchFailure("upstream_failed", 502)
 
     async def run(self, request: ResearchRequest) -> dict:
         self.config.features.require(*strategy_features(request.engine))
@@ -193,22 +224,7 @@ class ProcessRunner:
                 raw = await asyncio.wait_for(self._exchange(child, encoded), timeout=self.config.timeout_seconds)
                 payload = json.loads(raw)
                 if child.returncode != 0:
-                    # Never return arbitrary subprocess/provider error text.
-                    code = payload.get("error") if isinstance(payload, dict) else None
-                    if code == "feature_disabled":
-                        raise ResearchFailure(code, 403)
-                    if code in {"requires_provider", "requires_dependency", "requires_source"}:
-                        raise ResearchFailure(code, 503)
-                    if code in {"requires_external_source", "requires_search_credentials"}:
-                        raise ResearchFailure(code, 503)
-                    if code == "external_source_forbidden":
-                        raise ResearchFailure(code, 403)
-                    if code == "external_source_timeout":
-                        raise ResearchFailure(code, 504)
-                    if code in {"context_budget_exceeded", "research_limit_exceeded", "insufficient_graph_evidence",
-                                "invalid_research_input"}:
-                        raise ResearchFailure(code, 422)
-                    raise ResearchFailure("upstream_failed", 502)
+                    self._raise_worker_error(payload)
                 return validate_result(payload, request)
             except TimeoutError as exc:
                 raise ResearchFailure("upstream_timeout", 504) from exc
@@ -249,13 +265,7 @@ class ProcessRunner:
             await asyncio.gather(writer, return_exceptions=True)
 
 
-def create_app(config: ResearchSettings | None = None, *, runner=None) -> FastAPI:
-    settings = config or ResearchSettings.from_env()
-    worker = runner or ProcessRunner(settings)
-    slots = asyncio.Semaphore(settings.concurrency)
-    app = FastAPI(title="RAGs research service", version="0.3.0", docs_url=None, redoc_url=None, openapi_url=None)
-    app.add_middleware(BodyLimitMiddleware, max_body_bytes=MAX_BODY_BYTES)
-
+def _install_error_handlers(app):
     @app.exception_handler(RequestValidationError)
     async def invalid_request(request, error):
         return JSONResponse(status_code=422, content={"detail": {"code": "invalid_request"}})
@@ -268,6 +278,34 @@ def create_app(config: ResearchSettings | None = None, *, runner=None) -> FastAP
     async def disabled_request(request, error):
         return JSONResponse(status_code=error.status_code, content={"detail": {"code": error.code, "reason": error.reason}})
 
+
+def _mount_retrieval(app, tenant, settings, slots, worker):
+    @app.post("/retrieve")
+    async def retrieve(body: ResearchRequest, namespace: str = Depends(tenant)):
+        if body.namespace != namespace:
+            raise HTTPException(403, detail={"code": "tenant_mismatch"})
+        if body.engine != settings.engine:
+            raise HTTPException(422, detail={"code": "engine_mismatch"})
+        settings.features.require(*strategy_features(body.engine))
+        authorize_external(settings, body)
+        if slots.locked():
+            raise HTTPException(429, detail={"code": "research_capacity"}, headers={"Retry-After": "1"})
+        async with slots:
+            result = await worker.run(body)
+        try:
+            return validate_result(result, body)
+        except (ValueError, TypeError) as exc:
+            raise ResearchFailure("invalid_worker_output", 502) from exc
+
+
+def create_app(config: ResearchSettings | None = None, *, runner=None) -> FastAPI:
+    settings = config or ResearchSettings.from_env()
+    worker = runner or ProcessRunner(settings)
+    slots = asyncio.Semaphore(settings.concurrency)
+    app = FastAPI(title="RAGs research service", version="0.3.0", docs_url=None, redoc_url=None, openapi_url=None)
+    app.add_middleware(BodyLimitMiddleware, max_body_bytes=MAX_BODY_BYTES)
+
+    _install_error_handlers(app)
     def tenant(authorization: str | None = Header(default=None)) -> str:
         credential = authorization[7:] if authorization and authorization.startswith("Bearer ") else ""
         for key, name in settings.keys.items():
@@ -286,21 +324,5 @@ def create_app(config: ResearchSettings | None = None, *, runner=None) -> FastAP
                 "features": settings.features.as_dict(),
                 "verification": "upstream_not_exercised_by_health_probe"}
 
-    @app.post("/retrieve")
-    async def retrieve(body: ResearchRequest, namespace: str = Depends(tenant)):
-        if body.namespace != namespace:
-            raise HTTPException(403, detail={"code": "tenant_mismatch"})
-        if body.engine != settings.engine:
-            raise HTTPException(422, detail={"code": "engine_mismatch"})
-        settings.features.require(*strategy_features(body.engine))
-        authorize_external(settings, body)
-        if slots.locked():
-            raise HTTPException(429, detail={"code": "research_capacity"}, headers={"Retry-After": "1"})
-        async with slots:
-            result = await worker.run(body)
-        try:
-            return validate_result(result, body)
-        except (ValueError, TypeError) as exc:
-            raise ResearchFailure("invalid_worker_output", 502) from exc
-
+    _mount_retrieval(app, tenant, settings, slots, worker)
     return app

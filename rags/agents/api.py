@@ -50,24 +50,7 @@ class WorkflowRecoverIn(BaseModel):
     expected_revision: int = Field(ge=0)
 
 
-def mount_agent_api(app, *, store, rag, config: AgentPlatformConfig, auth,
-                    features) -> AgentEngine | None:
-    if not config.agent_enabled:
-        return None
-    state = StateStore(store)
-    engine = AgentEngine(config=config, router=ModelRouter(config),
-                         state=state, features=features, rag=rag)
-    app.state.agent_engine = engine
-    api = APIRouter(prefix="/agents", tags=["Agents"])
-
-    def require(request: Request, *required: str):
-        principal = getattr(request.state, "principal", None)
-        if principal is None:
-            raise HTTPException(401, detail={"code": "authentication_required"})
-        principal.require(*required)
-        features.require("agents")
-        return principal
-
+def _mount_run_routes(api, auth, require, config, engine, store):
     @api.get("/capabilities")
     def capabilities(request: Request, tenant: Annotated[str, Depends(auth)]):
         principal = require(request, "rags:agent")
@@ -108,6 +91,8 @@ def mount_agent_api(app, *, store, rag, config: AgentPlatformConfig, auth,
                                approved=data.approved, feedback=data.feedback)
         return engine.summary(result)
 
+
+def _mount_session_routes(api, auth, require, config, engine):
     @api.get("/sessions/{session_id}/messages")
     def history(request: Request, session_id: str,
                 tenant: Annotated[str, Depends(auth)]):
@@ -136,6 +121,8 @@ def mount_agent_api(app, *, store, rag, config: AgentPlatformConfig, auth,
                                              confidence=data.confidence)
         return {"observation_id": digest}
 
+
+def _mount_workflow_routes(api, auth, require, state, rag, features):
     @api.get("/workflows")
     def list_workflows(request: Request, tenant: Annotated[str, Depends(auth)]):
         require(request, "rags:agent", "rags:query")
@@ -188,5 +175,27 @@ def mount_agent_api(app, *, store, rag, config: AgentPlatformConfig, auth,
         return graph.recover(state, principal.tenant, run_id,
                              expected_revision=data.expected_revision).public()
 
+
+def mount_agent_api(app, *, store, rag, config: AgentPlatformConfig, auth,
+                    features) -> AgentEngine | None:
+    if not config.agent_enabled:
+        return None
+    state = StateStore(store)
+    engine = AgentEngine(config=config, router=ModelRouter(config),
+                         state=state, features=features, rag=rag)
+    app.state.agent_engine = engine
+    api = APIRouter(prefix="/agents", tags=["Agents"])
+
+    def require(request: Request, *required: str):
+        principal = getattr(request.state, "principal", None)
+        if principal is None:
+            raise HTTPException(401, detail={"code": "authentication_required"})
+        principal.require(*required)
+        features.require("agents")
+        return principal
+
+    _mount_run_routes(api, auth, require, config, engine, store)
+    _mount_session_routes(api, auth, require, config, engine)
+    _mount_workflow_routes(api, auth, require, state, rag, features)
     app.include_router(api)
     return engine

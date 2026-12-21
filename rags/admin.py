@@ -127,13 +127,7 @@ def _equality_params(search: str) -> str:
     return "%" + escaped + "%"
 
 
-def install_admin(app: FastAPI, *, settings: Settings, authenticator: Authenticator,
-                  store: Store, service, monitor) -> SessionStore:
-    sessions = SessionStore()
-    app.state.admin_sessions = sessions
-    if not settings.admin_enabled:
-        return sessions
-
+def _install_admin_headers(app):
     @app.middleware("http")
     async def secure_dashboard(request: Request, call_next):
         response = await call_next(request)
@@ -144,6 +138,8 @@ def install_admin(app: FastAPI, *, settings: Settings, authenticator: Authentica
                 response.headers["Strict-Transport-Security"] = "max-age=31536000"
         return response
 
+
+def _session_guards(settings, sessions, authenticator):
     def authenticate(request: Request) -> tuple[Principal, AdminSession, str]:
         name, _ = _cookie(request, settings)
         cookie = request.cookies.get(name)
@@ -172,7 +168,10 @@ def install_admin(app: FastAPI, *, settings: Settings, authenticator: Authentica
         if mutation:
             csrf_check(request, session)
         return principal, session
+    return authenticate, csrf_check, require
 
+
+def _mount_dashboard(app):
     @app.get("/admin", include_in_schema=False)
     def admin_redirect():
         return RedirectResponse("/admin/", status_code=308, headers=ADMIN_HEADERS)
@@ -189,6 +188,8 @@ def install_admin(app: FastAPI, *, settings: Settings, authenticator: Authentica
         return Response(_static_file(filename), media_type=STATIC[filename],
                         headers={**ADMIN_HEADERS, "Cache-Control": "private, max-age=300"})
 
+
+def _mount_session_routes(app, settings, authenticator, authenticate, require, sessions, csrf_check):
     @app.post("/admin/api/session", include_in_schema=False)
     def login(request: Request, authorization: Annotated[str | None, Header()] = None):
         _origin(request)
@@ -225,6 +226,8 @@ def install_admin(app: FastAPI, *, settings: Settings, authenticator: Authentica
         response.delete_cookie(cookie_name, path="/", secure=secure, httponly=True, samesite="strict")
         return response
 
+
+def _mount_overview(app, require, settings, store, monitor):
     @app.get("/admin/api/overview", include_in_schema=False)
     def overview(request: Request):
         principal, _ = require(request, "rags:read")
@@ -253,6 +256,33 @@ def install_admin(app: FastAPI, *, settings: Settings, authenticator: Authentica
             "telemetry": monitor.snapshot(principal.tenant),
         }
 
+
+def _mount_admin_query(app, require, settings, service):
+    @app.post("/admin/api/query", include_in_schema=False)
+    def query(request: Request, payload: dict):
+        # Import the existing typed contract at request time, not module import
+        # time, to avoid a circular dependency with the FastAPI application.
+        from pydantic import ValidationError
+        from rags.api import QueryIn
+
+        principal, _ = require(request, "rags:query", mutation=True)
+        settings.features.require("query")
+        try:
+            data = QueryIn.model_validate(payload)
+        except ValidationError as exc:
+            raise HTTPException(422, detail={"code": "invalid_query"}) from exc
+        if ((data.generate and settings.model_provider != "extractive")
+                or "model_generation" in strategy_features(data.mode)):
+            principal.require("rags:generate")
+        try:
+            return service.query(principal.tenant, **data.model_dump(exclude_none=True))
+        except CapabilityError:
+            raise
+        except ValueError as exc:
+            raise HTTPException(400, detail={"code": "query_failed"}) from exc
+
+
+def _mount_knowledge_routes(app, require, settings, store, service):
     @app.get("/admin/api/documents", include_in_schema=False)
     def documents(request: Request, search: str = Query(default="", max_length=120),
                   limit: int = Query(default=20, ge=1, le=50),
@@ -301,36 +331,8 @@ def install_admin(app: FastAPI, *, settings: Settings, authenticator: Authentica
             raise HTTPException(404, detail={"code": "document_not_found"})
         return {"deleted": True}
 
-    @app.post("/admin/api/query", include_in_schema=False)
-    def query(request: Request, payload: dict):
-        # Import the existing typed contract at request time, not module import
-        # time, to avoid a circular dependency with the FastAPI application.
-        from pydantic import ValidationError
-        from rags.api import QueryIn
 
-        principal, _ = require(request, "rags:query", mutation=True)
-        settings.features.require("query")
-        try:
-            data = QueryIn.model_validate(payload)
-        except ValidationError as exc:
-            raise HTTPException(422, detail={"code": "invalid_query"}) from exc
-        if ((data.generate and settings.model_provider != "extractive")
-                or "model_generation" in strategy_features(data.mode)):
-            principal.require("rags:generate")
-        try:
-            return service.query(principal.tenant, **data.model_dump(exclude_none=True))
-        except CapabilityError:
-            raise
-        except ValueError as exc:
-            raise HTTPException(400, detail={"code": "query_failed"}) from exc
-
-    def _agent_engine():
-        settings.features.require("agents")
-        runtime = getattr(app.state, "agent_engine", None)
-        if runtime is None:
-            raise HTTPException(404, detail={"code": "agents_disabled"})
-        return runtime
-
+def _mount_agent_controls(app, require, _agent_engine):
     @app.get("/admin/api/agents/capabilities", include_in_schema=False)
     def agent_capabilities(request: Request):
         principal, _ = require(request, "rags:agent")
@@ -375,6 +377,18 @@ def install_admin(app: FastAPI, *, settings: Settings, authenticator: Authentica
                             approved=data.approved, feedback=data.feedback)
         return runtime.summary(cp)
 
+
+def _make_workflow_owner(_agent_engine):
+    def _workflow_owner(principal, run_id):
+        runtime = _agent_engine()
+        cp = runtime.state.get(principal.tenant, run_id)
+        if cp is None or cp.kind != "workflow" or cp.state["input"].get("owner_subject") != principal.subject:
+            raise HTTPException(404, detail={"code": "not_found"})
+        return cp
+    return _workflow_owner
+
+
+def _mount_workflow_controls(app, require, _agent_engine, settings, service):
     @app.get("/admin/api/agents/workflows", include_in_schema=False)
     def admin_workflow_catalog(request: Request):
         require(request, "rags:agent", "rags:query")
@@ -383,13 +397,7 @@ def install_admin(app: FastAPI, *, settings: Settings, authenticator: Authentica
 
         return {"templates": catalog()}
 
-    def _workflow_owner(principal, run_id):
-        runtime = _agent_engine()
-        cp = runtime.state.get(principal.tenant, run_id)
-        if cp is None or cp.kind != "workflow" or cp.state["input"].get("owner_subject") != principal.subject:
-            raise HTTPException(404, detail={"code": "not_found"})
-        return cp
-
+    _workflow_owner = _make_workflow_owner(_agent_engine)
     @app.post("/admin/api/agents/workflows/{workflow_name}/runs",
               status_code=201, include_in_schema=False)
     def admin_workflow_start(request: Request, workflow_name: str, payload: dict):
@@ -447,6 +455,8 @@ def install_admin(app: FastAPI, *, settings: Settings, authenticator: Authentica
         return graph.recover(_agent_engine().state, principal.tenant, cp.run_id,
                              expected_revision=data.expected_revision).public()
 
+
+def _mount_operations(app, require, settings, store, service, monitor):
     @app.get("/admin/api/operations", include_in_schema=False)
     def operations(request: Request):
         principal, _ = require(request, "rags:read")
@@ -468,4 +478,33 @@ def install_admin(app: FastAPI, *, settings: Settings, authenticator: Authentica
                 "features": flags, "permissions": sorted(principal.permissions),
                 "telemetry": monitor.snapshot(principal.tenant)["otel"]}
 
+
+def install_admin(app: FastAPI, *, settings: Settings, authenticator: Authenticator,
+                  store: Store, service, monitor) -> SessionStore:
+    sessions = SessionStore()
+    app.state.admin_sessions = sessions
+    if not settings.admin_enabled:
+        return sessions
+
+    _install_admin_headers(app)
+
+    authenticate, csrf_check, require = _session_guards(settings, sessions, authenticator)
+
+    _mount_dashboard(app)
+
+    _mount_session_routes(app, settings, authenticator, authenticate, require, sessions, csrf_check)
+
+    _mount_overview(app, require, settings, store, monitor)
+    _mount_knowledge_routes(app, require, settings, store, service)
+    _mount_admin_query(app, require, settings, service)
+    def _agent_engine():
+        settings.features.require("agents")
+        runtime = getattr(app.state, "agent_engine", None)
+        if runtime is None:
+            raise HTTPException(404, detail={"code": "agents_disabled"})
+        return runtime
+
+    _mount_agent_controls(app, require, _agent_engine)
+    _mount_workflow_controls(app, require, _agent_engine, settings, service)
+    _mount_operations(app, require, settings, store, service, monitor)
     return sessions

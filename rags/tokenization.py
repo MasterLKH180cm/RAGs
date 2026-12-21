@@ -32,6 +32,17 @@ class TokenizerConfig:
     path: str | None = None
     sha256: str | None = None
 
+    def _validate_path(self):
+        if self.backend in {"huggingface", "sentencepiece"}:
+            if self.model is not None or self.encoding is not None:
+                raise ValueError("Local artifact tokenizers use path, not model or encoding")
+            if (not isinstance(self.path, str) or not self.path.strip() or len(self.path) > 4096
+                    or "\x00" in self.path or "://" in self.path):
+                raise ValueError("Local artifact tokenizer requires a bounded local file path")
+            _text(self.path)
+        elif self.path is not None:
+            raise ValueError("Tokenizer path is only supported by local artifact backends")
+
     def __post_init__(self) -> None:
         if not isinstance(self.backend, str) or self.backend not in {
             "unicode", "tiktoken", "utf8_bytes", "huggingface", "sentencepiece",
@@ -50,15 +61,7 @@ class TokenizerConfig:
             raise ValueError("Fallback counting does not accept a model or encoding")
         if self.backend == "tiktoken" and not (self.model or self.encoding):
             raise ValueError("Tiktoken requires a model or explicit encoding")
-        if self.backend in {"huggingface", "sentencepiece"}:
-            if self.model is not None or self.encoding is not None:
-                raise ValueError("Local artifact tokenizers use path, not model or encoding")
-            if (not isinstance(self.path, str) or not self.path.strip() or len(self.path) > 4096
-                    or "\x00" in self.path or "://" in self.path):
-                raise ValueError("Local artifact tokenizer requires a bounded local file path")
-            _text(self.path)
-        elif self.path is not None:
-            raise ValueError("Tokenizer path is only supported by local artifact backends")
+        self._validate_path()
 
 
 @dataclass(frozen=True)
@@ -368,6 +371,46 @@ class PackedContext:
     metadata: dict = field(default_factory=dict)
 
 
+def _normalize_items(items):
+    normalized = []
+    for item in items:
+        if isinstance(item, Mapping):
+            item = ContextItem(item.get("id", item.get("chunk_id", "")),
+                               item.get("text", item.get("content", "")), item.get("header", ""))
+        if not isinstance(item, ContextItem):
+            raise ValueError("Expected ContextItem or a context item object")
+        normalized.append(item)
+    if len({item.id for item in normalized}) != len(normalized):
+        raise ValueError("Context item IDs must be unique")
+    return normalized
+
+
+def _fit_prefix(value, count, render, format_block, header, input_budget):
+    # Search code-point boundaries and retain only a verified fitting
+    # prefix. Token counts need not be strictly monotone; maximal packing
+    # is not required, but the returned prompt must always fit.
+    low, high, fit = 1, len(value), ""
+    while low <= high:
+        middle = (low + high) // 2
+        candidate = value[:middle]
+        if count(render(format_block(header, candidate))) <= input_budget:
+            fit = candidate
+            low = middle + 1
+        else:
+            high = middle - 1
+    return fit
+
+
+def _validate_packing_input(fixed_prefix, fixed_suffix, separator, counter, counter_id):
+    for value in (fixed_prefix, fixed_suffix, separator):
+        _text(value)
+    if counter is not None:
+        if not callable(counter):
+            raise ValueError("Custom counter must be callable")
+        if not isinstance(counter_id, str) or not counter_id.strip():
+            raise ValueError("A custom counter requires a counter_id")
+
+
 def pack_context(
     items: Sequence[ContextItem | Mapping], *, tokenizer: Tokenizer, input_budget: int,
     fixed_prefix: str = "", fixed_suffix: str = "", separator: str = "\n\n",
@@ -381,29 +424,14 @@ def pack_context(
     accuracy is its own contract and is reported as provider_count, not inferred.
     """
     _integer(input_budget, "input_budget", 1)
-    for value in (fixed_prefix, fixed_suffix, separator):
-        _text(value)
-    if counter is not None:
-        if not callable(counter):
-            raise ValueError("Custom counter must be callable")
-        if not isinstance(counter_id, str) or not counter_id.strip():
-            raise ValueError("A custom counter requires a counter_id")
+    _validate_packing_input(fixed_prefix, fixed_suffix, separator, counter, counter_id)
 
     def count(value: str) -> int:
         result = counter(value) if counter else tokenizer.count(value)
         _integer(result, "counter result")
         return result
 
-    normalized = []
-    for item in items:
-        if isinstance(item, Mapping):
-            item = ContextItem(item.get("id", item.get("chunk_id", "")),
-                               item.get("text", item.get("content", "")), item.get("header", ""))
-        if not isinstance(item, ContextItem):
-            raise ValueError("Expected ContextItem or a context item object")
-        normalized.append(item)
-    if len({item.id for item in normalized}) != len(normalized):
-        raise ValueError("Context item IDs must be unique")
+    normalized = _normalize_items(items)
     if count(fixed_prefix + fixed_suffix) > input_budget:
         raise ValueError("Question and fixed prompt exceed the input budget")
     accepted: list[ContextItem] = []
@@ -422,19 +450,7 @@ def pack_context(
         value = item.text
         block = format_block(header, value)
         if not value or count(render(block)) > input_budget:
-            # Search code-point boundaries and retain only a verified fitting
-            # prefix. Token counts need not be strictly monotone; maximal packing
-            # is not required, but the returned prompt must always fit.
-            low, high, fit = 1, len(value), ""
-            while low <= high:
-                middle = (low + high) // 2
-                candidate = value[:middle]
-                if count(render(format_block(header, candidate))) <= input_budget:
-                    fit = candidate
-                    low = middle + 1
-                else:
-                    high = middle - 1
-            value = fit
+            value = _fit_prefix(value, count, render, format_block, header, input_budget)
             if not value:
                 dropped.append(item.id)
                 continue

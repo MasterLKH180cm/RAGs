@@ -320,9 +320,28 @@ class Providers:
         prefix = self.settings.embedding_query_prefix if query else self.settings.embedding_document_prefix
         return prefix + text
 
+    def _remote_embedding_window(self) -> EmbeddingWindow:
+        from rags.tokenization import resolve_tokenizer
+
+        settings = self.settings
+        if settings.embedding_provider == "ollama":
+            # Ollama's native API receives truncate=false. This local ceiling
+            # bounds transport bytes; the model server enforces its true window.
+            return EmbeddingWindow(lambda text, query=False: len(self._embedding_text(text, query=query).encode("utf-8")),
+                                   100_000, "server_native_reject_oversize_with_byte_ceiling")
+        name = settings.embedding_model
+        if settings.embedding_provider == "router":
+            resolved = self.model_router.config.models.get(name, "")
+            name = resolved.removeprefix("openai/") if resolved.startswith("openai/") else ""
+        if name in {"text-embedding-3-small", "text-embedding-3-large", "text-embedding-ada-002"}:
+            settings.features.require("tokenizer.tiktoken")
+            tokenizer = resolve_tokenizer({"backend": "tiktoken", "model": name})
+            return EmbeddingWindow(lambda text, query=False: tokenizer.count(self._embedding_text(text, query=query)),
+                                   8191, "cl100k_8191_reject_oversize")
+        raise CapabilityError("requires_provider", "Configure an embedding tokenizer and complete-input budget for this model")
+
     @cached_property
     def _embedding_window(self) -> EmbeddingWindow | None:
-        from rags.tokenization import resolve_tokenizer
         settings = self.settings
         if settings.embedding_provider == "local":
             return None
@@ -352,21 +371,7 @@ class Providers:
             return EmbeddingWindow(count, native.limit, native.policy + "_and_operator_budget")
         if explicit is not None:
             return explicit
-        if settings.embedding_provider == "ollama":
-            # Ollama's native API receives truncate=false. This local ceiling
-            # bounds transport bytes; the model server enforces its true window.
-            return EmbeddingWindow(lambda text, query=False: len(self._embedding_text(text, query=query).encode("utf-8")),
-                                   100_000, "server_native_reject_oversize_with_byte_ceiling")
-        name = settings.embedding_model
-        if settings.embedding_provider == "router":
-            resolved = self.model_router.config.models.get(name, "")
-            name = resolved.removeprefix("openai/") if resolved.startswith("openai/") else ""
-        if name in {"text-embedding-3-small", "text-embedding-3-large", "text-embedding-ada-002"}:
-            settings.features.require("tokenizer.tiktoken")
-            tokenizer = resolve_tokenizer({"backend": "tiktoken", "model": name})
-            return EmbeddingWindow(lambda text, query=False: tokenizer.count(self._embedding_text(text, query=query)),
-                                   8191, "cl100k_8191_reject_oversize")
-        raise CapabilityError("requires_provider", "Configure an embedding tokenizer and complete-input budget for this model")
+        return self._remote_embedding_window()
 
     @property
     def embedding_token_count(self):
@@ -413,8 +418,7 @@ class Providers:
                 raise CapabilityError("invalid_embedding", "Embedding dimensions changed or differ from the requested dimensions", 502)
         return vector
 
-    def _embed(self, text: str, *, query: bool) -> list[float]:
-        self.settings.features.require("embedding." + self.settings.embedding_provider)
+    def _check_embedding_provider(self):
         if self.settings.embedding_provider == "router":
             if not self.model_router.config.router_ready:
                 raise CapabilityError("router_unconfigured", "Model gateway is not configured", 503)
@@ -426,47 +430,36 @@ class Providers:
                 raise CapabilityError("unsupported_model_operation", "Selected model does not provide embeddings", 422)
         elif self.settings.embedding_provider in {"openai", "ollama"} and not chat_profile(self.settings.embedding_model).supports_embeddings:
             raise CapabilityError("unsupported_model_operation", "Selected model does not provide embeddings", 422)
-        self.validate_embedding_inputs([text], query=query)
-        settings = self.settings
-        prepared = self._embedding_text(text, query=query)
-        if settings.embedding_provider == "local":
-            return self._validated_embedding(local_embedding(prepared))
-        if settings.embedding_provider == "sentence_transformers":
-            encoder = self._sentence_encoder
-            method = encoder.encode_query if query else encoder.encode_document
-            prefix = settings.embedding_query_prefix if query else settings.embedding_document_prefix
-            kwargs = {"prompt": sentence_prompt(encoder, query=query, configured=prefix),
-                      "normalize_embeddings": True, "convert_to_numpy": True, "show_progress_bar": False,
-                      "processing_kwargs": {"text": {"truncation": False}}}
-            if settings.embedding_dimensions is not None:
-                kwargs["truncate_dim"] = settings.embedding_dimensions
-            try:
-                with sentence_execution():
-                    vector = method(text, **kwargs).tolist()
-            except CapabilityError:
-                raise
-            except Exception as exc:
-                raise CapabilityError("embedding_failed", "Sentence Transformers encoding failed", 502) from exc
-            return self._validated_embedding(vector)
-        if settings.embedding_provider == "fastembed":
-            encoder = _semantic_encoder(settings.fastembed_model, os.getenv("RAGS_MODEL_CACHE") or None)
-            try:
-                vectors = encoder.query_embed(prepared) if query else encoder.passage_embed([prepared])
-                vector = next(vectors).tolist()
-            except Exception as exc:
-                raise CapabilityError("embedding_failed", "FastEmbed encoding failed", 502) from exc
-            return self._validated_embedding(vector)
-        input_type = settings.embedding_query_input_type if query else settings.embedding_document_input_type
-        options = {}
+
+    def _sentence_embedding(self, query, settings, text):
+        encoder = self._sentence_encoder
+        method = encoder.encode_query if query else encoder.encode_document
+        prefix = settings.embedding_query_prefix if query else settings.embedding_document_prefix
+        kwargs = {"prompt": sentence_prompt(encoder, query=query, configured=prefix),
+                  "normalize_embeddings": True, "convert_to_numpy": True, "show_progress_bar": False,
+                  "processing_kwargs": {"text": {"truncation": False}}}
         if settings.embedding_dimensions is not None:
-            options["dimensions"] = settings.embedding_dimensions
-        if input_type is not None:
-            options["input_type"] = input_type
-        if settings.embedding_provider == "router":
-            result = self.model_router.embedding(model=settings.embedding_model, text=prepared,
-                                                 timeout_seconds=remaining_timeout(30), **options)
-            self.record("embedding", self.embedding_model, {"usage": result.usage})
-            return self._validated_embedding(result.vector)
+            kwargs["truncate_dim"] = settings.embedding_dimensions
+        try:
+            with sentence_execution():
+                vector = method(text, **kwargs).tolist()
+        except CapabilityError:
+            raise
+        except Exception as exc:
+            raise CapabilityError("embedding_failed", "Sentence Transformers encoding failed", 502) from exc
+        return self._validated_embedding(vector)
+
+    def _fast_embedding(self, settings, prepared, query):
+        encoder = _semantic_encoder(settings.fastembed_model, os.getenv("RAGS_MODEL_CACHE") or None)
+        try:
+            vectors = encoder.query_embed(prepared) if query else encoder.passage_embed([prepared])
+            vector = next(vectors).tolist()
+        except Exception as exc:
+            raise CapabilityError("embedding_failed", "FastEmbed encoding failed", 502) from exc
+        return self._validated_embedding(vector)
+
+    @staticmethod
+    def _embedding_post(settings, prepared, options):
         if settings.embedding_auth_mode != "none" and not settings.embedding_credential:
             raise ValueError("Configure RAGS_EMBEDDING_API_KEY for the embedding provider")
         headers = {} if settings.embedding_auth_mode == "none" else {"Authorization": "Bearer " + settings.embedding_credential}
@@ -488,6 +481,9 @@ class Providers:
             raise CapabilityError("provider_failed", str(exc), 502) from None
         except (httpx.HTTPError, TimeoutError):
             raise CapabilityError("provider_failed", "Configured provider request failed", 502) from None
+        return response
+
+    def _parse_embedding(self, settings, response):
         reason = "Provider returned an invalid embedding vector"
         if settings.embedding_provider == "ollama" and response.status_code == 400:
             raise CapabilityError("invalid_model_input", "Ollama rejected the input or model settings; input truncation is disabled", 422)
@@ -510,6 +506,32 @@ class Providers:
             vector = data[0].get("embedding")
             self.record("embedding", self.embedding_model, payload)
         return self._validated_embedding(vector)
+
+    def _embed(self, text: str, *, query: bool) -> list[float]:
+        self.settings.features.require("embedding." + self.settings.embedding_provider)
+        self._check_embedding_provider()
+        self.validate_embedding_inputs([text], query=query)
+        settings = self.settings
+        prepared = self._embedding_text(text, query=query)
+        if settings.embedding_provider == "local":
+            return self._validated_embedding(local_embedding(prepared))
+        if settings.embedding_provider == "sentence_transformers":
+            return self._sentence_embedding(query, settings, text)
+        if settings.embedding_provider == "fastembed":
+            return self._fast_embedding(settings, prepared, query)
+        input_type = settings.embedding_query_input_type if query else settings.embedding_document_input_type
+        options = {}
+        if settings.embedding_dimensions is not None:
+            options["dimensions"] = settings.embedding_dimensions
+        if input_type is not None:
+            options["input_type"] = input_type
+        if settings.embedding_provider == "router":
+            result = self.model_router.embedding(model=settings.embedding_model, text=prepared,
+                                                 timeout_seconds=remaining_timeout(30), **options)
+            self.record("embedding", self.embedding_model, {"usage": result.usage})
+            return self._validated_embedding(result.vector)
+        response = self._embedding_post(settings, prepared, options)
+        return self._parse_embedding(settings, response)
 
     def embedding(self, text: str) -> list[float]:
         return self._embed(text, query=False)

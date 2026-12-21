@@ -107,17 +107,8 @@ class ModelRouter:
             headers["Authorization"] = "Bearer " + self.config.gateway_key
         return headers
 
-    def embedding(self, *, model: str, text: str, dimensions: int | None = None,
-                  input_type: str | None = None, timeout_seconds: float = 30.) -> EmbeddingReply:
-        """One OpenAI-compatible embeddings endpoint for approved Gateway models."""
-        if not self.config.router_ready:
-            raise CapabilityError("router_unconfigured", "Model gateway is not configured", 503)
-        selected = self.config.models.get(model)
-        if selected is None:
-            raise CapabilityError("model_not_allowed", "Embedding model alias is not approved", 403)
-        profile = chat_profile(selected, self.config.model_options.get(model, {}).get("protocol", "auto"))
-        if not profile.supports_embeddings:
-            raise CapabilityError("unsupported_model_operation", "Selected model does not provide embeddings", 422)
+    @staticmethod
+    def _embedding_request(text, timeout_seconds, dimensions, input_type, selected):
         if not isinstance(text, str) or not text or len(text.encode("utf-8")) > MAX_CONTEXT_BYTES:
             raise ValueError("Embedding input exceeds the configured length limit")
         if type(timeout_seconds) not in (int, float) or not 0.05 <= timeout_seconds <= 90.:
@@ -131,20 +122,10 @@ class ModelRouter:
             body["dimensions"] = dimensions
         if input_type is not None:
             body["input_type"] = input_type
-        try:
-            response = self._post("/embeddings", body, timeout_seconds)
-            if response.status_code != 200:
-                raise CapabilityError("embedding_gateway_failed", "Gateway rejected the embedding request", 502)
-            payload = strict_json(response.content)
-        except CapabilityError:
-            raise
-        except (TimeoutError, httpx.TimeoutException):
-            raise CapabilityError("model_timeout", "Embedding deadline exceeded", 504) from None
-        except ResponseRejected as exc:
-            raise CapabilityError("invalid_embedding", str(exc), 502) from None
-        except (httpx.HTTPError, ValueError, UnicodeError, RecursionError) as exc:
-            raise CapabilityError("embedding_gateway_failed",
-                                  "Gateway embedding request failed", 502) from exc
+        return body
+
+    @staticmethod
+    def _embedding_response(payload, dimensions, selected):
         try:
             data = payload["data"]
             if not isinstance(data, list) or len(data) != 1 or not isinstance(data[0], dict):
@@ -164,17 +145,36 @@ class ModelRouter:
         except (ValueError, TypeError, KeyError, IndexError, AttributeError, OverflowError) as exc:
             raise CapabilityError("invalid_embedding", "Invalid Gateway embedding result", 502) from exc
 
-    def complete(self, *, model: str, messages: list[dict], tools: list[dict] | None = None,
-                 max_output_tokens: int | None = None, timeout_seconds: float = 30.) -> ModelReply:
+    def embedding(self, *, model: str, text: str, dimensions: int | None = None,
+                  input_type: str | None = None, timeout_seconds: float = 30.) -> EmbeddingReply:
+        """One OpenAI-compatible embeddings endpoint for approved Gateway models."""
         if not self.config.router_ready:
-            raise CapabilityError("router_unconfigured",
-                                  "Model gateway is not yet configured; use agent doctor", 503)
+            raise CapabilityError("router_unconfigured", "Model gateway is not configured", 503)
         selected = self.config.models.get(model)
         if selected is None:
-            raise CapabilityError("model_not_allowed", "Selected model alias is not configured", 403)
-        # Supported agent bounds: initial system/goal + up to 20 history
-        # turns + 8 assistant steps + up to 16 tool results, including one
-        # observation context block. Reserve slack for interrupted runs.
+            raise CapabilityError("model_not_allowed", "Embedding model alias is not approved", 403)
+        profile = chat_profile(selected, self.config.model_options.get(model, {}).get("protocol", "auto"))
+        if not profile.supports_embeddings:
+            raise CapabilityError("unsupported_model_operation", "Selected model does not provide embeddings", 422)
+        body = self._embedding_request(text, timeout_seconds, dimensions, input_type, selected)
+        try:
+            response = self._post("/embeddings", body, timeout_seconds)
+            if response.status_code != 200:
+                raise CapabilityError("embedding_gateway_failed", "Gateway rejected the embedding request", 502)
+            payload = strict_json(response.content)
+        except CapabilityError:
+            raise
+        except (TimeoutError, httpx.TimeoutException):
+            raise CapabilityError("model_timeout", "Embedding deadline exceeded", 504) from None
+        except ResponseRejected as exc:
+            raise CapabilityError("invalid_embedding", str(exc), 502) from None
+        except (httpx.HTTPError, ValueError, UnicodeError, RecursionError) as exc:
+            raise CapabilityError("embedding_gateway_failed",
+                                  "Gateway embedding request failed", 502) from exc
+        return self._embedding_response(payload, dimensions, selected)
+
+    @staticmethod
+    def _validate_chat_input(messages, tools):
         if not isinstance(messages, list) or not 1 <= len(messages) <= 64:
             raise ValueError("Messages must contain 1..64 turns")
         normalized = [Message.model_validate(msg).model_dump(exclude_none=True) for msg in messages]
@@ -194,6 +194,9 @@ class ModelRouter:
             if name in names:
                 raise ValueError("Duplicate tool declaration")
             names.add(name)
+        return normalized, tools
+
+    def _chat_request(self, max_output_tokens, model, selected, normalized, tools, timeout_seconds):
         tokens = self.config.max_output_tokens if max_output_tokens is None else max_output_tokens
         if type(tokens) is not int or not 1 <= tokens <= self.config.max_output_tokens:
             raise ValueError("Invalid model output token limit")
@@ -212,20 +215,48 @@ class ModelRouter:
             raise CapabilityError("context_budget_exceeded", "Router request budget exceeded", 422)
         if type(timeout_seconds) not in (int, float) or not 0.05 <= timeout_seconds <= 90.:
             raise ValueError("Model request timeout must be 0.05..90 seconds")
-        try:
-            response = self._post("/chat/completions", request, timeout_seconds)
-            if response.status_code != 200:
-                raise CapabilityError("model_gateway_failed", "Model gateway did not complete the request", 502)
-            data = strict_json(response.content)
-        except CapabilityError:
-            raise
-        except (TimeoutError, httpx.TimeoutException):
-            raise CapabilityError("model_timeout", "Model deadline exceeded", 504) from None
-        except ResponseRejected as exc:
-            raise CapabilityError("invalid_model_output", str(exc), 502) from None
-        except (httpx.HTTPError, UnicodeError, ValueError, RecursionError) as exc:
-            raise CapabilityError("model_gateway_failed",
-                                  "Model gateway is unavailable or returned invalid JSON", 502) from exc
+        return request
+
+    @staticmethod
+    def _parse_calls(message):
+        raw_calls = message.get("tool_calls")
+        if raw_calls is None:
+            raw_calls = []
+        if not isinstance(raw_calls, list) or len(raw_calls) > 8:
+            raise ValueError("Unexpected tool calls")
+        calls = []
+        seen = set()
+        for item in raw_calls:
+            if not isinstance(item, dict) or item.get("type") != "function":
+                raise ValueError("Invalid function call")
+            args = item["function"]["arguments"]
+            if not isinstance(args, str) or len(args.encode("utf-8")) > 16_384:
+                raise ValueError("Invalid arguments length")
+            parsed_args = strict_json(args)
+            if not isinstance(parsed_args, dict):
+                raise ValueError("Tool arguments must be JSON object")
+            call = ToolCall(id=item["id"], name=item["function"]["name"], arguments=parsed_args)
+            if call.id in seen:
+                raise ValueError("Duplicate tool call")
+            seen.add(call.id)
+            calls.append(call)
+        return calls
+
+    @staticmethod
+    def _validate_finish_reason(choices, calls, tools):
+        reason = choices[0].get("finish_reason", "stop")
+        if reason not in {"stop", "tool_calls", "length"}:
+            raise ValueError("Unsupported termination reason")
+        if calls and reason != "tool_calls":
+            raise ValueError("Partial or inconsistently terminated tool calls")
+        if reason == "tool_calls" and not calls:
+            raise ValueError("Tool termination without tool calls")
+        declared = {item["function"]["name"] for item in tools}
+        if any(call.name not in declared for call in calls):
+            raise ValueError("Undeclared tool call")
+        return reason
+
+    def _chat_response(self, data, tools, selected):
         try:
             choices = data["choices"]
             if not isinstance(choices, list) or len(choices) != 1 or not isinstance(choices[0], dict):
@@ -235,37 +266,8 @@ class ModelRouter:
                 raise ValueError("Gateway message must be an object")
             if message.get("role", "assistant") != "assistant":
                 raise ValueError("Gateway reply must be an assistant message")
-            raw_calls = message.get("tool_calls")
-            if raw_calls is None:
-                raw_calls = []
-            if not isinstance(raw_calls, list) or len(raw_calls) > 8:
-                raise ValueError("Unexpected tool calls")
-            calls = []
-            seen = set()
-            for item in raw_calls:
-                if not isinstance(item, dict) or item.get("type") != "function":
-                    raise ValueError("Invalid function call")
-                args = item["function"]["arguments"]
-                if not isinstance(args, str) or len(args.encode("utf-8")) > 16_384:
-                    raise ValueError("Invalid arguments length")
-                parsed_args = strict_json(args)
-                if not isinstance(parsed_args, dict):
-                    raise ValueError("Tool arguments must be JSON object")
-                call = ToolCall(id=item["id"], name=item["function"]["name"], arguments=parsed_args)
-                if call.id in seen:
-                    raise ValueError("Duplicate tool call")
-                seen.add(call.id)
-                calls.append(call)
-            reason = choices[0].get("finish_reason", "stop")
-            if reason not in {"stop", "tool_calls", "length"}:
-                raise ValueError("Unsupported termination reason")
-            if calls and reason != "tool_calls":
-                raise ValueError("Partial or inconsistently terminated tool calls")
-            if reason == "tool_calls" and not calls:
-                raise ValueError("Tool termination without tool calls")
-            declared = {item["function"]["name"] for item in tools}
-            if any(call.name not in declared for call in calls):
-                raise ValueError("Undeclared tool call")
+            calls = self._parse_calls(message)
+            reason = self._validate_finish_reason(choices, calls, tools)
             content = message.get("content")
             if content is None:
                 content = ""
@@ -280,3 +282,32 @@ class ModelRouter:
         except (KeyError, IndexError, TypeError, ValueError, AttributeError, RecursionError) as exc:
             raise CapabilityError("invalid_model_output",
                                   "Model gateway response did not match tool schema", 502) from exc
+
+    def complete(self, *, model: str, messages: list[dict], tools: list[dict] | None = None,
+                 max_output_tokens: int | None = None, timeout_seconds: float = 30.) -> ModelReply:
+        if not self.config.router_ready:
+            raise CapabilityError("router_unconfigured",
+                                  "Model gateway is not yet configured; use agent doctor", 503)
+        selected = self.config.models.get(model)
+        if selected is None:
+            raise CapabilityError("model_not_allowed", "Selected model alias is not configured", 403)
+        # Supported agent bounds: initial system/goal + up to 20 history
+        # turns + 8 assistant steps + up to 16 tool results, including one
+        # observation context block. Reserve slack for interrupted runs.
+        normalized, tools = self._validate_chat_input(messages, tools)
+        request = self._chat_request(max_output_tokens, model, selected, normalized, tools, timeout_seconds)
+        try:
+            response = self._post("/chat/completions", request, timeout_seconds)
+            if response.status_code != 200:
+                raise CapabilityError("model_gateway_failed", "Model gateway did not complete the request", 502)
+            data = strict_json(response.content)
+        except CapabilityError:
+            raise
+        except (TimeoutError, httpx.TimeoutException):
+            raise CapabilityError("model_timeout", "Model deadline exceeded", 504) from None
+        except ResponseRejected as exc:
+            raise CapabilityError("invalid_model_output", str(exc), 502) from None
+        except (httpx.HTTPError, UnicodeError, ValueError, RecursionError) as exc:
+            raise CapabilityError("model_gateway_failed",
+                                  "Model gateway is unavailable or returned invalid JSON", 502) from exc
+        return self._chat_response(data, tools, selected)

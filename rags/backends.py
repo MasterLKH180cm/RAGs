@@ -135,6 +135,24 @@ def _pinned_backend_error(status: int, body: bytes) -> _PinnedBackendError | Non
     return _PinnedBackendError(code, reason, status) if reason is not None else None
 
 
+def _token_values(row):
+    if any(isinstance(x, bool) or not isinstance(x, Real) for x in row):
+        raise ValueError("Token vectors require real numeric entries")
+    values = [float(x) for x in row]
+    if not values or not all(math.isfinite(x) for x in values):
+        raise ValueError("Token vectors must be finite and nonempty")
+    return values
+
+
+def _append_normalized(values, vectors):
+    scale = max(abs(x) for x in values)
+    if scale <= 0:
+        raise ValueError("Unmasked token vectors must be nonzero")
+    scaled = [x / scale for x in values]
+    norm = math.sqrt(sum(x * x for x in scaled))
+    vectors.append([x / norm for x in scaled])
+
+
 def maxsim(query, document, query_mask=None, document_mask=None) -> float:
     """Sum of per-query maximum cosine similarities, ignoring masked rows."""
     def normalize(rows, mask):
@@ -147,21 +165,12 @@ def maxsim(query, document, query_mask=None, document_mask=None) -> float:
         for i, row in enumerate(rows):
             if mask is not None and not mask[i]:
                 continue
-            if any(isinstance(x, bool) or not isinstance(x, Real) for x in row):
-                raise ValueError("Token vectors require real numeric entries")
-            values = [float(x) for x in row]
-            if not values or not all(math.isfinite(x) for x in values):
-                raise ValueError("Token vectors must be finite and nonempty")
+            values = _token_values(row)
             if dimension is None:
                 dimension = len(values)
             if len(values) != dimension:
                 raise ValueError("Inconsistent token dimensions")
-            scale = max(abs(x) for x in values)
-            if scale <= 0:
-                raise ValueError("Unmasked token vectors must be nonzero")
-            scaled = [x / scale for x in values]
-            norm = math.sqrt(sum(x * x for x in scaled))
-            vectors.append([x / norm for x in scaled])
+            _append_normalized(values, vectors)
         if not vectors:
             raise ValueError("Token matrix has no unmasked vectors")
         return vectors
@@ -174,6 +183,30 @@ def maxsim(query, document, query_mask=None, document_mask=None) -> float:
 
 
 class BackendManager:
+    @staticmethod
+    def _validate_tenant_tokens(config):
+        tokens = config.get("tenant_tokens", {})
+        if not isinstance(tokens, dict) or any(
+            not isinstance(k, str) or not k or not isinstance(v, str) or not v for k, v in tokens.items()
+        ):
+            raise ValueError("Backend tenant_tokens must map tenants to credentials")
+        if len(set(tokens.values())) != len(tokens):
+            raise ValueError("Research backends require distinct tenant credentials")
+
+    @staticmethod
+    def _validate_backend_contract(config, name):
+        required = config.get("require_pinned_upstream", False)
+        if type(required) is not bool or (required and name not in UPSTREAMS):
+            raise ValueError("Pinned upstream identity requires a supplied research adapter")
+        hosts = validate_external_hosts(config.get("external_hosts", []))
+        if hosts and (name != "crag" or not required):
+            raise ValueError("External sources require the pinned CRAG adapter and explicit hosts")
+        if name in ANSWER_ENGINES and not required:
+            raise ValueError("Trained/corrective answer engines require pinned upstream validation")
+        model = config.get("model")
+        if model is not None and (not isinstance(model, str) or not 1 <= len(model) <= 200):
+            raise ValueError("Research backend model must be a bounded operator label")
+
     def __init__(self, settings=None):
         self.features = settings.features if settings is not None else FeatureFlags.from_env()
         self.model_name = os.getenv("RAGS_LATE_INTERACTION_MODEL", "")
@@ -189,27 +222,11 @@ class BackendManager:
                 raise ValueError("Research backends require operator-configured HTTP URLs")
             if os.getenv("RAGS_ENV", "production") == "production" and parsed.scheme != "https":
                 raise ValueError("Production research backends require HTTPS")
-            tokens = config.get("tenant_tokens", {})
-            if not isinstance(tokens, dict) or any(
-                not isinstance(k, str) or not k or not isinstance(v, str) or not v for k, v in tokens.items()
-            ):
-                raise ValueError("Backend tenant_tokens must map tenants to credentials")
-            if len(set(tokens.values())) != len(tokens):
-                raise ValueError("Research backends require distinct tenant credentials")
+            self._validate_tenant_tokens(config)
             timeout = config.get("timeout_seconds", 30)
             if type(timeout) not in (int, float) or not math.isfinite(timeout) or not 1 <= timeout <= 360:
                 raise ValueError("Research backend timeout_seconds must be finite and between 1 and 360")
-            required = config.get("require_pinned_upstream", False)
-            if type(required) is not bool or (required and name not in UPSTREAMS):
-                raise ValueError("Pinned upstream identity requires a supplied research adapter")
-            hosts = validate_external_hosts(config.get("external_hosts", []))
-            if hosts and (name != "crag" or not required):
-                raise ValueError("External sources require the pinned CRAG adapter and explicit hosts")
-            if name in ANSWER_ENGINES and not required:
-                raise ValueError("Trained/corrective answer engines require pinned upstream validation")
-            model = config.get("model")
-            if model is not None and (not isinstance(model, str) or not 1 <= len(model) <= 200):
-                raise ValueError("Research backend model must be a bounded operator label")
+            self._validate_backend_contract(config, name)
         self._encoder = None
         self._lock = Lock()
         try:
@@ -325,29 +342,60 @@ class BackendManager:
                 response.raise_for_status()
             return bytes(body)
 
-    def search(self, mode, *, tenant, question, chunks, top_k, options=None) -> dict:
-        self.features.require(*self._requirements(mode))
-        if len(chunks) > 1000:
-            raise BackendUnavailable("Research query candidate limit is 1000 authorized chunks")
-        if sum(len(c["content"].encode()) for c in chunks) > 2_000_000:
-            raise BackendUnavailable("Research query source content exceeds 2MB")
-        if mode in {"multivector", "colbert"} and self.model_name:
-            query = self.encode_tokens(question, is_query=True)
-            hits = []
-            for chunk in chunks:
-                # Content-addressed cache; no cross-tenant document identifiers are cached.
-                digest = hashlib.sha256(chunk["content"].encode()).hexdigest()
-                vectors = self._vectors.get(digest)
-                uncached = vectors is None
-                if vectors is None:
-                    vectors = self.encode_tokens(chunk["content"])
-                score = maxsim(query, vectors)
-                if uncached:
-                    self._vectors.put(digest, vectors)
-                hits.append({"chunk_id": chunk["id"], "score": score})
-            hits.sort(key=lambda hit: (-hit["score"], hit["chunk_id"]))
-            return {"hits": hits[:top_k], "trace": [{"operation": "token_maxsim", "candidates": len(chunks)}],
-                    "engine": "fastembed:" + self.model_name, "usage": {"provider": "local_onnx"}}
+    def _local_search(self, question, chunks, top_k):
+        query = self.encode_tokens(question, is_query=True)
+        hits = []
+        for chunk in chunks:
+            # Content-addressed cache; no cross-tenant document identifiers are cached.
+            digest = hashlib.sha256(chunk["content"].encode()).hexdigest()
+            vectors = self._vectors.get(digest)
+            uncached = vectors is None
+            if vectors is None:
+                vectors = self.encode_tokens(chunk["content"])
+            score = maxsim(query, vectors)
+            if uncached:
+                self._vectors.put(digest, vectors)
+            hits.append({"chunk_id": chunk["id"], "score": score})
+        hits.sort(key=lambda hit: (-hit["score"], hit["chunk_id"]))
+        return {"hits": hits[:top_k], "trace": [{"operation": "token_maxsim", "candidates": len(chunks)}],
+                "engine": "fastembed:" + self.model_name, "usage": {"provider": "local_onnx"}}
+
+    @staticmethod
+    def _validated_hits(data, authorized):
+        raw = data.get("hits")
+        if not isinstance(raw, list) or len(raw) > 100:
+            raise ValueError("Invalid backend hits")
+        hits = []
+        seen = set()
+        for hit in raw:
+            if not isinstance(hit, dict) or type(hit.get("score")) not in (int, float):
+                raise ValueError("Backend scores require real numbers")
+            identifier, score = hit.get("chunk_id"), float(hit.get("score"))
+            if identifier not in authorized or not math.isfinite(score):
+                raise ValueError("Backend returned unauthorized or invalid evidence")
+            if identifier not in seen:
+                hits.append({"chunk_id": identifier, "score": score})
+                seen.add(identifier)
+        hits.sort(key=lambda hit: (-hit["score"], hit["chunk_id"]))
+        return hits
+
+    def _backend_event(self, data, mode, provenance, diagnostics, tenant):
+        usage = data.get("usage")
+        if usage is not None and (not isinstance(usage, dict) or any(
+            key not in {"input_tokens", "output_tokens"} or type(value) is not int or not 0 <= value <= 10_000_000
+            for key, value in usage.items()
+        )):
+            raise ValueError("Backend usage must contain bounded nonnegative token counts")
+        event = {"operation": "external_backend", "backend": mode,
+                 "evidence_level": "pinned_upstream_reported" if provenance else "external_unverified"}
+        if provenance:
+            event.update(implementation=provenance, diagnostics=diagnostics)
+            if diagnostics.get("engine_executed"):
+                with self._lock:
+                    self._observed[tenant, mode] = dict(provenance)
+        return event, usage
+
+    def _research_credentials(self, mode, tenant, options):
         config = self.config.get(mode)
         if config is None:
             raise BackendUnavailable("Actual upstream backend is not configured for " + mode)
@@ -358,6 +406,34 @@ class BackendManager:
                 and (options.get("filters") or options.get("as_of") is not None)):
             raise CapabilityError("external_scope_unsupported",
                                   "CRAG web acquisition cannot satisfy source filters or historical queries", 422)
+        return config, token
+
+    @staticmethod
+    def _verify_provenance(data, config, request_contract, authorized):
+        if not isinstance(data, dict):
+            raise ValueError("Invalid backend response")
+        provenance = None
+        diagnostics = None
+        answer = None
+        external_sources = []
+        if "implementation" in data or "diagnostics" in data or config.get("require_pinned_upstream"):
+            if request_contract is None:
+                raise ValueError("Unsupported pinned upstream identity")
+            verified = validate_result(data, request_contract)
+            provenance, diagnostics = verified["implementation"], verified["diagnostics"]
+            answer, external_sources = verified.get("grounded_answer"), verified.get("external_sources", [])
+            authorized.update(source["id"] for source in external_sources)
+        return provenance, diagnostics, answer, external_sources
+
+    def search(self, mode, *, tenant, question, chunks, top_k, options=None) -> dict:
+        self.features.require(*self._requirements(mode))
+        if len(chunks) > 1000:
+            raise BackendUnavailable("Research query candidate limit is 1000 authorized chunks")
+        if sum(len(c["content"].encode()) for c in chunks) > 2_000_000:
+            raise BackendUnavailable("Research query source content exceeds 2MB")
+        if mode in {"multivector", "colbert"} and self.model_name:
+            return self._local_search(question, chunks, top_k)
+        config, token = self._research_credentials(mode, tenant, options)
         authorized = {c["id"] for c in chunks}
         payload = {
             "protocol": "authorized-evidence-v2" if mode in ANSWER_ENGINES else "authorized-evidence-v1",
@@ -375,47 +451,9 @@ class BackendManager:
             request_contract = ResearchRequest.model_validate(payload) if mode in UPSTREAMS else None
             body = asyncio.run(self._request(config, token, encoded))
             data = strict_json(body)
-            if not isinstance(data, dict):
-                raise ValueError("Invalid backend response")
-            provenance = None
-            diagnostics = None
-            answer = None
-            external_sources = []
-            if "implementation" in data or "diagnostics" in data or config.get("require_pinned_upstream"):
-                if request_contract is None:
-                    raise ValueError("Unsupported pinned upstream identity")
-                verified = validate_result(data, request_contract)
-                provenance, diagnostics = verified["implementation"], verified["diagnostics"]
-                answer, external_sources = verified.get("grounded_answer"), verified.get("external_sources", [])
-                authorized.update(source["id"] for source in external_sources)
-            raw = data.get("hits")
-            if not isinstance(raw, list) or len(raw) > 100:
-                raise ValueError("Invalid backend hits")
-            hits = []
-            seen = set()
-            for hit in raw:
-                if not isinstance(hit, dict) or type(hit.get("score")) not in (int, float):
-                    raise ValueError("Backend scores require real numbers")
-                identifier, score = hit.get("chunk_id"), float(hit.get("score"))
-                if identifier not in authorized or not math.isfinite(score):
-                    raise ValueError("Backend returned unauthorized or invalid evidence")
-                if identifier not in seen:
-                    hits.append({"chunk_id": identifier, "score": score})
-                    seen.add(identifier)
-            hits.sort(key=lambda hit: (-hit["score"], hit["chunk_id"]))
-            usage = data.get("usage")
-            if usage is not None and (not isinstance(usage, dict) or any(
-                key not in {"input_tokens", "output_tokens"} or type(value) is not int or not 0 <= value <= 10_000_000
-                for key, value in usage.items()
-            )):
-                raise ValueError("Backend usage must contain bounded nonnegative token counts")
-            event = {"operation": "external_backend", "backend": mode,
-                     "evidence_level": "pinned_upstream_reported" if provenance else "external_unverified"}
-            if provenance:
-                event.update(implementation=provenance, diagnostics=diagnostics)
-                if diagnostics.get("engine_executed"):
-                    with self._lock:
-                        self._observed[tenant, mode] = dict(provenance)
+            provenance, diagnostics, answer, external_sources = self._verify_provenance(data, config, request_contract, authorized)
+            hits = self._validated_hits(data, authorized)
+            event, usage = self._backend_event(data, mode, provenance, diagnostics, tenant)
             result = {"hits": hits[:top_k], "trace": [event],
                       "engine": mode + ":" + payload["protocol"], "usage": {"reported": usage}}
             if mode in ANSWER_ENGINES:

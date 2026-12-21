@@ -352,11 +352,7 @@ class CollectionStore:
             }, at)
             return self._validated_result(self._get(connection, tenant, identifier))
 
-    @contextmanager
-    def read_snapshot(self, tenant: str, cid: str, *, include_embeddings: bool = False,
-                      record_ids=None) -> Iterator[CollectionSnapshot]:
-        if type(include_embeddings) is not bool:
-            raise _invalid()
+    def _snapshot_ids(self, record_ids):
         selected_ids = None
         if record_ids is not None:
             try:
@@ -365,6 +361,26 @@ class CollectionStore:
                 selected_ids = {valid_text(item, 128) for item in record_ids}
             except (TypeError, ValueError) as exc:
                 raise _invalid() from exc
+        return selected_ids
+
+    def _append_snapshot_rows(self, rows, include_embeddings, records, scanned):
+        for row in rows:
+            record = dict(row)
+            record["metadata"] = json.loads(record["metadata"])
+            record["sparse_embedding"] = json.loads(record["sparse_embedding"])
+            if include_embeddings:
+                record["embedding"] = _decode_vector(record["embedding"])
+            scanned += len(_json(record).encode("utf-8"))
+            self._check_bytes(scanned)
+            records.append(record)
+        return scanned
+
+    @contextmanager
+    def read_snapshot(self, tenant: str, cid: str, *, include_embeddings: bool = False,
+                      record_ids=None) -> Iterator[CollectionSnapshot]:
+        if type(include_embeddings) is not bool:
+            raise _invalid()
+        selected_ids = self._snapshot_ids(record_ids)
         with self.store.connect() as connection:
             if self.store.is_postgres:
                 connection.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
@@ -398,15 +414,7 @@ class CollectionStore:
                     "ON v.tenant=r.tenant AND v.id=r.version WHERE r.tenant=? AND r.collection_id=?" +
                     predicate + f" ORDER BY {order} LIMIT ?", (*parameters, PAGE_SIZE),
                 ).fetchall()
-                for row in rows:
-                    record = dict(row)
-                    record["metadata"] = json.loads(record["metadata"])
-                    record["sparse_embedding"] = json.loads(record["sparse_embedding"])
-                    if include_embeddings:
-                        record["embedding"] = _decode_vector(record["embedding"])
-                    scanned += len(_json(record).encode("utf-8"))
-                    self._check_bytes(scanned)
-                    records.append(record)
+                scanned = self._append_snapshot_rows(rows, include_embeddings, records, scanned)
                 if selected_ids is not None:
                     selected_ids.difference_update(selected)
                 elif len(rows) < PAGE_SIZE:
@@ -418,6 +426,32 @@ class CollectionStore:
                 yield snapshot
             finally:
                 snapshot._active = False
+
+    def _existing_records(self, prepared, connection, tenant, cid):
+        identifiers = [record["id"] for record in prepared]
+        placeholders = ",".join("?" for _ in identifiers)
+        expression = "v.embedding::text" if self.store.is_postgres else "v.embedding"
+        rows = connection.execute(
+            f"SELECT r.id,r.version,r.created_at,v.document,v.metadata,v.sparse_embedding,{expression} AS embedding "
+            "FROM rag_collection_records r JOIN rag_collection_versions v ON v.tenant=r.tenant AND v.id=r.version "
+            f"WHERE r.tenant=? AND r.collection_id=? AND r.id IN ({placeholders})", (tenant, cid, *identifiers),
+        ).fetchall()
+        return {row["id"]: dict(row) for row in rows}
+
+    @staticmethod
+    def _changed_records(prepared, existing):
+        changed = []
+        for record in prepared:
+            previous = existing.get(record["id"])
+            same = previous is not None and (
+                previous["document"] == record["document"]
+                and _json(json.loads(previous["metadata"])) == _json(record["metadata"])
+                and _decode_vector(previous["embedding"]) == record["embedding"]
+                and _json(json.loads(previous["sparse_embedding"])) == _json(record["sparse_embedding"])
+            )
+            if not same:
+                changed.append(record)
+        return changed
 
     def write(self, tenant: str, cid: str, mode: str, records: list[dict], *, expected_generation: int) -> dict:
         _generation(expected_generation, optional=False)
@@ -437,15 +471,7 @@ class CollectionStore:
             if any(record["sparse_embedding"] is not None and record["sparse_embedding"]["space_id"] != sparse_space
                    for record in prepared):
                 raise _error("embedding_space_mismatch", "Sparse vector space does not match the collection", 409)
-            identifiers = [record["id"] for record in prepared]
-            placeholders = ",".join("?" for _ in identifiers)
-            expression = "v.embedding::text" if self.store.is_postgres else "v.embedding"
-            rows = connection.execute(
-                f"SELECT r.id,r.version,r.created_at,v.document,v.metadata,v.sparse_embedding,{expression} AS embedding "
-                "FROM rag_collection_records r JOIN rag_collection_versions v ON v.tenant=r.tenant AND v.id=r.version "
-                f"WHERE r.tenant=? AND r.collection_id=? AND r.id IN ({placeholders})", (tenant, cid, *identifiers),
-            ).fetchall()
-            existing = {row["id"]: dict(row) for row in rows}
+            existing = self._existing_records(prepared, connection, tenant, cid)
             if mode == "add" and existing:
                 raise _error("collection_conflict", "Add requires every record ID to be new", 409)
             if mode == "update" and len(existing) != len(prepared):
@@ -453,17 +479,7 @@ class CollectionStore:
             added = len(prepared) - len(existing)
             if current["record_count"] + added > self.max_records:
                 raise _error("collection_limit_exceeded", "Collection exceeds its record limit")
-            changed = []
-            for record in prepared:
-                previous = existing.get(record["id"])
-                same = previous is not None and (
-                    previous["document"] == record["document"]
-                    and _json(json.loads(previous["metadata"])) == _json(record["metadata"])
-                    and _decode_vector(previous["embedding"]) == record["embedding"]
-                    and _json(json.loads(previous["sparse_embedding"])) == _json(record["sparse_embedding"])
-                )
-                if not same:
-                    changed.append(record)
+            changed = self._changed_records(prepared, existing)
             if not changed:
                 return {"collection_id": cid, "generation": current["generation"], "changed": 0, "added": 0, "updated": 0}
             generation = _next_generation(current["generation"])
@@ -537,21 +553,7 @@ class CollectionStore:
             self._audit(connection, tenant, cid, "delete_records", {"generation": generation, "deleted": len(rows)}, at)
             return {"collection_id": cid, "generation": generation, "deleted": len(rows)}
 
-    def validate_import(self, connection) -> None:
-        """Validate imported relationships/configuration without invoking models."""
-        collections = {}
-        for row in connection.execute("SELECT * FROM rag_collections"):
-            item = dict(row)
-            validate_collection_name(item["name"])
-            canonical_metadata(json.loads(item["metadata"]))
-            configuration = _configuration(json.loads(item["configuration"]))
-            _generation(item["generation"], optional=False)
-            timestamp(item["created_at"])
-            timestamp(item["updated_at"])
-            if (item["fork_source_id"] is None) != (item["fork_source_generation"] is None):
-                raise ValueError("Invalid imported fork lineage")
-            _generation(item["fork_source_generation"])
-            collections[(item["tenant"], item["id"])] = configuration
+    def _import_versions(self, connection):
         expression = "embedding::text" if self.store.is_postgres else "embedding"
         versions = {}
         for row in connection.execute(
@@ -569,6 +571,24 @@ class CollectionStore:
             sparse = canonical_sparse(json.loads(item["sparse_embedding"]))
             timestamp(item["created_at"])
             versions[(item["tenant"], item["id"])] = (len(vector), sparse)
+        return versions
+
+    def validate_import(self, connection) -> None:
+        """Validate imported relationships/configuration without invoking models."""
+        collections = {}
+        for row in connection.execute("SELECT * FROM rag_collections"):
+            item = dict(row)
+            validate_collection_name(item["name"])
+            canonical_metadata(json.loads(item["metadata"]))
+            configuration = _configuration(json.loads(item["configuration"]))
+            _generation(item["generation"], optional=False)
+            timestamp(item["created_at"])
+            timestamp(item["updated_at"])
+            if (item["fork_source_id"] is None) != (item["fork_source_generation"] is None):
+                raise ValueError("Invalid imported fork lineage")
+            _generation(item["fork_source_generation"])
+            collections[(item["tenant"], item["id"])] = configuration
+        versions = self._import_versions(connection)
         referenced, counts = set(), {}
         for row in connection.execute("SELECT * FROM rag_collection_records"):
             item = dict(row)

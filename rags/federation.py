@@ -37,6 +37,55 @@ def _federated_metadata(citation: dict) -> dict:
 
 
 class FederatedSearch:
+    @staticmethod
+    def _federated_hits(citations, source_id):
+        result = []
+        seen = set()
+        for citation in citations:
+            if not isinstance(citation, dict) or any(not isinstance(citation.get(key), str) for key in ("chunk_id", "document_id", "text")):
+                raise ValueError("Invalid federated citation")
+            if (len(citation["text"]) > 200_000 or not citation["text"].strip()
+                    or not re.fullmatch(r"[A-Za-z0-9_.:-]{1,200}", citation["chunk_id"])
+                    or len(source_id) + 1 + len(citation["chunk_id"]) > 200
+                    or not 1 <= len(citation["document_id"]) <= 249 - len(source_id)):
+                raise ValueError("Oversized federated source")
+            if citation["chunk_id"] in seen:
+                raise ValueError("Duplicate federated source identifier")
+            seen.add(citation["chunk_id"])
+            provenance = _federated_metadata(citation)
+            result.append({"id": source_id + ":" + citation["chunk_id"], "document_id": source_id + ":" + citation["document_id"],
+                           "origin_chunk_id": citation["chunk_id"], "origin_source": source_id,
+                           "content": citation["text"], **provenance, "role": "leaf", "metadata": {}})
+        return result
+
+    def _remote_search(self, configured, source_id, question, top_k, options, tenant):
+        source = configured[source_id]
+        payload = {"question": question, "mode": "hybrid", "top_k": top_k, "generate": False}
+        for key in ("filters", "as_of"):
+            if options.get(key):
+                payload[key] = options[key]
+        response = provider_transport.post(
+            source["url"].rstrip("/") + "/query",
+            headers={"Authorization": "Bearer " + source["tenant_keys"][tenant]}, json=payload,
+            timeout=remaining_timeout(FEDERATED_TIMEOUT_SECONDS), max_response_bytes=MAX_FEDERATED_RESPONSE_BYTES,
+            client_factory=httpx.AsyncClient,
+        )
+        body = response.json()
+        if not isinstance(body, dict):
+            raise ValueError("Invalid federated result object")
+        if "as_of" in payload:
+            echoed = body.get("as_of")
+            if not isinstance(echoed, str) or timestamp(echoed) != timestamp(payload["as_of"]):
+                raise ValueError("Federated source did not confirm the requested historical snapshot")
+        citations = body.get("citations")
+        if not isinstance(citations, list) or len(citations) > 20:
+            raise ValueError("Invalid federated citation response")
+        decision = validate_remote_decision(body, len(citations))
+        if decision["outcome"] == "insufficient_evidence":
+            return source_id, [], decision
+        result = self._federated_hits(citations, source_id)
+        return source_id, result, decision
+
     def _federated(self, tenant: str, question: str, leaves: list[dict], top_k: int, options: dict) -> dict:
         configured = self.settings.federated_sources
         selected = options.get("sources") or [key for key, value in configured.items() if tenant in value["tenant_keys"]]
@@ -55,48 +104,7 @@ class FederatedSearch:
                 decision = {"outcome": "success", "supported": None, "refusal_reason": None,
                             "admission": admission_metadata("unassessed", "ranked_unassessed", len(local), len(local))}
                 return source_id, [dict(c, id="local:" + c["id"], origin_chunk_id=c["id"], origin_source="local") for c in local], decision
-            source = configured[source_id]
-            payload = {"question": question, "mode": "hybrid", "top_k": top_k, "generate": False}
-            for key in ("filters", "as_of"):
-                if options.get(key):
-                    payload[key] = options[key]
-            response = provider_transport.post(
-                source["url"].rstrip("/") + "/query",
-                headers={"Authorization": "Bearer " + source["tenant_keys"][tenant]}, json=payload,
-                timeout=remaining_timeout(FEDERATED_TIMEOUT_SECONDS), max_response_bytes=MAX_FEDERATED_RESPONSE_BYTES,
-                client_factory=httpx.AsyncClient,
-            )
-            body = response.json()
-            if not isinstance(body, dict):
-                raise ValueError("Invalid federated result object")
-            if "as_of" in payload:
-                echoed = body.get("as_of")
-                if not isinstance(echoed, str) or timestamp(echoed) != timestamp(payload["as_of"]):
-                    raise ValueError("Federated source did not confirm the requested historical snapshot")
-            citations = body.get("citations")
-            if not isinstance(citations, list) or len(citations) > 20:
-                raise ValueError("Invalid federated citation response")
-            decision = validate_remote_decision(body, len(citations))
-            if decision["outcome"] == "insufficient_evidence":
-                return source_id, [], decision
-            result = []
-            seen = set()
-            for citation in citations:
-                if not isinstance(citation, dict) or any(not isinstance(citation.get(key), str) for key in ("chunk_id", "document_id", "text")):
-                    raise ValueError("Invalid federated citation")
-                if (len(citation["text"]) > 200_000 or not citation["text"].strip()
-                        or not re.fullmatch(r"[A-Za-z0-9_.:-]{1,200}", citation["chunk_id"])
-                        or len(source_id) + 1 + len(citation["chunk_id"]) > 200
-                        or not 1 <= len(citation["document_id"]) <= 249 - len(source_id)):
-                    raise ValueError("Oversized federated source")
-                if citation["chunk_id"] in seen:
-                    raise ValueError("Duplicate federated source identifier")
-                seen.add(citation["chunk_id"])
-                provenance = _federated_metadata(citation)
-                result.append({"id": source_id + ":" + citation["chunk_id"], "document_id": source_id + ":" + citation["document_id"],
-                               "origin_chunk_id": citation["chunk_id"], "origin_source": source_id,
-                               "content": citation["text"], **provenance, "role": "leaf", "metadata": {}})
-            return source_id, result, decision
+            return self._remote_search(configured, source_id, question, top_k, options, tenant)
         try:
             with ThreadPoolExecutor(max_workers=min(4, len(selected))) as pool:
                 # Each worker needs its own Context object while inheriting this

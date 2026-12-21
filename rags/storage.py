@@ -163,8 +163,7 @@ class Store:
             ).fetchall()
         return bool(rows) and all(r["embedding_model"] == model and (profile_id is None or r["profile_id"] == profile_id) for r in rows)
 
-    def commit_revision(self, tenant: str, document: dict, chunks: list[dict], relations: list[dict], expected_revision: str | None) -> None:
-        """Provider work finishes before this short compare-and-swap transaction."""
+    def _prepare_vectors(self, chunks, document):
         vectors = {}
         if self.is_postgres:
             for item in chunks:
@@ -172,6 +171,11 @@ class Store:
                 if (len(item["embedding"]) != document["index_profile"].get("embedding_dimensions")
                         or item["embedding_model"] != document["index_profile"].get("embedding_model")):
                     raise CapabilityError("invalid_embedding", "Vector does not match its document index profile", 502)
+        return vectors
+
+    def commit_revision(self, tenant: str, document: dict, chunks: list[dict], relations: list[dict], expected_revision: str | None) -> None:
+        """Provider work finishes before this short compare-and-swap transaction."""
+        vectors = self._prepare_vectors(chunks, document)
         with self.connect() as conn:
             conn.execute("BEGIN IMMEDIATE")
             if self.is_postgres:
@@ -252,6 +256,22 @@ class Store:
             conn.execute("INSERT INTO audit(timestamp,tenant,action,document_id,detail) VALUES(?,?,?,?,?)", (now, tenant, "delete", doc_id, "{}"))
         return True
 
+    def _authorized_revisions(self, rows, filters):
+        selected = {}
+        for row in rows:
+            doc = self.decode_document(row)
+            if filters.get("source") is not None and doc["source"] != filters["source"]:
+                continue
+            if any(k not in doc["metadata"] or not equal_value(doc["metadata"][k], v)
+                   for k, v in filters.get("metadata", {}).items()):
+                continue
+            if filters.get("valid_after") and doc["valid_from"] < timestamp(filters["valid_after"]):
+                continue
+            if filters.get("valid_before") and doc["valid_from"] >= timestamp(filters["valid_before"]):
+                continue
+            selected[(doc["id"], doc["revision"])] = doc
+        return selected
+
     def scope(self, tenant: str, *, as_of: str | None = None, filters: dict | None = None,
               include_embeddings: bool = True) -> list[dict]:
         """Choose one valid revision per document before retrieval or expansion.
@@ -282,19 +302,7 @@ class Store:
                 "ORDER BY recorded_at DESC,selection_order DESC",
                 (tenant, at, at),
             ).fetchall()
-            selected = {}
-            for row in rows:
-                doc = self.decode_document(row)
-                if filters.get("source") is not None and doc["source"] != filters["source"]:
-                    continue
-                if any(k not in doc["metadata"] or not equal_value(doc["metadata"][k], v)
-                       for k, v in filters.get("metadata", {}).items()):
-                    continue
-                if filters.get("valid_after") and doc["valid_from"] < timestamp(filters["valid_after"]):
-                    continue
-                if filters.get("valid_before") and doc["valid_from"] >= timestamp(filters["valid_before"]):
-                    continue
-                selected[(doc["id"], doc["revision"])] = doc
+            selected = self._authorized_revisions(rows, filters)
             if not selected:
                 return []
             fields = "c.*" if include_embeddings else ",".join(

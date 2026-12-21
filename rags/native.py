@@ -50,18 +50,7 @@ def cluster_vectors(nodes: list[dict], group_size: int = 4) -> list[list[dict]]:
     return groups
 
 
-def graph_search(edges: list[dict], seeds: list[str], max_hops: int = 2) -> tuple[list[tuple[str, float]], dict]:
-    """Undirected neighborhood retrieval with source evidence on every traversed edge."""
-    neighbors: dict[str, set[str]] = defaultdict(set)
-    edge_map: dict[tuple[str, str], list[str]] = defaultdict(list)
-    for edge in edges:
-        a, b = edge["source"].casefold(), edge["target"].casefold()
-        neighbors[a].add(b)
-        neighbors[b].add(a)
-        edge_map[(a, b)].append(edge["evidence_id"])
-        edge_map[(b, a)].append(edge["evidence_id"])
-    # Asynchronous label propagation: actual graph communities, not merely
-    # connected components or document co-occurrence labels.
+def _community_labels(neighbors):
     labels = {node: node for node in neighbors}
     for _ in range(12):
         changed = False
@@ -77,6 +66,22 @@ def graph_search(edges: list[dict], seeds: list[str], max_hops: int = 2) -> tupl
     groups: dict[str, list[str]] = defaultdict(list)
     for node, label in labels.items():
         groups[label].append(node)
+    return groups, labels
+
+
+def graph_search(edges: list[dict], seeds: list[str], max_hops: int = 2) -> tuple[list[tuple[str, float]], dict]:
+    """Undirected neighborhood retrieval with source evidence on every traversed edge."""
+    neighbors: dict[str, set[str]] = defaultdict(set)
+    edge_map: dict[tuple[str, str], list[str]] = defaultdict(list)
+    for edge in edges:
+        a, b = edge["source"].casefold(), edge["target"].casefold()
+        neighbors[a].add(b)
+        neighbors[b].add(a)
+        edge_map[(a, b)].append(edge["evidence_id"])
+        edge_map[(b, a)].append(edge["evidence_id"])
+    # Asynchronous label propagation: actual graph communities, not merely
+    # connected components or document co-occurrence labels.
+    groups, labels = _community_labels(neighbors)
     starts = [node for node in sorted(neighbors) if any(s and s in node for s in seeds)]
     if not starts:
         return [], {"communities": len(groups), "seeds": [], "visited": 0, "max_hops": max_hops}

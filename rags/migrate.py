@@ -67,6 +67,29 @@ def _require_empty(connection) -> None:
             raise ValueError("PostgreSQL import target must be empty")
 
 
+def _import_table(fields, table, source, connection, counts):
+    selected = ",".join(fields)
+    target_fields = fields
+    if table == "document_revisions":
+        # Preserve the exact SQLite tie-breaker, not UUID ordering.
+        selected += ",rowid AS revision_order"
+        target_fields = (*fields, "revision_order")
+    vector_column = {"chunks": "embedding", "image_assets": "vector", "rag_collection_versions": "embedding"}.get(table)
+    placeholders = ["?::vector" if name == vector_column else "?" for name in target_fields]
+    statement = (f"INSERT INTO {table}(" + ",".join(target_fields) + ") VALUES(" +
+                 ",".join(placeholders) + ")")
+    for row in source.execute(f"SELECT {selected} FROM {table} ORDER BY rowid"):
+        values = dict(row)
+        if vector_column:
+            try:
+                vector = json.loads(values[vector_column])
+            except (TypeError, ValueError) as exc:
+                raise ValueError("Source contains an invalid vector encoding") from exc
+            values[vector_column] = postgres.vector_literal(vector)
+        connection.execute(statement, [values[name] for name in target_fields])
+        counts[table] += 1
+
+
 def import_sqlite(source_path: str | Path, target_dsn: str) -> dict:
     """Copy one read-only SQLite snapshot into an empty PostgreSQL application schema.
 
@@ -99,26 +122,7 @@ Schema bootstrap may persist on failure; imported application rows never do.
                 counts[table] = 0
                 if table not in tables:
                     continue
-                selected = ",".join(fields)
-                target_fields = fields
-                if table == "document_revisions":
-                    # Preserve the exact SQLite tie-breaker, not UUID ordering.
-                    selected += ",rowid AS revision_order"
-                    target_fields = (*fields, "revision_order")
-                vector_column = {"chunks": "embedding", "image_assets": "vector", "rag_collection_versions": "embedding"}.get(table)
-                placeholders = ["?::vector" if name == vector_column else "?" for name in target_fields]
-                statement = (f"INSERT INTO {table}(" + ",".join(target_fields) + ") VALUES(" +
-                             ",".join(placeholders) + ")")
-                for row in source.execute(f"SELECT {selected} FROM {table} ORDER BY rowid"):
-                    values = dict(row)
-                    if vector_column:
-                        try:
-                            vector = json.loads(values[vector_column])
-                        except (TypeError, ValueError) as exc:
-                            raise ValueError("Source contains an invalid vector encoding") from exc
-                        values[vector_column] = postgres.vector_literal(vector)
-                    connection.execute(statement, [values[name] for name in target_fields])
-                    counts[table] += 1
+                _import_table(fields, table, source, connection, counts)
             collections.validate_import(connection)
             for table, count in counts.items():
                 actual = connection.execute(f"SELECT COUNT(*) AS count FROM {table}").fetchone()["count"]

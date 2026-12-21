@@ -50,34 +50,22 @@ class _Predicate:
     expected: Any = None
     children: tuple[_Predicate, ...] = ()
 
-    def matches(self, metadata: dict, document: str | None, deadline: float) -> bool:
-        remaining = filter_remaining_seconds(deadline)
-        if self.kind == "logical":
-            if self.operator == "$and":
-                return all(child.matches(metadata, document, deadline) for child in self.children)
-            return any(child.matches(metadata, document, deadline) for child in self.children)
-        if self.kind == "document":
-            if document is None:
-                return False
-            if self.operator in {"$regex", "$not_regex"}:
-                try:
-                    found = self.expected.search(document, timeout=remaining) is not None
-                except TimeoutError as exc:
-                    raise CapabilityError(
-                        "collection_filter_timeout", "Collection filtering exceeded its time limit", 422,
-                    ) from exc
-                filter_remaining_seconds(deadline)
-            else:
-                found = self.expected in document
-            return not found if self.operator in {"$not_contains", "$not_regex"} else found
-        actual = metadata.get(self.field, _MISSING)
-        if actual is _MISSING:
+    def _matches_document(self, document, remaining, deadline):
+        if document is None:
             return False
-        if self.operator in {"$contains", "$not_contains"}:
-            if not isinstance(actual, list):
-                return False
-            found = any(equal_value(value, self.expected) for value in actual)
-            return not found if self.operator == "$not_contains" else found
+        if self.operator in {"$regex", "$not_regex"}:
+            try:
+                found = self.expected.search(document, timeout=remaining) is not None
+            except TimeoutError as exc:
+                raise CapabilityError(
+                    "collection_filter_timeout", "Collection filtering exceeded its time limit", 422,
+                ) from exc
+            filter_remaining_seconds(deadline)
+        else:
+            found = self.expected in document
+        return not found if self.operator in {"$not_contains", "$not_regex"} else found
+
+    def _matches_scalar(self, actual):
         if type(actual) not in (str, int, float, bool, type(None)):
             return False
         if self.operator in {"$gt", "$gte", "$lt", "$lte"}:
@@ -92,6 +80,27 @@ class _Predicate:
             return not found if self.operator == "$nin" else found
         found = equal_value(actual, self.expected)
         return not found if self.operator == "$ne" else found
+
+    def _matches_metadata(self, metadata):
+        actual = metadata.get(self.field, _MISSING)
+        if actual is _MISSING:
+            return False
+        if self.operator in {"$contains", "$not_contains"}:
+            if not isinstance(actual, list):
+                return False
+            found = any(equal_value(value, self.expected) for value in actual)
+            return not found if self.operator == "$not_contains" else found
+        return self._matches_scalar(actual)
+
+    def matches(self, metadata: dict, document: str | None, deadline: float) -> bool:
+        remaining = filter_remaining_seconds(deadline)
+        if self.kind == "logical":
+            if self.operator == "$and":
+                return all(child.matches(metadata, document, deadline) for child in self.children)
+            return any(child.matches(metadata, document, deadline) for child in self.children)
+        if self.kind == "document":
+            return self._matches_document(document, remaining, deadline)
+        return self._matches_metadata(metadata)
 
 
 @dataclass(frozen=True)
@@ -152,6 +161,49 @@ class _Compiler:
                 raise _invalid_filter()
         return _Predicate("field", operator, field=field, expected=expected)
 
+    def _document_filter(self, keys, expression):
+        if len(keys) != 1 or keys[0] not in _DOCUMENT_OPERATORS:
+            raise _invalid_filter()
+        operator = keys[0]
+        value = expression[operator]
+        try:
+            valid_text(value, MAX_PATTERN_CHARS, allow_empty=True)
+            if not value:
+                raise ValueError("Empty document predicate")
+        except (ValueError, TypeError, UnicodeError) as exc:
+            raise _invalid_filter() from exc
+        if operator in {"$regex", "$not_regex"}:
+            self.has_regex = True
+            if not self.allow_regex:
+                raise CapabilityError("feature_disabled", "Feature is disabled: collections.regex", 403)
+            try:
+                value = regex.compile(value, regex.VERSION1)
+            except (regex.error, ValueError, OverflowError, RecursionError) as exc:
+                raise _invalid_filter() from exc
+        return _Predicate("document", operator, expected=value)
+
+    def _metadata_filter(self, expression, depth):
+        predicates = []
+        for field, value in expression.items():
+            try:
+                valid_text(field, 128)
+            except (ValueError, TypeError, UnicodeError) as exc:
+                raise _invalid_filter() from exc
+            if field.startswith(("$", "_rags_")):
+                raise _invalid_filter()
+            operations = value if isinstance(value, dict) else {"$eq": value}
+            if not operations:
+                raise _invalid_filter()
+            for operator, expected in operations.items():
+                if predicates:
+                    self._visit(depth)
+                if not isinstance(operator, str):
+                    raise _invalid_filter()
+                predicates.append(self._field(field, operator, expected))
+        return predicates[0] if len(predicates) == 1 else _Predicate(
+            "logical", "$and", children=tuple(predicates),
+        )
+
     def parse(self, expression: dict | None, *, kind: str, depth: int = 1) -> _Predicate | None:
         if expression is None and depth == 1:
             return None
@@ -173,45 +225,8 @@ class _Compiler:
             children = tuple(self.parse(value, kind=kind, depth=depth + 1) for value in values)
             return _Predicate("logical", operator, children=children)
         if kind == "document":
-            if len(keys) != 1 or keys[0] not in _DOCUMENT_OPERATORS:
-                raise _invalid_filter()
-            operator = keys[0]
-            value = expression[operator]
-            try:
-                valid_text(value, MAX_PATTERN_CHARS, allow_empty=True)
-                if not value:
-                    raise ValueError("Empty document predicate")
-            except (ValueError, TypeError, UnicodeError) as exc:
-                raise _invalid_filter() from exc
-            if operator in {"$regex", "$not_regex"}:
-                self.has_regex = True
-                if not self.allow_regex:
-                    raise CapabilityError("feature_disabled", "Feature is disabled: collections.regex", 403)
-                try:
-                    value = regex.compile(value, regex.VERSION1)
-                except (regex.error, ValueError, OverflowError, RecursionError) as exc:
-                    raise _invalid_filter() from exc
-            return _Predicate("document", operator, expected=value)
-        predicates = []
-        for field, value in expression.items():
-            try:
-                valid_text(field, 128)
-            except (ValueError, TypeError, UnicodeError) as exc:
-                raise _invalid_filter() from exc
-            if field.startswith(("$", "_rags_")):
-                raise _invalid_filter()
-            operations = value if isinstance(value, dict) else {"$eq": value}
-            if not operations:
-                raise _invalid_filter()
-            for operator, expected in operations.items():
-                if predicates:
-                    self._visit(depth)
-                if not isinstance(operator, str):
-                    raise _invalid_filter()
-                predicates.append(self._field(field, operator, expected))
-        return predicates[0] if len(predicates) == 1 else _Predicate(
-            "logical", "$and", children=tuple(predicates),
-        )
+            return self._document_filter(keys, expression)
+        return self._metadata_filter(expression, depth)
 
 
 def compile_filters(

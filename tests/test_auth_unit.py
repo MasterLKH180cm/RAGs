@@ -355,3 +355,23 @@ def test_introspection_wall_deadline_cancels_and_closes_owned_request(monkeypatc
         assert cancelled == [True]
     else:
         assert stream.closed and 0 < stream.reads < 100
+
+
+@pytest.mark.parametrize(("path", "method", "scopes"), [
+    ("/agents/workflows/review/runs", "POST", ("rags:agent", "rags:query")),
+    ("/agents/workflows/runs/r1/recover", "POST", ("rags:agent", "rags:query")),
+    ("/agents/runs/r1/resume", "POST", ("rags:agent", "rags:generate")),
+    ("/agents/sessions/s1/observations", "POST", ("rags:agent", "rags:memory")),
+    ("/collections/c1/fork", "POST", ("rags:read", "rags:write")),
+    ("/collections/c1/records/get", "POST", ("rags:read",)),
+    ("/collections/c1/records/delete", "POST", ("rags:delete",)),
+    ("/collections/c1/ask", "POST", ("rags:query",)),
+    ("/collections/c1/records/delete", "GET", ()),
+    ("/collections//records/add", "POST", ()),
+    ("/collections/c1/records/upsert/extra", "POST", ()),
+    ("/collections/c1/records", "POST", ()),
+    ("/agents/sessions/s1/messages", "POST", ()),
+    ("/agents/workflows/runs/r1/resume", "GET", ()),
+])
+def test_agent_and_collection_scopes_require_the_exact_action(path, method, scopes):
+    assert auth.route_permissions(path, method) == scopes

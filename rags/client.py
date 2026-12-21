@@ -270,6 +270,54 @@ class Collection:
     def fork(self, name: str, **options) -> Collection:
         return Collection(self._client, self._client._dispatch("fork", self.id, {"name": name, **options}))
 
+    def _reembed_source(self, expected_generation):
+        source = self._client.get_collection(collection_id=self.id).to_dict()
+        generation, count = source.get("generation"), source.get("record_count")
+        if (type(generation) is not int or not 0 <= generation < 2 ** 63
+                or type(count) is not int or not 0 <= count <= 100_000):
+            raise ClientError("invalid_response", 502)
+        if expected_generation is not None and generation != expected_generation:
+            raise ClientError("collection_generation_conflict", 409)
+        configuration = source.get("configuration")
+        if not isinstance(configuration, dict):
+            raise ClientError("invalid_response", 502)
+        sparse_space = configuration.get("sparse_space_id")
+        from rags.collections.models import canonical_metadata, valid_text
+        try:
+            if sparse_space is not None:
+                valid_text(sparse_space, 160)
+            canonical_metadata(source.get("metadata", {}))
+        except (ValueError, TypeError):
+            raise ClientError("invalid_response", 502) from None
+        return generation, count, sparse_space, source
+
+    @staticmethod
+    def _validate_source_records(items, sparse_space):
+        from rags.collections.models import canonical_metadata, canonical_sparse, record_ids, valid_text
+        try:
+            record_ids([row.get("id") for row in items])
+            for row in items:
+                valid_text(row["document"], 20_000)
+                canonical_metadata(row.get("metadata", {}))
+                if sparse_space is not None and row.get("sparse_embedding") is not None:
+                    canonical_sparse(row.get("sparse_embedding"))
+        except (ValueError, TypeError):
+            raise ClientError("invalid_response", 502) from None
+
+    def _reembed_fields(self, page, batch_size, count, progress, sparse_space):
+        items = page.get("items")
+        if (not isinstance(items, list) or not 1 <= len(items) <= min(batch_size, count - progress["copied_records"])
+                or any(not isinstance(row, dict) or not isinstance(row.get("document"), str)
+                       or not row["document"].strip() for row in items)):
+            raise ClientError("invalid_collection_input", 422)
+        self._validate_source_records(items, sparse_space)
+        fields = {"ids": [row["id"] for row in items], "documents": [row["document"] for row in items],
+                  "metadatas": [row.get("metadata", {}) for row in items],
+                  "expected_generation": progress["target_generation"]}
+        if sparse_space is not None:
+            fields["sparse_embeddings"] = [row.get("sparse_embedding") for row in items]
+        return items, fields
+
     def reembed(self, name: str, *, embedding_profile: str, batch_size: int = 100,
                 expected_generation: int | None = None) -> dict:
         """Copy source text into a fresh vector space with checked generations.
@@ -284,24 +332,7 @@ class Collection:
             raise ClientError("invalid_request", 422)
         if expected_generation is not None and (type(expected_generation) is not int or expected_generation < 0):
             raise ClientError("invalid_request", 422)
-        source = self._client.get_collection(collection_id=self.id).to_dict()
-        generation, count = source.get("generation"), source.get("record_count")
-        if (type(generation) is not int or not 0 <= generation < 2 ** 63
-                or type(count) is not int or not 0 <= count <= 100_000):
-            raise ClientError("invalid_response", 502)
-        if expected_generation is not None and generation != expected_generation:
-            raise ClientError("collection_generation_conflict", 409)
-        configuration = source.get("configuration")
-        if not isinstance(configuration, dict):
-            raise ClientError("invalid_response", 502)
-        sparse_space = configuration.get("sparse_space_id")
-        from rags.collections.models import canonical_metadata, canonical_sparse, record_ids, valid_text
-        try:
-            if sparse_space is not None:
-                valid_text(sparse_space, 160)
-            canonical_metadata(source.get("metadata", {}))
-        except (ValueError, TypeError):
-            raise ClientError("invalid_response", 502) from None
+        generation, count, sparse_space, source = self._reembed_source(expected_generation)
         target = self._client.create_collection(name, embedding_profile=embedding_profile,
                                                 metadata=source.get("metadata", {}), sparse_space_id=sparse_space)
         progress = {"source_collection_id": self.id, "source_generation": generation,
@@ -320,25 +351,7 @@ class Collection:
                 page = self.get(limit=batch_size, offset=progress["copied_records"], include=include)
                 if page.get("generation") != generation:
                     raise ClientError("reembedding_source_changed", 409)
-                items = page.get("items")
-                if (not isinstance(items, list) or not 1 <= len(items) <= min(batch_size, count - progress["copied_records"])
-                        or any(not isinstance(row, dict) or not isinstance(row.get("document"), str)
-                               or not row["document"].strip() for row in items)):
-                    raise ClientError("invalid_collection_input", 422)
-                try:
-                    record_ids([row.get("id") for row in items])
-                    for row in items:
-                        valid_text(row["document"], 20_000)
-                        canonical_metadata(row.get("metadata", {}))
-                        if sparse_space is not None and row.get("sparse_embedding") is not None:
-                            canonical_sparse(row.get("sparse_embedding"))
-                except (ValueError, TypeError):
-                    raise ClientError("invalid_response", 502) from None
-                fields = {"ids": [row["id"] for row in items], "documents": [row["document"] for row in items],
-                          "metadatas": [row.get("metadata", {}) for row in items],
-                          "expected_generation": progress["target_generation"]}
-                if sparse_space is not None:
-                    fields["sparse_embeddings"] = [row.get("sparse_embedding") for row in items]
+                items, fields = self._reembed_fields(page, batch_size, count, progress, sparse_space)
                 written = target.add(**fields)
                 next_generation = written.get("generation")
                 if (type(next_generation) is not int or not 0 <= next_generation < 2 ** 63
@@ -478,6 +491,37 @@ class HttpClient(_CollectionClient):
     def _open_http(self, remaining: float) -> httpx.AsyncClient:
         return httpx.AsyncClient(timeout=remaining, follow_redirects=False, trust_env=False)
 
+    def _validate_response_headers(self, response):
+        status = response.status_code
+        if 300 <= status < 400:
+            raise ClientError("redirect_rejected", 502)
+        if response.headers.get("content-encoding", "identity").strip().lower() != "identity":
+            raise ClientError("unsupported_response_encoding", 502)
+        declared = response.headers.get("content-length")
+        if declared is not None and (not declared.isascii() or not declared.isdecimal()
+                                     or len(declared) > 20):
+            raise ClientError("invalid_response", 502)
+        if declared is not None and int(declared) > self._max_response_bytes:
+            raise ClientError("response_too_large", 502)
+        return status, declared
+
+    async def _read_response(self, response, deadline, declared):
+        body = bytearray()
+        if response.is_stream_consumed:
+            if len(response.content) > self._max_response_bytes:
+                raise ClientError("response_too_large", 502)
+            body.extend(response.content)
+        else:
+            async for part in response.aiter_raw(chunk_size=16 * 1024):
+                if len(part) > self._max_response_bytes - len(body):
+                    raise ClientError("response_too_large", 502)
+                body.extend(part)
+        if monotonic() >= deadline:
+            raise TimeoutError
+        if declared is not None and len(body) != int(declared):
+            raise ClientError("invalid_response", 502)
+        return body
+
     async def _exchange(self, method: str, path: str, data: dict, deadline: float) -> dict:
         remaining = deadline - monotonic()
         if remaining <= 0:
@@ -495,31 +539,8 @@ class HttpClient(_CollectionClient):
                 method, self._base_url + path, headers=headers, params=params, content=encoded
             ) as response,
         ):
-            status = response.status_code
-            if 300 <= status < 400:
-                raise ClientError("redirect_rejected", 502)
-            if response.headers.get("content-encoding", "identity").strip().lower() != "identity":
-                raise ClientError("unsupported_response_encoding", 502)
-            declared = response.headers.get("content-length")
-            if declared is not None and (not declared.isascii() or not declared.isdecimal()
-                                         or len(declared) > 20):
-                raise ClientError("invalid_response", 502)
-            if declared is not None and int(declared) > self._max_response_bytes:
-                raise ClientError("response_too_large", 502)
-            body = bytearray()
-            if response.is_stream_consumed:
-                if len(response.content) > self._max_response_bytes:
-                    raise ClientError("response_too_large", 502)
-                body.extend(response.content)
-            else:
-                async for part in response.aiter_raw(chunk_size=16 * 1024):
-                    if len(part) > self._max_response_bytes - len(body):
-                        raise ClientError("response_too_large", 502)
-                    body.extend(part)
-            if monotonic() >= deadline:
-                raise TimeoutError
-            if declared is not None and len(body) != int(declared):
-                raise ClientError("invalid_response", 502)
+            status, declared = self._validate_response_headers(response)
+            body = await self._read_response(response, deadline, declared)
             try:
                 payload = _parse_json(bytes(body))
             except ClientError:

@@ -73,13 +73,7 @@ def group_sources(sources: dict[str, str]) -> tuple[list[dict], dict[str, list[s
     return documents, groups
 
 
-def project_sources(selected: list[dict], text_units: list[dict], documents: list[dict],
-                    groups: dict[str, list[str]], sources: dict[str, str], top_k: int) -> list[dict]:
-    """Resolve human-readable context IDs through exact, complete source lineage."""
-    if (not isinstance(selected, list) or len(selected) > 64
-            or not isinstance(text_units, list) or len(text_units) != len(groups)
-            or not isinstance(documents, list) or len(documents) != len(groups)):
-        raise CapabilityError("invalid_source_lineage", "Invalid GraphRAG source tables", 502)
+def _index_documents(documents, groups, sources):
     doc_lookup = {}
     for doc in documents:
         if not isinstance(doc, dict) or not isinstance(doc.get("id"), str) or doc["id"] not in groups:
@@ -89,6 +83,17 @@ def project_sources(selected: list[dict], text_units: list[dict], documents: lis
                                     for identifier in groups[key]):
             raise CapabilityError("invalid_source_lineage", "GraphRAG original document changed", 502)
         doc_lookup[key] = doc
+    return doc_lookup
+
+
+def project_sources(selected: list[dict], text_units: list[dict], documents: list[dict],
+                    groups: dict[str, list[str]], sources: dict[str, str], top_k: int) -> list[dict]:
+    """Resolve human-readable context IDs through exact, complete source lineage."""
+    if (not isinstance(selected, list) or len(selected) > 64
+            or not isinstance(text_units, list) or len(text_units) != len(groups)
+            or not isinstance(documents, list) or len(documents) != len(groups)):
+        raise CapabilityError("invalid_source_lineage", "Invalid GraphRAG source tables", 502)
+    doc_lookup = _index_documents(documents, groups, sources)
     units, internal_ids, document_ids = {}, set(), set()
     for unit in text_units:
         if not isinstance(unit, dict):
@@ -121,6 +126,18 @@ def _extracted_text(value: str) -> str:
     return re.sub(r"[\x00-\x1f\x7f-\x9f]", "", html.unescape(value.strip()))
 
 
+def _add_relationship(fields, relationships):
+    try:
+        weight = float(fields[4])
+    except ValueError as exc:
+        raise CapabilityError("invalid_model_output", "Invalid GraphRAG relationship weight", 502) from exc
+    if not math.isfinite(weight) or not 0 <= weight <= 10:
+        raise CapabilityError("invalid_model_output", "Invalid GraphRAG relationship weight", 502)
+    if not _extracted_text(fields[3]).strip():
+        raise CapabilityError("invalid_model_output", "Invalid GraphRAG relationship description", 502)
+    relationships.append((_extracted_text(fields[1].upper()), _extracted_text(fields[2].upper())))
+
+
 def validate_extraction(result: str) -> str:
     """Validate and serialize exactly the records the pinned parser will read.
 
@@ -150,15 +167,7 @@ def validate_extraction(result: str) -> str:
                 raise CapabilityError("invalid_model_output", "Invalid GraphRAG entity fields", 502)
             entities.add(name)
         elif fields[0] == '"relationship"' and len(fields) == 5:
-            try:
-                weight = float(fields[4])
-            except ValueError as exc:
-                raise CapabilityError("invalid_model_output", "Invalid GraphRAG relationship weight", 502) from exc
-            if not math.isfinite(weight) or not 0 <= weight <= 10:
-                raise CapabilityError("invalid_model_output", "Invalid GraphRAG relationship weight", 502)
-            if not _extracted_text(fields[3]).strip():
-                raise CapabilityError("invalid_model_output", "Invalid GraphRAG relationship description", 502)
-            relationships.append((_extracted_text(fields[1].upper()), _extracted_text(fields[2].upper())))
+            _add_relationship(fields, relationships)
         else:
             raise CapabilityError("invalid_model_output", "Invalid GraphRAG extraction row", 502)
         canonical.append("(" + "<|>".join(fields) + ")")
@@ -238,16 +247,7 @@ class _ProviderState:
                 raise
 
 
-def _register_providers():
-    """Register stateless factories; ContextVar binds instances to this request."""
-    import tiktoken
-    from graphrag_llm.completion import LLMCompletion, register_completion
-    from graphrag_llm.embedding import LLMEmbedding, register_embedding
-    from graphrag_llm.tokenizer import Tokenizer
-    from graphrag_llm.types import LLMCompletionResponse, LLMEmbeddingResponse
-    from graphrag_vectors.lancedb import LanceDBVectorStore
-    from graphrag_vectors.vector_store_factory import register_vector_store
-
+def _provider_base(Tokenizer, tiktoken):
     class Counter(Tokenizer):
         def __init__(self):
             self.encoding = tiktoken.get_encoding("cl100k_base")
@@ -272,7 +272,10 @@ def _register_providers():
         @property
         def tokenizer(self):
             return self._tokenizer
+    return Model
 
+
+def _completion_provider(Model, LLMCompletion, LLMCompletionResponse):
     class Completion(Model, LLMCompletion):
         def completion(self, **kwargs):
             def run():
@@ -302,7 +305,10 @@ def _register_providers():
 
         async def completion_async(self, **kwargs):
             return await asyncio.to_thread(self.completion, **kwargs)
+    return Completion
 
+
+def _embedding_provider(Model, LLMEmbedding, LLMEmbeddingResponse):
     class Embedding(Model, LLMEmbedding):
         def embedding(self, **kwargs):
             def run():
@@ -322,6 +328,24 @@ def _register_providers():
 
         async def embedding_async(self, **kwargs):
             return await asyncio.to_thread(self.embedding, **kwargs)
+    return Embedding
+
+
+def _register_providers():
+    """Register stateless factories; ContextVar binds instances to this request."""
+    import tiktoken
+    from graphrag_llm.completion import LLMCompletion, register_completion
+    from graphrag_llm.embedding import LLMEmbedding, register_embedding
+    from graphrag_llm.tokenizer import Tokenizer
+    from graphrag_llm.types import LLMCompletionResponse, LLMEmbeddingResponse
+    from graphrag_vectors.lancedb import LanceDBVectorStore
+    from graphrag_vectors.vector_store_factory import register_vector_store
+
+    Model = _provider_base(Tokenizer, tiktoken)
+
+    Completion = _completion_provider(Model, LLMCompletion, LLMCompletionResponse)
+
+    Embedding = _embedding_provider(Model, LLMEmbedding, LLMEmbeddingResponse)
 
     class TrackedLanceDB(LanceDBVectorStore):
         def __init__(self, **kwargs):
@@ -395,6 +419,27 @@ def _cleanup(state, directory):
             raise CapabilityError("upstream_cleanup_failed", "GraphRAG vector handles did not close cleanly", 502)
 
 
+def _verify_versions():
+    expected_versions = {
+        "graphrag": "3.3.0+rags.2", "graphrag-llm": "3.3.0+rags.2", "graphrag-common": "3.3.0",
+        "graphrag-storage": "3.3.0", "graphrag-vectors": "3.3.0", "graphrag-cache": "3.3.0",
+        "graphrag-chunking": "3.3.0", "graphrag-input": "3.3.0", "litellm": "1.114.2", "meteorjson": "3.13.0", "nltk": "3.10.4",
+    }
+    if any(version(name) != expected for name, expected in expected_versions.items()):
+        raise CapabilityError("requires_backend", "GraphRAG distributions must match the pinned version")
+
+
+async def _read_index_tables(create_table_provider, config, create_storage):
+    tables = create_table_provider(config.table_provider, create_storage(config.output_storage))
+    data = {name: await tables.read_dataframe(name) for name in (
+        "documents", "text_units", "entities", "relationships", "communities", "community_reports",
+    )}
+    if (not 1 <= len(data["entities"]) <= 2048 or not 1 <= len(data["relationships"]) <= 2048
+            or not 1 <= len(data["communities"]) <= 4096 or len(data["community_reports"]) != len(data["communities"])):
+        raise CapabilityError("invalid_upstream_output", "GraphRAG graph or reports are incomplete or oversized", 502)
+    return data
+
+
 async def search(question: str, passages: list[dict], top_k: int, workdir: Path, provider) -> dict:
     sources = validate_request(question, passages, top_k)
     bridge = ProviderBridge(provider, engine="full_graphrag")
@@ -419,13 +464,7 @@ async def search(question: str, passages: list[dict], top_k: int, workdir: Path,
         from graphrag_storage.tables.table_provider_factory import create_table_provider
     except ImportError as exc:
         raise CapabilityError("requires_backend", "Pinned GraphRAG dependencies are unavailable") from exc
-    expected_versions = {
-        "graphrag": "3.3.0+rags.2", "graphrag-llm": "3.3.0+rags.2", "graphrag-common": "3.3.0",
-        "graphrag-storage": "3.3.0", "graphrag-vectors": "3.3.0", "graphrag-cache": "3.3.0",
-        "graphrag-chunking": "3.3.0", "graphrag-input": "3.3.0", "litellm": "1.114.2", "meteorjson": "3.13.0", "nltk": "3.10.4",
-    }
-    if any(version(name) != expected for name, expected in expected_versions.items()):
-        raise CapabilityError("requires_backend", "GraphRAG distributions must match the pinned version")
+    _verify_versions()
     directory = private_directory(workdir, "graphrag")
     state = _ProviderState(bridge)
     token = _ACTIVE_STATE.set(state)
@@ -441,13 +480,7 @@ async def search(question: str, passages: list[dict], top_k: int, workdir: Path,
             raise
         state.raise_for_failure()
         validate_pipeline(results, state.errors)
-        tables = create_table_provider(config.table_provider, create_storage(config.output_storage))
-        data = {name: await tables.read_dataframe(name) for name in (
-            "documents", "text_units", "entities", "relationships", "communities", "community_reports",
-        )}
-        if (not 1 <= len(data["entities"]) <= 2048 or not 1 <= len(data["relationships"]) <= 2048
-                or not 1 <= len(data["communities"]) <= 4096 or len(data["community_reports"]) != len(data["communities"])):
-            raise CapabilityError("invalid_upstream_output", "GraphRAG graph or reports are incomplete or oversized", 502)
+        data = await _read_index_tables(create_table_provider, config, create_storage)
         # Validate the complete source table even if query returns no text units.
         units, docs = data["text_units"].to_dict("records"), data["documents"].to_dict("records")
         project_sources([], units, docs, groups, sources, top_k)

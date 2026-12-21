@@ -473,29 +473,7 @@ class AssetSearch(BaseModel):
     top_k: int = Field(default=5, ge=1, le=20)
 
 
-def install_multimodal_routes(app: FastAPI, auth: Callable, *, db_path: str,
-                              model_name: str | None = None, encoder: AlignedEncoder | None = None,
-                              features: FeatureFlags | None = None) -> MultimodalService:
-    service = MultimodalService(db_path, model_name=model_name, encoder=encoder, features=features)
-    app.state.multimodal = service
-    if CapabilityError not in app.exception_handlers:
-        async def capability_error(request, exc):
-            return JSONResponse(status_code=exc.status_code, content={"detail": {"code": exc.code, "reason": exc.reason}})
-        app.add_exception_handler(CapabilityError, capability_error)
-
-    @app.get("/assets/capabilities", tags=["Image assets"])
-    def capabilities(tenant: str = Depends(auth)):
-        return service.capability()
-
-    @app.post("/assets/images", status_code=201, tags=["Image assets"])
-    async def ingest_image(tenant: str = Depends(auth), file: UploadFile = File(...),
-                           title: str | None = Form(default=None), description: str = Form(default=""),
-                           asset_id: str | None = Form(default=None), expected_revision: str | None = Form(default=None)):
-        service.features.require("uploads", "ingestion", "multimodal", "embedding.fastembed")
-        raw = await file.read(MAX_IMAGE_BYTES + 1)
-        return await run_in_threadpool(service.ingest, tenant, raw, filename=file.filename or "image",
-                                       title=title, description=description, asset_id=asset_id, expected_revision=expected_revision)
-
+def _mount_image_management(app, auth, service):
     @app.get("/assets/images", tags=["Image assets"])
     def list_images(tenant: str = Depends(auth), limit: int = 100, offset: int = 0):
         return service.list(tenant, limit, offset)
@@ -520,6 +498,31 @@ def install_multimodal_routes(app: FastAPI, auth: Callable, *, db_path: str,
     def reindex_image(asset_id: str, tenant: str = Depends(auth)):
         return service.reindex(tenant, asset_id)
 
+
+def install_multimodal_routes(app: FastAPI, auth: Callable, *, db_path: str,
+                              model_name: str | None = None, encoder: AlignedEncoder | None = None,
+                              features: FeatureFlags | None = None) -> MultimodalService:
+    service = MultimodalService(db_path, model_name=model_name, encoder=encoder, features=features)
+    app.state.multimodal = service
+    if CapabilityError not in app.exception_handlers:
+        async def capability_error(request, exc):
+            return JSONResponse(status_code=exc.status_code, content={"detail": {"code": exc.code, "reason": exc.reason}})
+        app.add_exception_handler(CapabilityError, capability_error)
+
+    @app.get("/assets/capabilities", tags=["Image assets"])
+    def capabilities(tenant: str = Depends(auth)):
+        return service.capability()
+
+    @app.post("/assets/images", status_code=201, tags=["Image assets"])
+    async def ingest_image(tenant: str = Depends(auth), file: UploadFile = File(...),
+                           title: str | None = Form(default=None), description: str = Form(default=""),
+                           asset_id: str | None = Form(default=None), expected_revision: str | None = Form(default=None)):
+        service.features.require("uploads", "ingestion", "multimodal", "embedding.fastembed")
+        raw = await file.read(MAX_IMAGE_BYTES + 1)
+        return await run_in_threadpool(service.ingest, tenant, raw, filename=file.filename or "image",
+                                       title=title, description=description, asset_id=asset_id, expected_revision=expected_revision)
+
+    _mount_image_management(app, auth, service)
     @app.post("/assets/search", tags=["Image assets"])
     def search_assets(data: AssetSearch, tenant: str = Depends(auth)):
         return service.search_text(tenant, data.query, data.top_k)

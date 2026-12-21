@@ -81,15 +81,7 @@ def source_prompt(question: str, text: str) -> str:
     return f"### Instruction:\n{question}\n\n### Response:\n[Retrieval]<paragraph>\n{text}</paragraph>"
 
 
-def score_generation(generation: Generation) -> dict:
-    if (not isinstance(generation, Generation) or generation.ended is not True
-            or not 2 <= len(generation.token_ids) <= MAX_OUTPUT_TOKENS
-            or generation.token_ids[-1] != 2
-            or len(generation.pieces) != len(generation.token_ids)
-            or len(generation.reflection_logits) != len(generation.token_ids)
-            or generation.token_ids[0] not in RELEVANCE
-            or type(generation.input_tokens) is not int or not 1 <= generation.input_tokens <= MAX_INPUT_TOKENS):
-        raise CapabilityError("invalid_model_output", "Self-RAG returned an incomplete short-form generation", 502)
+def _validate_reflection_tokens(generation: Generation) -> None:
     for index, (identifier, piece, logits) in enumerate(zip(
             generation.token_ids, generation.pieces, generation.reflection_logits, strict=True)):
         if (type(identifier) is not int or not 0 <= identifier < 32016 or not isinstance(piece, bytes)
@@ -99,6 +91,19 @@ def score_generation(generation: Generation) -> dict:
                 or (identifier >= 32000 and identifier not in ALLOWED_OUTPUT_CONTROLS)
                 or identifier in {0, 1} or (identifier == 2 and index != len(generation.token_ids) - 1)):
             raise CapabilityError("invalid_model_output", "Self-RAG returned invalid reflection output", 502)
+
+
+
+def score_generation(generation: Generation) -> dict:
+    if (not isinstance(generation, Generation) or generation.ended is not True
+            or not 2 <= len(generation.token_ids) <= MAX_OUTPUT_TOKENS
+            or generation.token_ids[-1] != 2
+            or len(generation.pieces) != len(generation.token_ids)
+            or len(generation.reflection_logits) != len(generation.token_ids)
+            or generation.token_ids[0] not in RELEVANCE
+            or type(generation.input_tokens) is not int or not 1 <= generation.input_tokens <= MAX_INPUT_TOKENS):
+        raise CapabilityError("invalid_model_output", "Self-RAG returned an incomplete short-form generation", 502)
+    _validate_reflection_tokens(generation)
     support_indices = [index for index, token in enumerate(generation.token_ids) if token in SUPPORT]
     utility_indices = [index for index, token in enumerate(generation.token_ids) if token in UTILITY]
     if (len(support_indices) > 1 or len(utility_indices) > 1

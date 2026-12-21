@@ -20,6 +20,43 @@ def _common(parser: argparse.ArgumentParser) -> None:
                         help="Explicitly permit plaintext HTTP outside loopback")
 
 
+def _add_records(subparsers):
+    records = subparsers.add_parser("records", help="Write, inspect or delete collection records")
+    record_actions = records.add_subparsers(dest="records_command", required=True)
+    for action in ("add", "update", "upsert", "get", "delete"):
+        command = record_actions.add_parser(action)
+        command.add_argument("collection")
+        if action in {"add", "update", "upsert"}:
+            command.add_argument("--file", type=Path, required=True,
+                                 help="JSON object containing ids and aligned data arrays")
+        else:
+            selection = command.add_mutually_exclusive_group(required=action == "delete")
+            selection.add_argument("--file", type=Path, help="Complete record selection JSON object")
+            selection.add_argument("--ids", nargs="+")
+            if action == "get":
+                command.add_argument("--limit", type=int)
+                command.add_argument("--offset", type=int)
+            else:
+                command.add_argument("--expected-generation", type=int)
+        _common(command)
+
+
+def _add_search(subparsers):
+    search = subparsers.add_parser("search", help="Search a collection using dense, BM25, sparse or hybrid ranking")
+    search.add_argument("collection")
+    query = search.add_mutually_exclusive_group(required=True)
+    query.add_argument("--query-file", type=Path, help="UTF-8 query text; at most 2000 characters")
+    query.add_argument("--file", type=Path, help="Complete JSON object containing searches")
+    search.add_argument("--mode", choices=("dense", "lexical", "sparse", "hybrid"))
+    search.add_argument("--limit", type=int)
+    search.add_argument("--offset", type=int)
+    search.add_argument("--where-file", type=Path)
+    search.add_argument("--where-document-file", type=Path)
+    search.add_argument("--select", nargs="+", choices=("id", "version", "document", "metadata",
+                                                       "embedding", "sparse_embedding", "score", "distance"))
+    _common(search)
+
+
 def add_commands(subparsers) -> None:
     collection = subparsers.add_parser("collection", help="Manage tenant-scoped collection datasets")
     actions = collection.add_subparsers(dest="collection_command", required=True)
@@ -54,38 +91,8 @@ def add_commands(subparsers) -> None:
     for parser in collection_parsers:
         _common(parser)
 
-    records = subparsers.add_parser("records", help="Write, inspect or delete collection records")
-    record_actions = records.add_subparsers(dest="records_command", required=True)
-    for action in ("add", "update", "upsert", "get", "delete"):
-        command = record_actions.add_parser(action)
-        command.add_argument("collection")
-        if action in {"add", "update", "upsert"}:
-            command.add_argument("--file", type=Path, required=True,
-                                 help="JSON object containing ids and aligned data arrays")
-        else:
-            selection = command.add_mutually_exclusive_group(required=action == "delete")
-            selection.add_argument("--file", type=Path, help="Complete record selection JSON object")
-            selection.add_argument("--ids", nargs="+")
-            if action == "get":
-                command.add_argument("--limit", type=int)
-                command.add_argument("--offset", type=int)
-            else:
-                command.add_argument("--expected-generation", type=int)
-        _common(command)
-
-    search = subparsers.add_parser("search", help="Search a collection using dense, BM25, sparse or hybrid ranking")
-    search.add_argument("collection")
-    query = search.add_mutually_exclusive_group(required=True)
-    query.add_argument("--query-file", type=Path, help="UTF-8 query text; at most 2000 characters")
-    query.add_argument("--file", type=Path, help="Complete JSON object containing searches")
-    search.add_argument("--mode", choices=("dense", "lexical", "sparse", "hybrid"))
-    search.add_argument("--limit", type=int)
-    search.add_argument("--offset", type=int)
-    search.add_argument("--where-file", type=Path)
-    search.add_argument("--where-document-file", type=Path)
-    search.add_argument("--select", nargs="+", choices=("id", "version", "document", "metadata",
-                                                       "embedding", "sparse_embedding", "score", "distance"))
-    _common(search)
+    _add_records(subparsers)
+    _add_search(subparsers)
 
 
 def _read_file(path: Path, *, limit: int = MAX_BYTES) -> bytes:
@@ -112,32 +119,21 @@ def _read_json(path: Path) -> dict:
         raise ClientError("invalid_input_file", 422) from None
 
 
-def _collection_command(client: HttpClient, args) -> dict:
-    action = args.collection_command
-    if action == "list":
-        return client.list_collections_page(limit=args.limit, offset=args.offset)
-    if action == "create":
-        options = {}
-        if args.metadata_file is not None:
-            options["metadata"] = _read_json(args.metadata_file)
-        if args.embedding_file is not None:
-            options["embedding"] = _read_json(args.embedding_file)
-        if args.embedding_profile is not None:
-            options["embedding_profile"] = args.embedding_profile
-        if args.sparse_space_id is not None:
-            options["sparse_space_id"] = args.sparse_space_id
-        method = client.get_or_create_collection if args.get_or_create else client.create_collection
-        return method(args.name, **options).to_dict()
-    collection = client.get_collection(args.collection)
-    if action == "reembed":
-        return collection.reembed(args.name, embedding_profile=args.embedding_profile,
-                                  batch_size=args.batch_size, expected_generation=args.expected_generation)
-    if action == "get":
-        return collection.to_dict()
-    if action == "count":
-        return {"collection_id": collection.id, "count": collection.count()}
-    if action == "status":
-        return collection.indexing_status()
+def _create_collection(args, client):
+    options = {}
+    if args.metadata_file is not None:
+        options["metadata"] = _read_json(args.metadata_file)
+    if args.embedding_file is not None:
+        options["embedding"] = _read_json(args.embedding_file)
+    if args.embedding_profile is not None:
+        options["embedding_profile"] = args.embedding_profile
+    if args.sparse_space_id is not None:
+        options["sparse_space_id"] = args.sparse_space_id
+    method = client.get_or_create_collection if args.get_or_create else client.create_collection
+    return method(args.name, **options).to_dict()
+
+
+def _modify_collection(args, action, client, collection):
     options = {}
     if args.expected_generation is not None:
         options["expected_generation"] = args.expected_generation
@@ -150,6 +146,29 @@ def _collection_command(client: HttpClient, args) -> dict:
     if args.name is not None:
         options["name"] = args.name
     return collection.modify(**options)
+
+
+def _collection_operation(action, collection, args, client):
+    if action == "reembed":
+        return collection.reembed(args.name, embedding_profile=args.embedding_profile,
+                                  batch_size=args.batch_size, expected_generation=args.expected_generation)
+    if action == "get":
+        return collection.to_dict()
+    if action == "count":
+        return {"collection_id": collection.id, "count": collection.count()}
+    if action == "status":
+        return collection.indexing_status()
+    return _modify_collection(args, action, client, collection)
+
+
+def _collection_command(client: HttpClient, args) -> dict:
+    action = args.collection_command
+    if action == "list":
+        return client.list_collections_page(limit=args.limit, offset=args.offset)
+    if action == "create":
+        return _create_collection(args, client)
+    collection = client.get_collection(args.collection)
+    return _collection_operation(action, collection, args, client)
 
 
 def _records_command(client: HttpClient, args) -> dict:

@@ -94,10 +94,7 @@ class Settings:
     embedding_profiles: dict[str, EmbeddingProfile] = field(default_factory=dict, repr=False)
     tokenizer_artifacts: dict[str, dict] = field(default_factory=dict, repr=False)
 
-    def __post_init__(self) -> None:
-        object.__setattr__(self, "embedding_profiles", parse_embedding_profiles(self.embedding_profiles))
-        registry = parse_tokenizer_artifacts(self.tokenizer_artifacts)
-        object.__setattr__(self, "tokenizer_artifacts", registry)
+    def _validate_model_settings(self, registry):
         for field_name in ("tokenizer_config", "generation_tokenizer_config", "embedding_tokenizer_config"):
             value = getattr(self, field_name)
             if isinstance(value, dict) and "artifact" in value:
@@ -116,6 +113,8 @@ class Settings:
             if not isinstance(self.embedding_base_url, str):
                 raise ValueError("Embedding endpoint must be a string")
             endpoint(self.embedding_base_url, "RAGS_EMBEDDING_BASE_URL")
+
+    def _validate_embedding_auth(self):
         validate_model_auth_mode(self.embedding_auth_mode)
         if self.embedding_auth_mode == "none":
             if self.embedding_provider not in {"openai", "ollama"}:
@@ -135,6 +134,8 @@ class Settings:
             value = getattr(self, name)
             if value is not None and (not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_./@+-]{0,159}", value)):
                 raise ValueError("Embedding revision and input types must be bounded identifiers")
+
+    def _validate_embedding_tokenization(self):
         if self.embedding_revision is not None and self.embedding_provider != "sentence_transformers":
             raise ValueError("Embedding revision applies to Sentence Transformers; use SPACE_ID for remote deployments")
         if self.embedding_dimensions is not None and (
@@ -157,6 +158,14 @@ class Settings:
                 raise ValueError("Unicode codepoint counting is not an embedding model token contract")
             if type(self.embedding_max_tokens) is not int or not 1 <= self.embedding_max_tokens <= 100_000:
                 raise ValueError("Embedding token window must be an integer from 1 to 100000")
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "embedding_profiles", parse_embedding_profiles(self.embedding_profiles))
+        registry = parse_tokenizer_artifacts(self.tokenizer_artifacts)
+        object.__setattr__(self, "tokenizer_artifacts", registry)
+        self._validate_model_settings(registry)
+        self._validate_embedding_auth()
+        self._validate_embedding_tokenization()
         validate_model_auth_mode(self.generation_auth_mode)
         if self.generation_auth_mode == "none":
             validate_local_no_auth_endpoint(self.generation_base_url)
@@ -200,15 +209,47 @@ class Settings:
         return self.generation_api_key if self.generation_api_key is not None else (
             self.openai_key if self.model_provider == "openai" else self.anthropic_key)
 
-    @classmethod
-    def from_env(cls) -> "Settings":
-        env = os.getenv("RAGS_ENV", "production").lower()
-        admin_enabled = flag("RAGS_ADMIN_ENABLED")
-        admin_dev_http = flag("RAGS_ADMIN_DEV_HTTP")
-        if admin_enabled and admin_dev_http and env not in {"development", "test"}:
-            raise ValueError("Insecure admin HTTP is only permitted in development/test")
-        keys, auth_mode, key_roles, oauth2 = _load_access(env, admin_enabled)
-        otel_enabled, otel_allow_insecure, otel_endpoint, otel_service_name = _telemetry_settings()
+    @staticmethod
+    def _database_path():
+        database_url = os.getenv("RAGS_DATABASE_URL")
+        if database_url and not database_url.startswith(("postgresql://", "postgres://")):
+            raise ValueError("RAGS_DATABASE_URL must select PostgreSQL")
+        return database_url or os.getenv("RAGS_DB_PATH") or str(Path("data") / "rags.db")
+
+    @staticmethod
+    def _provider_endpoints(model_provider):
+        openai_base = endpoint(os.getenv("OPENAI_BASE_URL") or "https://api.openai.com/v1", "OPENAI_BASE_URL")
+        embedding_base = os.getenv("RAGS_EMBEDDING_BASE_URL") or None
+        generation_base = os.getenv("RAGS_GENERATION_BASE_URL") or (
+            os.getenv("ANTHROPIC_BASE_URL") if model_provider == "anthropic" else None)
+        if embedding_base:
+            embedding_base = endpoint(embedding_base, "RAGS_EMBEDDING_BASE_URL")
+        if generation_base:
+            generation_base = endpoint(generation_base, "RAGS_GENERATION_BASE_URL")
+        return openai_base, embedding_base, generation_base
+
+    @staticmethod
+    def _token_budgets():
+        context_budget = int(os.getenv("RAGS_CONTEXT_BUDGET", "16000"))
+        output_budget = int(os.getenv("RAGS_OUTPUT_BUDGET", "1024"))
+        envelope_budget = int(os.getenv("RAGS_ENVELOPE_BUDGET", "256"))
+        if not 512 <= context_budget <= 200_000 or not 1 <= output_budget <= 16_000:
+            raise ValueError("Invalid context or output budget")
+        if not 0 <= envelope_budget <= 4096 or output_budget + envelope_budget >= context_budget:
+            raise ValueError("Output and envelope reserves must fit the context budget")
+        return context_budget, output_budget, envelope_budget
+
+    @staticmethod
+    def _admission_policy(features):
+        admission_policy = os.getenv("RAGS_ADMISSION_POLICY", "compatibility")
+        if admission_policy not in {"compatibility", "calibrated_required"}:
+            raise ValueError("RAGS_ADMISSION_POLICY must be compatibility or calibrated_required")
+        if admission_policy == "calibrated_required" and not features.enabled("admission_scoring"):
+            raise ValueError("Required evidence policy needs admission_scoring")
+        return admission_policy
+
+    @staticmethod
+    def _provider_modes() -> tuple[str, str, str, str]:
         embedding_provider = os.getenv("RAGS_EMBEDDING_PROVIDER", "local").lower()
         model_provider = os.getenv("RAGS_MODEL_PROVIDER", "extractive").lower()
         if embedding_provider not in {"local", "openai", "fastembed", "router", "sentence_transformers", "ollama"}:
@@ -225,28 +266,13 @@ class Settings:
             "RAGS_GENERATION_API_KEY", "RAGS_GENERATION_API_KEY_FILE",
         )):
             raise ValueError("Unauthenticated generation cannot configure a generation credential")
-        database_url = os.getenv("RAGS_DATABASE_URL")
-        if database_url and not database_url.startswith(("postgresql://", "postgres://")):
-            raise ValueError("RAGS_DATABASE_URL must select PostgreSQL")
-        db_path = database_url or os.getenv("RAGS_DB_PATH") or str(Path("data") / "rags.db")
-        openai_base = endpoint(os.getenv("OPENAI_BASE_URL") or "https://api.openai.com/v1", "OPENAI_BASE_URL")
-        embedding_base = os.getenv("RAGS_EMBEDDING_BASE_URL") or None
-        generation_base = os.getenv("RAGS_GENERATION_BASE_URL") or (
-            os.getenv("ANTHROPIC_BASE_URL") if model_provider == "anthropic" else None)
-        if embedding_base:
-            embedding_base = endpoint(embedding_base, "RAGS_EMBEDDING_BASE_URL")
-        if generation_base:
-            generation_base = endpoint(generation_base, "RAGS_GENERATION_BASE_URL")
-        chat_model = os.getenv("RAGS_GENERATION_MODEL") or (
-            "main" if model_provider == "router" else os.getenv("OPENAI_CHAT_MODEL") or "gpt-4.1-mini")
-        generation_protocol = os.getenv("RAGS_GENERATION_PROTOCOL", "auto")
-        selected_profile = chat_profile(chat_model, generation_protocol)
-        effort = effort_from_env(os.getenv("RAGS_REASONING_EFFORT"))
-        selected_profile.parameters(max_output_tokens=1, effort=effort)
-        features = FeatureFlags.from_env()
+        return embedding_provider, model_provider, embedding_auth_mode, generation_auth_mode
+
+    @staticmethod
+    def _text_processing(protocol: str, model_provider: str, chat_model: str) -> tuple[dict, dict, dict]:
         tokenizer = object_env("RAGS_TOKENIZER_JSON", '{"backend":"unicode"}')
         generation_default = (json.dumps({"backend": "utf8_bytes"})
-                              if selected_profile.protocol == "tinker" else
+                              if protocol == "tinker" else
                               json.dumps({"backend": "tiktoken", "model": chat_model})
                               if model_provider == "openai" else '{"backend":"unicode"}')
         generation_tokenizer = object_env("RAGS_GENERATION_TOKENIZER_JSON", generation_default)
@@ -258,30 +284,51 @@ class Settings:
             ChunkConfig(**chunking)
         except TypeError as exc:
             raise ValueError("Unknown tokenizer or chunking configuration field") from exc
-        sources = _load_sources()
-        context_budget = int(os.getenv("RAGS_CONTEXT_BUDGET", "16000"))
-        output_budget = int(os.getenv("RAGS_OUTPUT_BUDGET", "1024"))
-        envelope_budget = int(os.getenv("RAGS_ENVELOPE_BUDGET", "256"))
-        if not 512 <= context_budget <= 200_000 or not 1 <= output_budget <= 16_000:
-            raise ValueError("Invalid context or output budget")
-        if not 0 <= envelope_budget <= 4096 or output_budget + envelope_budget >= context_budget:
-            raise ValueError("Output and envelope reserves must fit the context budget")
-        iterations = int(os.getenv("RAGS_MAX_ITERATIONS", "3"))
-        if not 1 <= iterations <= 3:
-            raise ValueError("RAGS_MAX_ITERATIONS must be 1..3")
-        admission_policy = os.getenv("RAGS_ADMISSION_POLICY", "compatibility")
-        if admission_policy not in {"compatibility", "calibrated_required"}:
-            raise ValueError("RAGS_ADMISSION_POLICY must be compatibility or calibrated_required")
-        if admission_policy == "calibrated_required" and not features.enabled("admission_scoring"):
-            raise ValueError("Required evidence policy needs admission_scoring")
-        # A local generation run never reads ambient hosted secrets. Separately
-        # configured OpenAI embeddings may still need their own explicit/legacy key.
-        local_generation = generation_auth_mode == "none"
+        return tokenizer, generation_tokenizer, chunking
+
+    @staticmethod
+    def _provider_keys(embedding_auth_mode: str, embedding_provider: str, model_provider: str,
+                       local_generation: bool) -> tuple[str | None, str]:
+        """Only load fallback credentials when an enabled provider can use them."""
         embedding_key = ((secret("RAGS_EMBEDDING_API_KEY") or None)
                          if embedding_auth_mode != "none" and (not local_generation or embedding_provider in {"openai", "ollama"}) else None)
         openai_key = (secret("OPENAI_API_KEY")
                       if (embedding_auth_mode != "none" or model_provider == "openai")
                       and (not local_generation or (embedding_provider == "openai" and embedding_auth_mode != "none" and not embedding_key)) else "")
+        return embedding_key, openai_key
+
+    @classmethod
+    def from_env(cls) -> "Settings":
+        env = os.getenv("RAGS_ENV", "production").lower()
+        admin_enabled = flag("RAGS_ADMIN_ENABLED")
+        admin_dev_http = flag("RAGS_ADMIN_DEV_HTTP")
+        if admin_enabled and admin_dev_http and env not in {"development", "test"}:
+            raise ValueError("Insecure admin HTTP is only permitted in development/test")
+        keys, auth_mode, key_roles, oauth2 = _load_access(env, admin_enabled)
+        otel_enabled, otel_allow_insecure, otel_endpoint, otel_service_name = _telemetry_settings()
+        embedding_provider, model_provider, embedding_auth_mode, generation_auth_mode = cls._provider_modes()
+        db_path = cls._database_path()
+        openai_base, embedding_base, generation_base = cls._provider_endpoints(model_provider)
+        chat_model = os.getenv("RAGS_GENERATION_MODEL") or (
+            "main" if model_provider == "router" else os.getenv("OPENAI_CHAT_MODEL") or "gpt-4.1-mini")
+        generation_protocol = os.getenv("RAGS_GENERATION_PROTOCOL", "auto")
+        selected_profile = chat_profile(chat_model, generation_protocol)
+        effort = effort_from_env(os.getenv("RAGS_REASONING_EFFORT"))
+        selected_profile.parameters(max_output_tokens=1, effort=effort)
+        features = FeatureFlags.from_env()
+        tokenizer, generation_tokenizer, chunking = cls._text_processing(
+            selected_profile.protocol, model_provider, chat_model,
+        )
+        sources = _load_sources()
+        context_budget, output_budget, envelope_budget = cls._token_budgets()
+        iterations = int(os.getenv("RAGS_MAX_ITERATIONS", "3"))
+        if not 1 <= iterations <= 3:
+            raise ValueError("RAGS_MAX_ITERATIONS must be 1..3")
+        admission_policy = cls._admission_policy(features)
+        local_generation = generation_auth_mode == "none"
+        embedding_key, openai_key = cls._provider_keys(
+            embedding_auth_mode, embedding_provider, model_provider, local_generation,
+        )
         return cls(
             db_path=db_path,
             keys=keys,
@@ -359,19 +406,7 @@ def object_env(name: str, fallback: str) -> dict:
     return value
 
 
-def _load_access(env: str, admin_enabled: bool):
-    try:
-        keys = json.loads(os.getenv("RAGS_KEYS_JSON") or "{}")
-    except json.JSONDecodeError as exc:
-        raise ValueError("RAGS_KEYS_JSON must be a JSON token-to-tenant mapping") from exc
-    if not isinstance(keys, dict) or any(
-        not isinstance(k, str) or not k or not isinstance(v, str) or not TENANT.fullmatch(v)
-        for k, v in keys.items()
-    ):
-        raise ValueError("RAGS_KEYS_JSON must map non-empty API keys to bounded tenant identifiers")
-    auth_mode = os.getenv("RAGS_AUTH_MODE", "api_key").lower()
-    if auth_mode not in {"api_key", "oauth2_introspection"}:
-        raise ValueError("RAGS_AUTH_MODE must be api_key or oauth2_introspection")
+def _key_roles(keys):
     key_roles = {}
     roles_json = os.getenv("RAGS_KEY_ROLES_JSON", "")
     if roles_json:
@@ -385,6 +420,23 @@ def _load_access(env: str, admin_enabled: bool):
                        or len(set(v)) != len(v) for v in parsed_roles.values())):
             raise ValueError("RAGS_KEY_ROLES_JSON must cover all configured keys with known roles")
         key_roles = {key: tuple(roles) for key, roles in parsed_roles.items()}
+    return key_roles, roles_json
+
+
+def _load_access(env: str, admin_enabled: bool):
+    try:
+        keys = json.loads(os.getenv("RAGS_KEYS_JSON") or "{}")
+    except json.JSONDecodeError as exc:
+        raise ValueError("RAGS_KEYS_JSON must be a JSON token-to-tenant mapping") from exc
+    if not isinstance(keys, dict) or any(
+        not isinstance(k, str) or not k or not isinstance(v, str) or not TENANT.fullmatch(v)
+        for k, v in keys.items()
+    ):
+        raise ValueError("RAGS_KEYS_JSON must map non-empty API keys to bounded tenant identifiers")
+    auth_mode = os.getenv("RAGS_AUTH_MODE", "api_key").lower()
+    if auth_mode not in {"api_key", "oauth2_introspection"}:
+        raise ValueError("RAGS_AUTH_MODE must be api_key or oauth2_introspection")
+    key_roles, roles_json = _key_roles(keys)
     oauth2 = None
     if auth_mode == "api_key":
         if env in {"development", "test"} and not keys:

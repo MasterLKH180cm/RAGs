@@ -82,6 +82,34 @@ async def project_chunks(chunks: list[dict], store, sources: dict[str, str], top
             sorted(hits.items(), key=lambda item: (-item[1], item[0]))[:top_k]]
 
 
+def _provider_callbacks(np, bridge):
+    async def embed(texts, context="document"):
+        if context not in {"query", "document"} or not isinstance(texts, list) or len(texts) > 128:
+            raise CapabilityError("invalid_model_input", "Invalid LightRAG embedding batch", 422)
+        return np.asarray([bridge.embed(text, query=context == "query") for text in texts], dtype=np.float32)
+
+    async def complete(prompt, system_prompt=None, history_messages=None, **kwargs):
+        result = bridge.complete(prompt, system=system_prompt or "", history=history_messages)
+        if kwargs.get("response_format") == {"type": "json_object"}:
+            validate_keywords(result)
+        elif prompt.startswith("---Task---\nExtract entities and relationships"):
+            validate_extraction(result)
+        return result
+    return embed, complete
+
+
+def _result_data(result):
+    if not isinstance(result, dict):
+        raise CapabilityError("invalid_upstream_output", "Invalid LightRAG query result", 502)
+    if result.get("status") == "failure" and result.get("metadata", {}).get("failure_reason") == "no_results":
+        data = {"chunks": [], "entities": [], "relationships": []}
+    elif result.get("status") == "success" and isinstance(result.get("data"), dict):
+        data = result["data"]
+    else:
+        raise CapabilityError("invalid_upstream_output", "LightRAG query failed", 502)
+    return data
+
+
 async def search(question: str, passages: list[dict], top_k: int, workdir: Path, provider) -> dict:
     sources = validate_request(question, passages, top_k)
     bridge = ProviderBridge(provider, engine="lightrag")
@@ -99,18 +127,7 @@ async def search(question: str, passages: list[dict], top_k: int, workdir: Path,
         raise CapabilityError("invalid_research_input", "LightRAG would change the original source encoding", 422)
     dimension = len(bridge.embed(next(iter(sources.values()))))
 
-    async def embed(texts, context="document"):
-        if context not in {"query", "document"} or not isinstance(texts, list) or len(texts) > 128:
-            raise CapabilityError("invalid_model_input", "Invalid LightRAG embedding batch", 422)
-        return np.asarray([bridge.embed(text, query=context == "query") for text in texts], dtype=np.float32)
-
-    async def complete(prompt, system_prompt=None, history_messages=None, **kwargs):
-        result = bridge.complete(prompt, system=system_prompt or "", history=history_messages)
-        if kwargs.get("response_format") == {"type": "json_object"}:
-            validate_keywords(result)
-        elif prompt.startswith("---Task---\nExtract entities and relationships"):
-            validate_extraction(result)
-        return result
+    embed, complete = _provider_callbacks(np, bridge)
 
     rag = LightRAG(
         working_dir=str(directory), workspace="request-" + secrets.token_hex(12),
@@ -140,14 +157,7 @@ async def search(question: str, passages: list[dict], top_k: int, workdir: Path,
             max_entity_tokens=3000, max_relation_tokens=3000, max_total_tokens=12000,
             enable_rerank=False,
         ))
-        if not isinstance(result, dict):
-            raise CapabilityError("invalid_upstream_output", "Invalid LightRAG query result", 502)
-        if result.get("status") == "failure" and result.get("metadata", {}).get("failure_reason") == "no_results":
-            data = {"chunks": [], "entities": [], "relationships": []}
-        elif result.get("status") == "success" and isinstance(result.get("data"), dict):
-            data = result["data"]
-        else:
-            raise CapabilityError("invalid_upstream_output", "LightRAG query failed", 502)
+        data = _result_data(result)
         hits = await project_chunks(data.get("chunks"), rag.text_chunks, sources, top_k)
         entities, relationships = data.get("entities"), data.get("relationships")
         if not isinstance(entities, list) or not isinstance(relationships, list):

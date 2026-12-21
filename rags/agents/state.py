@@ -136,6 +136,19 @@ class StateStore:
                              (tenant, run_id)).fetchone()
         return self._read(row) if row is not None else None
 
+    @staticmethod
+    def _check_transition(row, fingerprint, expected_revision, history_turn):
+        if row is None:
+            raise CapabilityError("not_found", "Run not found", 404)
+        if row["fingerprint"] != fingerprint:
+            raise CapabilityError("definition_mismatch", "Run definition has changed", 409)
+        if row["revision"] != expected_revision:
+            raise CapabilityError("revision_conflict", "Run checkpoint is stale", 409)
+        if row["status"] in {"completed", "failed", "stopped"}:
+            raise CapabilityError("run_terminal", "Terminal run cannot be resumed", 409)
+        if history_turn is not None and row["kind"] != "agent":
+            raise ValueError("Only native agent completions can finalize conversation history")
+
     def update(self, tenant: str, run_id: str, *, expected_revision: int,
                fingerprint: str, status: str, state: dict,
                history_turn: object | None = None) -> Checkpoint:
@@ -158,16 +171,7 @@ class StateStore:
                 postgres.lock_mutation(db, "agent_run", tenant, run_id)
             row = db.execute("SELECT kind,revision,fingerprint,status FROM agent_runs "
                              "WHERE tenant=? AND run_id=?", (tenant, run_id)).fetchone()
-            if row is None:
-                raise CapabilityError("not_found", "Run not found", 404)
-            if row["fingerprint"] != fingerprint:
-                raise CapabilityError("definition_mismatch", "Run definition has changed", 409)
-            if row["revision"] != expected_revision:
-                raise CapabilityError("revision_conflict", "Run checkpoint is stale", 409)
-            if row["status"] in {"completed", "failed", "stopped"}:
-                raise CapabilityError("run_terminal", "Terminal run cannot be resumed", 409)
-            if history_turn is not None and row["kind"] != "agent":
-                raise ValueError("Only native agent completions can finalize conversation history")
+            self._check_transition(row, fingerprint, expected_revision, history_turn)
             cursor = db.execute(
                 "UPDATE agent_runs SET revision=?,status=?,state=?,updated_at=? "
                 "WHERE tenant=? AND run_id=? AND revision=?",
