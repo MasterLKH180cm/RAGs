@@ -72,6 +72,10 @@ function showLogin(){
 }
 function showApp(info){
   resetTenantUI();state.authenticated=true;
+  state.integrated=info.platform_mode==='integrated';
+  $$('.nav-item').forEach(button=>{
+    if(button.dataset.view==='agents')button.hidden=state.integrated;
+  });
   state.csrf=info.csrf;state.tenant=info.tenant;state.permissions=info.permissions||[];
   txt('#tenant-sidebar',info.tenant);txt('#setting-tenant',info.tenant);
   txt('#session-expiry','有效至 '+date(info.expires_at));
@@ -123,6 +127,7 @@ function closeMenu(){
   $('#menu-toggle').setAttribute('aria-expanded','false');
 }
 function changeView(view){
+  if(view==='agents'&&state.integrated)return;
   if(!(view in titles))return;state.view=view;
   $$('.page-view').forEach(p=>p.hidden=p.id!=='view-'+view);
   $$('.nav-item').forEach(b=>{

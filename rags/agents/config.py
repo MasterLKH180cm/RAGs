@@ -168,6 +168,8 @@ class AgentPlatformConfig:
         enabled = _boolean("RAGS_ROUTER_ENABLED", True)
         agent = _boolean("RAGS_AGENT_ENABLED", True)
         memory = _boolean("RAGS_MEMORY_ENABLED", True)
+        if os.getenv("AI_PLATFORM_MODE") == "integrated":
+            agent = memory = False
         auth_mode = validate_model_auth_mode(os.getenv("RAGS_ROUTER_AUTH_MODE", "required"))
         if auth_mode == "none" and any(os.getenv(name) for name in (
             "RAGS_ROUTER_API_KEY", "RAGS_ROUTER_API_KEY_FILE",

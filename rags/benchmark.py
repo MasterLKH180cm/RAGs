@@ -3,6 +3,7 @@
 Only creates TEMP tables: no production table, model call or source data is
 changed. Numbers measure a synthetic workload, not production throughput.
 """
+from string import Template
 import json
 import math
 from statistics import median
@@ -93,12 +94,12 @@ def benchmark(dsn: str, *, documents: int = 200, chunks_per_document: int = 8,
     )
     vector = vector_literal([1.0] + [0.0] * 31)
     dense_sql = (
-        "WITH q AS (SELECT %s::vector AS embedding) "
-        "SELECT c.id," + cosine_distance("c.embedding") + " AS distance "
-        "FROM rags_bench_chunks c "
-        "JOIN jsonb_to_recordset(%s::jsonb) AS scope(document_id text, revision text) "
-        "ON scope.document_id=c.document_id AND scope.revision=c.revision "
-        "CROSS JOIN q WHERE c.tenant=%s ORDER BY distance,c.id LIMIT 10"
+        Template(
+            "WITH q AS (SELECT %s::vector AS embedding) SELECT c.id,$distance AS distance FROM "
+            "rags_bench_chunks c JOIN jsonb_to_recordset(%s::jsonb) AS scope(document_id text, revision "
+            "text) ON scope.document_id=c.document_id AND scope.revision=c.revision CROSS JOIN q WHERE "
+            "c.tenant=%s ORDER BY distance,c.id LIMIT 10"
+        ).substitute(distance=cosine_distance('c.embedding'))
     )
     queries = {
         "unfiltered_tenant_scan": (old_sql, (identity,)),

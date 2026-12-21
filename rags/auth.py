@@ -19,11 +19,13 @@ from rags.model_profiles import strict_json
 from rags.provider_transport import bounded_form_post
 
 
+INTROSPECTION_HINT = "access_token"
 PERMISSIONS = frozenset({
     "rags:read", "rags:query", "rags:write", "rags:reindex",
     "rags:delete", "rags:generate", "rags:original_image", "rags:mcp", "rags:admin", "rags:agent", "rags:memory",
 })
 ROLES = {
+    "evidence": frozenset(("rags:query",)),
     "reader": frozenset(("rags:read", "rags:query")),
     "mcp_reader": frozenset(("rags:read", "rags:query", "rags:mcp")),
     "editor": frozenset(("rags:read", "rags:query", "rags:write", "rags:reindex")),
@@ -60,6 +62,7 @@ class Principal:
     subject: str
     permissions: frozenset[str]
     method: str
+    evidence_only: bool = False
 
     def require(self, *required: str) -> None:
         for permission in required:
@@ -153,7 +156,7 @@ def _introspect(token: str, config: OAuth2Config) -> Principal:
         # Raw bounded reads reject compression before any decompression occurs.
         response = bounded_form_post(
             config.introspection_url,
-            data={"token": token, "token_type_hint": "access_token"},
+            data={"token": token, "token_type_hint": INTROSPECTION_HINT},
             auth=httpx.BasicAuth(config.client_id, config.client_secret),
             headers={"Accept": "application/json"}, timeout=config.timeout_seconds,
             max_response_bytes=MAX_INTROSPECTION_BYTES,
@@ -199,7 +202,7 @@ class Authenticator:
         roles = self.key_roles.get(key, ("admin",))
         permissions = frozenset().union(*(ROLES[role] for role in roles))
         digest = hashlib.sha256(key.encode("utf-8")).hexdigest()[:24]
-        return Principal(tenant, "api-key:" + digest, permissions, "api_key")
+        return Principal(tenant, "api-key:" + digest, permissions, "api_key", evidence_only="evidence" in roles)
 
 
 _READ_PATHS = frozenset({

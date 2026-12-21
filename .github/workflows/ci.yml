@@ -94,6 +94,17 @@ jobs:
           ruff check rags --select B,SIM,C901,PLR0911,PLR0912,PLR0915,PERF,RET,RUF
           for file in frontend/js/*.js; do node --check "$file"; done
           node scripts/test_admin_ui.mjs
+      - name: Check production security, complexity and unused code
+        run: |
+          uvx --from bandit==1.9.4 bandit -q -r rags
+          uvx --from vulture==2.16 vulture rags scripts tests --min-confidence 80
+          uvx --from radon==6.0.1 radon cc rags -n E -j > "$RUNNER_TEMP/high-complexity.json"
+          python - "$RUNNER_TEMP/high-complexity.json" <<'PYTHON'
+          import json, pathlib, sys
+          issues = json.loads(pathlib.Path(sys.argv[1]).read_text())
+          if issues:
+              raise SystemExit(f"Complexity E/F or parsing errors in {issues}")
+          PYTHON
       - name: Labelled retrieval evaluation
         run: python -m rags.evaluate --dataset examples/eval_v02.json --k 3 --generate > evaluation-v02.json
       - name: Unit contracts with explicit inventory

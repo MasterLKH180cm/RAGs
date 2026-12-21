@@ -63,6 +63,22 @@ def configure_tools() -> None:
             mcp.remove_tool(tool)
 
 
+def _read_query(response: httpx.Response) -> dict:
+    """Expose only known upstream failure codes to MCP callers."""
+    if response.status_code == 502:
+        try:
+            payload = response.json()
+        except (ValueError, RecursionError):
+            payload = None
+        detail = payload.get("detail") if isinstance(payload, dict) else None
+        code = detail.get("code") if isinstance(detail, dict) else None
+        if code not in ("upstream_failed", "invalid_worker_output", "provider_failed"):
+            code = "gateway_error"
+        raise CapabilityError(code, "Evidence query failed (" + code + ")", 502)
+    response.raise_for_status()
+    return response.json()
+
+
 @mcp.tool()
 def search_knowledge(question: str, mode: str = "hybrid", top_k: int = 5, generate: bool = True,
                      as_of: str | None = None) -> dict:
@@ -83,8 +99,7 @@ def search_knowledge(question: str, mode: str = "hybrid", top_k: int = 5, genera
             headers=HEADERS,
             json=body,
         )
-        response.raise_for_status()
-        result = response.json()
+        result = _read_query(response)
         if as_of is not None:
             try:
                 if not isinstance(result, dict) or not isinstance(result.get("as_of"), str) or timestamp(result["as_of"]) != body["as_of"]:

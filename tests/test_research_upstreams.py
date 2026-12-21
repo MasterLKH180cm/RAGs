@@ -197,3 +197,49 @@ def test_actual_lightrag_extracts_and_retrieves_hybrid_graph_with_source_mapping
     assert bridge.embedding_calls == 0
     record_actual_report("lightrag", result, provider)
     print({"engine": "lightrag", "diagnostics": evidence})
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("failures", [0, 1, 2, 3])
+def test_raptor_reprojects_only_local_singular_fits(failures):
+    from rags.research.raptor_adapter import _stable_clustering
+
+    attempts, original = [], [object()]
+
+    def cluster(nodes, name, *, reduction_dimension, **options):
+        assert nodes is original and name == "trained" and options == {"max_length_in_cluster": 3500}
+        attempts.append(reduction_dimension)
+        if len(attempts) <= failures:
+            raise ValueError("Some components have ill-defined empirical covariance")
+        return [nodes]
+
+    upstream = SimpleNamespace(perform_clustering=cluster)
+    adapter = _stable_clustering(upstream)
+
+    def run():
+        return adapter.perform_clustering(original, "trained", reduction_dimension=3, max_length_in_cluster=3500)
+
+    if failures == 3:
+        with pytest.raises(ValueError, match="covariance"):
+            run()
+    else:
+        assert run() == [original]
+    assert attempts == [3, 2, 1][:failures + 1]
+    assert adapter.reprojections == min(failures, 2)
+    assert _stable_clustering(upstream).reprojections == 0
+
+
+@pytest.mark.unit
+def test_raptor_does_not_retry_other_errors():
+    from rags.research.raptor_adapter import _stable_clustering
+
+    attempts = []
+
+    def cluster(*args, **options):
+        attempts.append(options)
+        raise ValueError("Invalid embedding input")
+
+    adapter = _stable_clustering(SimpleNamespace(perform_clustering=cluster))
+    with pytest.raises(ValueError, match="Invalid embedding"):
+        adapter.perform_clustering([], "trained", reduction_dimension=3)
+    assert attempts == [{"reduction_dimension": 3}]

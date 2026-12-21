@@ -375,3 +375,32 @@ def test_introspection_wall_deadline_cancels_and_closes_owned_request(monkeypatc
 ])
 def test_agent_and_collection_scopes_require_the_exact_action(path, method, scopes):
     assert auth.route_permissions(path, method) == scopes
+
+
+def test_evidence_key_cannot_inherit_admin_privileges(monkeypatch):
+    monkeypatch.setenv("RAGS_KEYS_JSON", '{"worker-test-key":"alpha"}')
+    monkeypatch.setenv("RAGS_KEY_ROLES_JSON", '{"worker-test-key":["evidence","admin"]}')
+    with pytest.raises(ValueError, match="RAGS_KEY_ROLES_JSON"):
+        Settings.from_env()
+
+
+def test_integrated_mode_disables_local_execution_even_with_flags(monkeypatch):
+    from rags.agents.config import AgentPlatformConfig
+
+    monkeypatch.setenv("AI_PLATFORM_MODE", "integrated")
+    monkeypatch.setenv("RAGS_AGENT_ENABLED", "true")
+    monkeypatch.setenv("RAGS_MEMORY_ENABLED", "true")
+    monkeypatch.setenv("RAGS_FEATURES_JSON", '{"agents":true}')
+    settings = Settings.from_env()
+    assert not settings.features.enabled("agents")
+    platform = AgentPlatformConfig.from_env()
+    assert not platform.agent_enabled and not platform.memory_enabled
+    with pytest.raises(ValueError, match="AI_PLATFORM_MODE"):
+        replace(settings, platform_mode="unknown")
+
+
+def test_migration_rejects_unregistered_columns_before_opening_a_cursor():
+    from rags.migrate import _import_table
+
+    with pytest.raises(ValueError, match="registered migration schema"):
+        _import_table(("tenant", "unexpected"), "documents", None, None, {})

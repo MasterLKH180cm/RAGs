@@ -143,3 +143,14 @@ def test_scoped_mcp_search_rejects_unconfirmed_historical_responses(bridge, monk
     with pytest.raises(bridge.CapabilityError) as error:
         bridge.search_knowledge("Which version?", generate=False, as_of="2024-02-01T00:00:00Z")
     assert error.value.code == "invalid_snapshot"
+
+
+@pytest.mark.parametrize("code", ["upstream_failed", "invalid_worker_output", "provider_failed", "untrusted"])
+def test_bridge_reports_only_safe_upstream_error_codes(bridge, code):
+    from rags.registry import CapabilityError
+
+    response = httpx.Response(502, json={"detail": {"code": code, "reason": "private diagnostics"}})
+    with pytest.raises(CapabilityError) as exc:
+        bridge._read_query(response)
+    assert exc.value.code == ("gateway_error" if code == "untrusted" else code)
+    assert "private diagnostics" not in str(exc.value)

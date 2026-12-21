@@ -65,9 +65,12 @@ class Evaluator:
         from transformers import T5ForSequenceClassification, T5Tokenizer
         torch.set_num_threads(2)
         self.torch = torch
-        self.tokenizer = T5Tokenizer.from_pretrained(str(root), local_files_only=True)
+        # The evaluator is distributed as files, so pin its content identity
+        # after checking the complete manifest, with network access disabled.
+        revision = ARTIFACTS["model.safetensors"][1]
+        self.tokenizer = T5Tokenizer.from_pretrained(str(root), revision=revision, local_files_only=True)
         self.model = T5ForSequenceClassification.from_pretrained(
-            str(root), local_files_only=True, use_safetensors=True, dtype=torch.float32,
+            str(root), revision=revision, local_files_only=True, use_safetensors=True, dtype=torch.float32,
         ).eval()
         self.calls = 0
 

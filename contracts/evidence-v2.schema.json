@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Evidence v2 response to POST /query with generation disabled",
+  "type": "object",
+  "required": ["question", "mode_requested", "mode_used", "answer", "outcome", "citations", "admission", "refusal_reason", "supported"],
+  "properties": {
+    "question": {"type": "string", "minLength": 2, "maxLength": 2000},
+    "mode_requested": {"type": "string"},
+    "mode_used": {"type": "string"},
+    "answer": {"type": "null"},
+    "supported": {"type": ["boolean", "null"]},
+    "admission": {
+      "type": "object",
+      "required": ["policy_version", "decision", "basis", "candidate_count", "accepted_count"],
+      "properties": {
+        "policy_version": {"const": "evidence-admission-v1"},
+        "decision": {"enum": ["accept", "abstain", "unassessed"]},
+        "candidate_count": {"type": "integer", "minimum": 0, "maximum": 20},
+        "accepted_count": {"type": "integer", "minimum": 0, "maximum": 20},
+        "basis": {"type": "string"}
+      }
+    },
+    "citations": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "required": ["chunk_id", "document_id", "text"],
+        "properties": {
+          "chunk_id": {"type": "string", "minLength": 1},
+          "document_id": {"type": "string", "minLength": 1},
+          "text": {"type": "string", "minLength": 1}
+        }
+      }
+    }
+  },
+  "oneOf": [
+    {"properties": {
+      "outcome": {"const": "success"},
+      "refusal_reason": {"type": "null"},
+      "admission": {"properties": {"decision": {"enum": ["accept", "unassessed"]}}}
+    }},
+    {"properties": {
+      "outcome": {"const": "insufficient_evidence"},
+      "refusal_reason": {"type": "string", "minLength": 1},
+      "citations": {"maxItems": 0},
+      "supported": {"const": false},
+      "admission": {"properties": {"decision": {"const": "abstain"}, "accepted_count": {"const": 0}}}
+    }}
+  ]
+}

@@ -1,6 +1,6 @@
 # RAGs
 
-[Frontend source](frontend/) · [Browser entry](frontend/index.html) · [JavaScript](frontend/js/) · [Repository map](docs/REPOSITORY.md)
+[Frontend source](frontend/) · [Browser entry](frontend/index.html) · [JavaScript](frontend/js/) · [Repository map](docs/REPOSITORY.md) · [Integrated deployment and upgrade](docs/INTEGRATED.md)
 
 **Build a searchable knowledge base and return answers linked to their original sources.**
 

@@ -12,7 +12,7 @@ from threading import BoundedSemaphore
 from typing import Annotated, Literal
 
 import httpx
-from fastapi import Depends, FastAPI, File, Header, HTTPException, Request, UploadFile
+from fastapi import Depends, FastAPI, File, Header, HTTPException, Request, Response, UploadFile
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -304,6 +304,8 @@ def _mount_catalog(app, auth, service, store, config, effective_features, effect
         principal = request.state.principal
         from rags.model_catalog import catalog as model_catalog
         return {"features": effective_features(principal),
+                "execution": {"mode": config.platform_mode, "evidence_contract": EVIDENCE_CONTRACT,
+                              "workflow_owner": "agentic-system" if config.platform_mode == "integrated" else "local"},
                 "storage": {"backend": store.storage_backend, "vector_search": store.vector_search},
                 "generation": {"provider": config.model_provider, "model": service.provider.model_identity},
                 "permissions": sorted(principal.permissions),
@@ -506,9 +508,28 @@ def _mount_documents(app, auth, store, require_index_generation, config, service
     _mount_reindex(app, auth, store, require_index_generation, config, service)
 
 
+EVIDENCE_CONTRACT = "2"
+
+
+def _evidence_request(request: Request, response: Response, data: QueryIn, config, tenant: str) -> None:
+    version = request.headers.get("X-RAG-Evidence-Contract")
+    if version is None and not request.state.principal.evidence_only:
+        return
+    if version != EVIDENCE_CONTRACT or config.platform_mode != "integrated":
+        raise HTTPException(409, detail={"code": "incompatible_evidence_contract"})
+    if not request.state.principal.evidence_only:
+        raise HTTPException(403, detail={"code": "evidence_credential_required"})
+    if request.headers.get("X-RAG-Tenant") != tenant:
+        raise HTTPException(403, detail={"code": "evidence_scope_mismatch"})
+    if data.generate or "model_generation" in strategy_features(data.mode):
+        raise HTTPException(422, detail={"code": "retrieval_only"})
+    response.headers["X-RAG-Evidence-Contract"] = EVIDENCE_CONTRACT
+
+
 def _mount_query(app, auth, config, service):
     @app.post("/query")
-    def query(data: QueryIn, request: Request, tenant: Annotated[str, Depends(auth)]) -> dict:
+    def query(data: QueryIn, request: Request, response: Response, tenant: Annotated[str, Depends(auth)]) -> dict:
+        _evidence_request(request, response, data, config, tenant)
         if ((data.generate and config.model_provider != "extractive")
                 or "model_generation" in strategy_features(data.mode)):
             request.state.principal.require("rags:generate")
@@ -552,6 +573,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     def auth(request: Request, authorization: Annotated[str | None, Header()] = None) -> str:
         principal = authenticator.authenticate(authorization)
+        if principal.evidence_only and (request.url.path != "/query" or request.method != "POST"):
+            raise HTTPException(403, detail={"code": "evidence_endpoint_only"})
         is_mcp = request.headers.get("X-RAGS-Interface") == "mcp"
         authorization_for_path(principal, path=request.url.path, method=request.method, is_mcp=is_mcp)
         if is_mcp:
@@ -583,8 +606,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     install_admin(app, settings=config, authenticator=authenticator,
                   store=store, service=service, monitor=monitor)
     mount_collection_api(app, service=collections, auth=auth)
-    mount_agent_api(app, store=store, rag=service, config=AgentPlatformConfig.from_env(),
-                    auth=auth, features=config.features)
+    if config.platform_mode == "standalone":
+        mount_agent_api(app, store=store, rag=service, config=AgentPlatformConfig.from_env(),
+                        auth=auth, features=config.features)
     return app
 
 

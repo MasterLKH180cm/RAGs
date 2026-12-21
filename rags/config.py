@@ -94,6 +94,9 @@ class Settings:
     embedding_profiles: dict[str, EmbeddingProfile] = field(default_factory=dict, repr=False)
     tokenizer_artifacts: dict[str, dict] = field(default_factory=dict, repr=False)
 
+    platform_mode: str = "standalone"
+    hybrid_rerank: bool = False
+
     def _validate_model_settings(self, registry):
         for field_name in ("tokenizer_config", "generation_tokenizer_config", "embedding_tokenizer_config"):
             value = getattr(self, field_name)
@@ -160,6 +163,11 @@ class Settings:
                 raise ValueError("Embedding token window must be an integer from 1 to 100000")
 
     def __post_init__(self) -> None:
+        if self.platform_mode not in ("standalone", "integrated"):
+            raise ValueError("AI_PLATFORM_MODE must be standalone or integrated")
+        if self.platform_mode == "integrated":
+            overrides = dict(self.features.overrides, agents=False)
+            object.__setattr__(self, "features", FeatureFlags(tuple(sorted(overrides.items()))))
         object.__setattr__(self, "embedding_profiles", parse_embedding_profiles(self.embedding_profiles))
         registry = parse_tokenizer_artifacts(self.tokenizer_artifacts)
         object.__setattr__(self, "tokenizer_artifacts", registry)
@@ -297,6 +305,17 @@ class Settings:
                       and (not local_generation or (embedding_provider == "openai" and embedding_auth_mode != "none" and not embedding_key)) else "")
         return embedding_key, openai_key
 
+    @staticmethod
+    def _embedding_model(provider: str) -> str:
+        defaults = {
+            "router": "embeddings",
+            "sentence_transformers": "sentence-transformers/all-MiniLM-L6-v2",
+            "ollama": "nomic-embed-text",
+        }
+        return os.getenv("RAGS_EMBEDDING_MODEL") or defaults.get(provider) or (
+            os.getenv("OPENAI_EMBEDDING_MODEL") or "text-embedding-3-small"
+        )
+
     @classmethod
     def from_env(cls) -> "Settings":
         env = os.getenv("RAGS_ENV", "production").lower()
@@ -336,11 +355,7 @@ class Settings:
             model_provider=model_provider,
             openai_key=openai_key,
             openai_base_url=openai_base,
-            embedding_model=os.getenv("RAGS_EMBEDDING_MODEL") or (
-                "embeddings" if embedding_provider == "router" else
-                "sentence-transformers/all-MiniLM-L6-v2" if embedding_provider == "sentence_transformers" else
-                "nomic-embed-text" if embedding_provider == "ollama" else
-                os.getenv("OPENAI_EMBEDDING_MODEL") or "text-embedding-3-small"),
+            embedding_model=cls._embedding_model(embedding_provider),
             chat_model=chat_model,
             anthropic_key=secret("ANTHROPIC_API_KEY") if not local_generation and (embedding_auth_mode != "none" or model_provider == "anthropic") else "",
             anthropic_model=os.getenv("RAGS_GENERATION_MODEL") or os.getenv("ANTHROPIC_CHAT_MODEL") or "claude-sonnet-4-5",
@@ -356,8 +371,10 @@ class Settings:
             fastembed_model=os.getenv("RAGS_EMBEDDING_MODEL") or os.getenv("RAGS_FASTEMBED_MODEL") or "BAAI/bge-small-en-v1.5",
             generation_tokenizer_config=generation_tokenizer,
             admission_policy=admission_policy,
+            hybrid_rerank=flag("RAGS_HYBRID_RERANK"),
             admission_profile=os.getenv("RAGS_ADMISSION_PROFILE") or None,
             features=features,
+            platform_mode=os.getenv("AI_PLATFORM_MODE", "standalone"),
             embedding_base_url=embedding_base,
             embedding_api_key=embedding_key,
             embedding_space_id=os.getenv("RAGS_EMBEDDING_SPACE_ID", ""),
@@ -417,7 +434,7 @@ def _key_roles(keys):
         if (not isinstance(parsed_roles, dict) or set(parsed_roles) != set(keys)
                 or any(not isinstance(v, list) or not v or len(v) > len(ROLES)
                        or any(not isinstance(role, str) or role not in ROLES for role in v)
-                       or len(set(v)) != len(v) for v in parsed_roles.values())):
+                       or ("evidence" in v and len(v) != 1) or len(set(v)) != len(v) for v in parsed_roles.values())):
             raise ValueError("RAGS_KEY_ROLES_JSON must cover all configured keys with known roles")
         key_roles = {key: tuple(roles) for key, roles in parsed_roles.items()}
     return key_roles, roles_json

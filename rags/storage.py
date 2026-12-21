@@ -1,4 +1,5 @@
 """Tenant-scoped, versioned source records and transactional derived indexes."""
+from string import Template
 import json
 import re
 from datetime import UTC, datetime
@@ -46,10 +47,13 @@ CREATE INDEX IF NOT EXISTS graph_relations_evidence ON graph_relations(tenant,ev
 """
 DOC_COLUMNS = {"revision": "TEXT NOT NULL DEFAULT 'legacy'", "profile_id": "TEXT NOT NULL DEFAULT 'legacy'",
                "index_profile": "TEXT NOT NULL DEFAULT '{\"legacy\":true}'", "valid_from": "TEXT", "valid_to": "TEXT"}
+# Keep the SQLite and PostgreSQL migration column types in one definition.
+TEXT_COLUMN = "TEXT"
+INTEGER_COLUMN = "INTEGER"
 CHUNK_COLUMNS = {
     "revision": "TEXT NOT NULL DEFAULT 'legacy'", "profile_id": "TEXT NOT NULL DEFAULT 'legacy'",
-    "role": "TEXT NOT NULL DEFAULT 'leaf'", "parent_id": "TEXT", "start_char": "INTEGER",
-    "end_char": "INTEGER", "token_count": "INTEGER", "tokenizer_id": "TEXT", "token_unit": "TEXT",
+    "role": "TEXT NOT NULL DEFAULT 'leaf'", "parent_id": TEXT_COLUMN, "start_char": INTEGER_COLUMN,
+    "end_char": INTEGER_COLUMN, "token_count": INTEGER_COLUMN, "tokenizer_id": TEXT_COLUMN, "token_unit": TEXT_COLUMN,
     "context": "TEXT NOT NULL DEFAULT ''", "section_path": "TEXT NOT NULL DEFAULT '[]'",
     "evidence_ids": "TEXT NOT NULL DEFAULT '[]'", "level": "INTEGER NOT NULL DEFAULT 0",
     "processing_metadata": "TEXT NOT NULL DEFAULT '{}'",
@@ -116,9 +120,11 @@ class Store:
             # Migration never calls models or invents offsets/token counts.
             conn.execute("UPDATE documents SET valid_from=updated_at WHERE valid_from IS NULL")
             conn.execute(
-                "INSERT OR IGNORE INTO document_revisions(" + ",".join(REVISION_FIELDS) + ") "
-                "SELECT tenant,id,revision,title,source,body,metadata,checksum,updated_at,valid_from,"
-                "valid_to,profile_id,index_profile FROM documents"
+                Template(
+                    "INSERT OR IGNORE INTO document_revisions($columns) SELECT "
+                    "tenant,id,revision,title,source,body,metadata,checksum,updated_at,valid_from,valid_to,profile_id,index_profile "
+                    "FROM documents"
+                ).substitute(columns=','.join(REVISION_FIELDS))
             )
 
     def connect(self):
@@ -149,8 +155,10 @@ class Store:
         order_column = "revision_order" if self.is_postgres else "rowid"
         with self.connect() as conn:
             rows = conn.execute(
-                "SELECT id,revision,title,source,metadata,recorded_at,valid_from,valid_to,profile_id,index_profile "
-                f"FROM document_revisions WHERE tenant=? AND id=? ORDER BY recorded_at DESC,{order_column} DESC", (tenant, doc_id)
+                Template(
+                    "SELECT id,revision,title,source,metadata,recorded_at,valid_from,valid_to,profile_id,index_profile "
+                    "FROM document_revisions WHERE tenant=? AND id=? ORDER BY recorded_at DESC,$order_column DESC"
+                ).substitute(order_column=order_column), (tenant, doc_id)
             ).fetchall()
         return [self.decode_document(row) for row in rows]
 
@@ -196,7 +204,9 @@ class Store:
                 json.dumps(document["metadata"]), document["checksum"], document["recorded_at"],
                 document["valid_from"], document.get("valid_to"), document["profile_id"], json.dumps(document["index_profile"]),
             )
-            conn.execute("INSERT INTO document_revisions(" + ",".join(REVISION_FIELDS) + ") VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)", values)
+            conn.execute(Template(
+                "INSERT INTO document_revisions($columns) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)"
+            ).substitute(columns=','.join(REVISION_FIELDS)), values)
             conn.execute(
                 "INSERT INTO documents(tenant,id,revision,title,source,body,metadata,checksum,updated_at,valid_from,valid_to,profile_id,index_profile) "
                 "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(tenant,id) DO UPDATE SET "
@@ -215,7 +225,9 @@ class Store:
                 defaults = {"role": "leaf", "context": "", "level": 0}
                 placeholders = ["?::vector" if self.is_postgres and field == "embedding" else "?" for field in fields]
                 conn.execute(
-                    "INSERT INTO chunks(" + ",".join(fields) + ") VALUES(" + ",".join(placeholders) + ")",
+                    Template(
+                        "INSERT INTO chunks($columns) VALUES($values)"
+                    ).substitute(columns=','.join(fields), values=','.join(placeholders)),
                     [encoded.get(key, defaults.get(key)) for key in fields],
                 )
                 conn.execute("INSERT INTO chunks_fts(chunk_id,content) VALUES(?,?)", (
@@ -291,15 +303,14 @@ class Store:
                 # SELECT alone does not begin a Python sqlite3 transaction.
                 conn.execute("BEGIN")
             rows = conn.execute(
-                f"SELECT {revision_fields} FROM (SELECT *,ROW_NUMBER() OVER ("
-                "PARTITION BY id ORDER BY recorded_at DESC,selection_order DESC) AS source_order "
-                f"FROM (SELECT {revision_fields},"
-                f"{order_column} AS selection_order,ROW_NUMBER() OVER ("
-                f"PARTITION BY id,valid_from ORDER BY recorded_at DESC,{order_column} DESC) AS processing_order "
-                "FROM document_revisions WHERE tenant=? AND valid_from<=?) AS revisions "
-                "WHERE processing_order=1 AND (valid_to IS NULL OR valid_to>?)) AS sources "
-                "WHERE source_order=1 "
-                "ORDER BY recorded_at DESC,selection_order DESC",
+                Template(
+                    "SELECT $revision_fields FROM (SELECT *,ROW_NUMBER() OVER (PARTITION BY id ORDER BY recorded_at "
+                    "DESC,selection_order DESC) AS source_order FROM (SELECT $revision_fields,$order_column AS "
+                    "selection_order,ROW_NUMBER() OVER (PARTITION BY id,valid_from ORDER BY recorded_at "
+                    "DESC,$order_column DESC) AS processing_order FROM document_revisions WHERE tenant=? AND "
+                    "valid_from<=?) AS revisions WHERE processing_order=1 AND (valid_to IS NULL OR valid_to>?)) AS "
+                    "sources WHERE source_order=1 ORDER BY recorded_at DESC,selection_order DESC"
+                ).substitute(revision_fields=revision_fields, order_column=order_column),
                 (tenant, at, at),
             ).fetchall()
             selected = self._authorized_revisions(rows, filters)
@@ -314,10 +325,11 @@ class Store:
                      for doc_id, revision in selected], separators=(",", ":")
                 )
                 chunk_rows = conn.execute(
-                    f"SELECT {fields} FROM chunks c "
-                    "JOIN jsonb_to_recordset(?::jsonb) AS scope(document_id text, revision text) "
-                    "ON scope.document_id=c.document_id AND scope.revision=c.revision "
-                    "WHERE c.tenant=? ORDER BY c.id",
+                    Template(
+                        "SELECT $fields FROM chunks c JOIN jsonb_to_recordset(?::jsonb) AS scope(document_id text, "
+                        "revision text) ON scope.document_id=c.document_id AND scope.revision=c.revision WHERE "
+                        "c.tenant=? ORDER BY c.id"
+                    ).substitute(fields=fields),
                     (revision_keys, tenant),
                 ).fetchall()
             else:
@@ -328,11 +340,10 @@ class Store:
                 )
                 conn.executemany("INSERT INTO authorized_revisions VALUES(?,?)", selected)
                 chunk_rows = conn.execute(
-                    f"SELECT {fields} FROM chunks c WHERE c.tenant=? AND (c.document_id,c.revision) "
-                    "IN (SELECT document_id,revision FROM authorized_revisions) "
-                    # Preserve the existing chunks_revision index traversal,
-                    # including ingestion order for nodes with the same role.
-                    "ORDER BY c.document_id,c.revision,c.role,c.rowid", (tenant,)
+                    Template(
+                        "SELECT $fields FROM chunks c WHERE c.tenant=? AND (c.document_id,c.revision) IN (SELECT "
+                        "document_id,revision FROM authorized_revisions) ORDER BY c.document_id,c.revision,c.role,c.rowid"
+                    ).substitute(fields=fields), (tenant,)
                 ).fetchall()
         result = []
         for row in chunk_rows:
@@ -373,10 +384,11 @@ class Store:
                          " AND c.id IN (SELECT id FROM authorized_chunks)")
             parameters = (tenant, sorted(allowed_ids)) if self.is_postgres else (tenant,)
             rows = connection.execute(
-                "SELECT c.id,c.embedding_model,c.profile_id," + dimensions +
-                "r.profile_id AS revision_profile_id,r.index_profile FROM chunks c JOIN document_revisions r "
-                "ON r.tenant=c.tenant AND r.id=c.document_id AND r.revision=c.revision "
-                "WHERE c.tenant=?" + predicate, parameters,
+                Template(
+                    "SELECT c.id,c.embedding_model,c.profile_id,${dimensions}r.profile_id AS "
+                    "revision_profile_id,r.index_profile FROM chunks c JOIN document_revisions r ON "
+                    "r.tenant=c.tenant AND r.id=c.document_id AND r.revision=c.revision WHERE c.tenant=?$predicate"
+                ).substitute(dimensions=dimensions, predicate=predicate), parameters,
             ).fetchall()
             candidates = rows
             try:
@@ -395,9 +407,10 @@ class Store:
             if self.is_postgres:
                 distance = postgres.cosine_distance("c.embedding")
                 result = connection.execute(
-                    "WITH query AS (SELECT ?::vector AS embedding) "
-                    f"SELECT c.id,{distance} AS distance FROM chunks c CROSS JOIN query q "
-                    "WHERE c.tenant=? AND c.id=ANY(?) ORDER BY distance,c.id LIMIT ?",
+                    Template(
+                        "WITH query AS (SELECT ?::vector AS embedding) SELECT c.id,$distance AS distance FROM chunks c "
+                        "CROSS JOIN query q WHERE c.tenant=? AND c.id=ANY(?) ORDER BY distance,c.id LIMIT ?"
+                    ).substitute(distance=distance),
                     (literal, tenant, [row["id"] for row in candidates], limit),
                 ).fetchall()
                 return [row["id"] for row in result]
@@ -424,10 +437,11 @@ class Store:
             query = " || ".join("plainto_tsquery('simple',?)" for _ in tokens)
             with self.connect() as connection:
                 rows = connection.execute(
-                    f"WITH query AS (SELECT {query} AS terms) SELECT c.id FROM chunks_fts f "
-                    "JOIN chunks c ON c.id=f.chunk_id CROSS JOIN query q "
-                    "WHERE c.tenant=? AND c.id=ANY(?) AND f.search @@ q.terms "
-                    "ORDER BY ts_rank_cd(f.search,q.terms) DESC,c.id LIMIT ?",
+                    Template(
+                        "WITH query AS (SELECT $query AS terms) SELECT c.id FROM chunks_fts f JOIN chunks c ON "
+                        "c.id=f.chunk_id CROSS JOIN query q WHERE c.tenant=? AND c.id=ANY(?) AND f.search @@ q.terms "
+                        "ORDER BY ts_rank_cd(f.search,q.terms) DESC,c.id LIMIT ?"
+                    ).substitute(query=query),
                     (*tokens, tenant, sorted(allowed_ids), limit),
                 ).fetchall()
             return [row["id"] for row in rows]
@@ -450,8 +464,10 @@ class Store:
                 _sqlite_allowed_ids(conn, allowed_ids)
                 predicate, parameters = "evidence_id IN (SELECT id FROM authorized_chunks)", (tenant,)
             rows = conn.execute(
-                "SELECT * FROM graph_relations WHERE tenant=? AND " + predicate +
-                " ORDER BY document_id,revision,source,predicate,target,evidence_id", parameters,
+                Template(
+                    "SELECT * FROM graph_relations WHERE tenant=? AND $predicate ORDER BY "
+                    "document_id,revision,source,predicate,target,evidence_id"
+                ).substitute(predicate=predicate), parameters,
             ).fetchall()
         return [dict(r) for r in rows]
 

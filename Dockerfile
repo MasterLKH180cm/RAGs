@@ -38,4 +38,6 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     && mkdir -p /app/data && chown appuser:appuser /app/data
 USER appuser
 EXPOSE 8000
+HEALTHCHECK --interval=15s --timeout=4s --start-period=30s --retries=3 \
+    CMD ["python", "-c", "import http.client; c=http.client.HTTPConnection('127.0.0.1',8000,timeout=3); c.request('GET','/live'); raise SystemExit(c.getresponse().status != 200)"]
 CMD ["uvicorn", "rags.api:app", "--host", "0.0.0.0", "--port", "8000"]

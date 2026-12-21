@@ -1,0 +1,998 @@
+{
+  "schema_version": "admission-evaluation-v1",
+  "split": "calibration",
+  "profile_id": "f20faf2a9dbf98121629c2c27464fab3c4cad5fbab140a4e708cd3c0d2bf2d1a",
+  "threshold": 10.25,
+  "cases_digest": "3d72175cad12d8738a1323f41bbc532164e6b7563d8c71444181443780ae4eeb",
+  "scorer": {
+    "model": "Qwen/Qwen3-1.7B",
+    "revision": "70d244cc86ccca08cf5af4e1e306ecf908b1ad5e",
+    "artifacts": {
+      "config.json": "1ddb5b89ebc90dcb417a45c213d818577e65976454d29385c8f6140771d95197",
+      "generation_config.json": "2325da0f15bb848e018c5ae071b7943332e9f871d6b60e2ed22ca97d4cb993d2",
+      "merges.txt": "8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5",
+      "model-00001-of-00002.safetensors": "169ad53ec313c3a34b06c0809216e4fc072cce444a5d4ff2b59690d064130ed5",
+      "model-00002-of-00002.safetensors": "912becff8d60672aa8628ef08c05898d9adf17c2ad4ae3caf99b065622fdeff9",
+      "model.safetensors.index.json": "0d660e94b165eb912669a5249dff44b83188c4777a07ddb9611fb78d91b0578d",
+      "tokenizer.json": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
+      "tokenizer_config.json": "d5d09f07b48c3086c508b30d1c9114bd1189145b74e982a265350c923acd8101",
+      "vocab.json": "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910"
+    },
+    "runtime": {
+      "torch": "2.15.0+cpu",
+      "transformers": "5.15.1",
+      "tokenizers": "0.22.2",
+      "safetensors": "0.8.0",
+      "huggingface_hub": "1.33.0",
+      "python": "3.12",
+      "device": "cpu",
+      "dtype": "bfloat16",
+      "intraop_threads": 2,
+      "interop_threads": 2,
+      "attention_implementation": "eager"
+    },
+    "score_convention": "float32_YES_minus_NO_joint_json_prefill_bfloat16_v1",
+    "limits": {
+      "max_candidates": 20,
+      "max_question_chars": 2000,
+      "max_passage_chars": 200000,
+      "max_total_passage_chars": 200000,
+      "prompt_tokens": 1024,
+      "batch_size": 1,
+      "cpu_threads": 2,
+      "window": "right_source_prefix_complete_json_chat_v1"
+    },
+    "aggregation": "ordered_sources_single_window_v1",
+    "prompt_sha256": "a290be0834817719daf0b10b45608d92eafafcae4dd67183e638a842822c4aed",
+    "label_ids": {
+      "YES": 14004,
+      "NO": 8996
+    },
+    "chat_template_sha256": "a55ee1b1660128b7098723e0abcd92caa0788061051c62d51cbe87d9cf1974d8",
+    "chat_settings": {
+      "enable_thinking": false,
+      "add_generation_prompt": true,
+      "json_ensure_ascii": false,
+      "json_separators": [
+        ",",
+        ":"
+      ],
+      "json_escape_angle_brackets": true
+    }
+  },
+  "metrics": {
+    "cases": 64,
+    "positive": 32,
+    "negative": 32,
+    "positive_retained": 31,
+    "negative_refused": 23,
+    "false_refusals": 1,
+    "positive_retention": 0.96875,
+    "refusal_recall": 0.71875,
+    "refusal_precision": 0.9583333333333334,
+    "false_refusal_rate": 0.03125,
+    "abstentions": 24,
+    "abstention_rate": 0.375,
+    "semantic_only_positive": 12,
+    "semantic_only_retained": 11
+  },
+  "by_language": {
+    "en": {
+      "cases": 32,
+      "positive": 16,
+      "negative": 16,
+      "positive_retained": 16,
+      "negative_refused": 11,
+      "false_refusals": 0,
+      "positive_retention": 1.0,
+      "refusal_recall": 0.6875,
+      "refusal_precision": 1.0,
+      "false_refusal_rate": 0.0,
+      "abstentions": 11,
+      "abstention_rate": 0.34375,
+      "semantic_only_positive": 6,
+      "semantic_only_retained": 6
+    },
+    "zh": {
+      "cases": 32,
+      "positive": 16,
+      "negative": 16,
+      "positive_retained": 15,
+      "negative_refused": 12,
+      "false_refusals": 1,
+      "positive_retention": 0.9375,
+      "refusal_recall": 0.75,
+      "refusal_precision": 0.9230769230769231,
+      "false_refusal_rate": 0.0625,
+      "abstentions": 13,
+      "abstention_rate": 0.40625,
+      "semantic_only_positive": 6,
+      "semantic_only_retained": 5
+    }
+  },
+  "by_category": {
+    "linked_evidence": {
+      "cases": 8,
+      "positive": 8,
+      "negative": 0,
+      "positive_retained": 8,
+      "negative_refused": 0,
+      "false_refusals": 0,
+      "positive_retention": 1.0,
+      "refusal_recall": null,
+      "refusal_precision": null,
+      "false_refusal_rate": 0.0,
+      "abstentions": 0,
+      "abstention_rate": 0.0,
+      "semantic_only_positive": 0,
+      "semantic_only_retained": 0
+    },
+    "literal": {
+      "cases": 12,
+      "positive": 12,
+      "negative": 0,
+      "positive_retained": 12,
+      "negative_refused": 0,
+      "false_refusals": 0,
+      "positive_retention": 1.0,
+      "refusal_recall": null,
+      "refusal_precision": null,
+      "false_refusal_rate": 0.0,
+      "abstentions": 0,
+      "abstention_rate": 0.0,
+      "semantic_only_positive": 0,
+      "semantic_only_retained": 0
+    },
+    "missing_field": {
+      "cases": 12,
+      "positive": 0,
+      "negative": 12,
+      "positive_retained": 0,
+      "negative_refused": 11,
+      "false_refusals": 0,
+      "positive_retention": null,
+      "refusal_recall": 0.9166666666666666,
+      "refusal_precision": 1.0,
+      "false_refusal_rate": null,
+      "abstentions": 11,
+      "abstention_rate": 0.9166666666666666,
+      "semantic_only_positive": 0,
+      "semantic_only_retained": 0
+    },
+    "missing_link": {
+      "cases": 8,
+      "positive": 0,
+      "negative": 8,
+      "positive_retained": 0,
+      "negative_refused": 1,
+      "false_refusals": 0,
+      "positive_retention": null,
+      "refusal_recall": 0.125,
+      "refusal_precision": 1.0,
+      "false_refusal_rate": null,
+      "abstentions": 1,
+      "abstention_rate": 0.125,
+      "semantic_only_positive": 0,
+      "semantic_only_retained": 0
+    },
+    "semantic_only": {
+      "cases": 12,
+      "positive": 12,
+      "negative": 0,
+      "positive_retained": 11,
+      "negative_refused": 0,
+      "false_refusals": 1,
+      "positive_retention": 0.9166666666666666,
+      "refusal_recall": null,
+      "refusal_precision": 0.0,
+      "false_refusal_rate": 0.08333333333333333,
+      "abstentions": 1,
+      "abstention_rate": 0.08333333333333333,
+      "semantic_only_positive": 12,
+      "semantic_only_retained": 11
+    },
+    "wrong_date": {
+      "cases": 6,
+      "positive": 0,
+      "negative": 6,
+      "positive_retained": 0,
+      "negative_refused": 6,
+      "false_refusals": 0,
+      "positive_retention": null,
+      "refusal_recall": 1.0,
+      "refusal_precision": 1.0,
+      "false_refusal_rate": null,
+      "abstentions": 6,
+      "abstention_rate": 1.0,
+      "semantic_only_positive": 0,
+      "semantic_only_retained": 0
+    },
+    "wrong_entity": {
+      "cases": 6,
+      "positive": 0,
+      "negative": 6,
+      "positive_retained": 0,
+      "negative_refused": 5,
+      "false_refusals": 0,
+      "positive_retention": null,
+      "refusal_recall": 0.8333333333333334,
+      "refusal_precision": 1.0,
+      "false_refusal_rate": null,
+      "abstentions": 5,
+      "abstention_rate": 0.8333333333333334,
+      "semantic_only_positive": 0,
+      "semantic_only_retained": 0
+    }
+  },
+  "measurements": [
+    {
+      "id": "cal-en-apiary-positive-literal",
+      "answerable": true,
+      "language": "en",
+      "category": "literal",
+      "score": 20.75,
+      "truncated_passages": 0,
+      "original_pair_tokens": [
+        342
+      ],
+      "joint_score": 20.75
+    },
+    {
+      "id": "cal-en-apiary-positive-semantic-only",
+      "answerable": true,
+      "language": "en",
+      "category": "semantic_only",
+      "score": 17.0,
+      "truncated_passages": 0,
+      "original_pair_tokens": [
+        344
+      ],
+      "joint_score": 17.0
+    },
+    {
+      "id": "cal-en-apiary-negative-missing-field",
+      "answerable": false,
+      "language": "en",
+      "category": "missing_field",
+      "score": -9.0,
+      "truncated_passages": 0,
+      "original_pair_tokens": [
+        345
+      ],
+      "joint_score": -9.0
+    },
+    {
+      "id": "cal-en-apiary-negative-wrong-entity",
+      "answerable": false,
+      "language": "en",
+      "category": "wrong_entity",
+      "score": -13.5,
+      "truncated_passages": 0,
+      "original_pair_tokens": [
+        356
+      ],
+      "joint_score": -13.5
+    },
+    {
+      "id": "cal-en-laundry-positive-literal",
+      "answerable": true,
+      "language": "en",
+      "category": "literal",
+      "score": 22.25,
+      "truncated_passages": 0,
+      "original_pair_tokens": [
+        340
+      ],
+      "joint_score": 22.25
+    },
+    {
+      "id": "cal-en-laundry-positive-semantic-only",
+      "answerable": true,
+      "language": "en",
+      "category": "semantic_only",
+      "score": 18.5,
+      "truncated_passages": 0,
+      "original_pair_tokens": [
+        338
+      ],
+      "joint_score": 18.5
+    },
+    {
+      "id": "cal-en-laundry-negative-missing-field",
+      "answerable": false,
+      "language": "en",
+      "category": "missing_field",
+      "score": -6.75,
+      "truncated_passages": 0,
+      "original_pair_tokens": [
+        342
+      ],
+      "joint_score": -6.75
+    },
+    {
+      "id": "cal-en-laundry-negative-wrong-date",
+      "answerable": false,
+      "language": "en",
+      "category": "wrong_date",
+      "score": -12.75,
+      "truncated_passages": 0,
+      "original_pair_tokens": [
+        360
+      ],
+      "joint_score": -12.75
+    },
+    {
+      "id": "cal-en-observatory-positive-literal",
+      "answerable": true,
+      "language": "en",
+      "category": "literal",
+      "score": 20.75,
+      "truncated_passages": 0,
+      "original_pair_tokens": [
+        343
+      ],
+      "joint_score": 20.75
+    },
+    {
+      "id": "cal-en-observatory-positive-semantic-only",
+      "answerable": true,
+      "language": "en",
+      "category": "semantic_only",
+      "score": 10.5,
+      "truncated_passages": 0,
+      "original_pair_tokens": [
+        337
+      ],
+      "joint_score": 10.5
+    },
+    {
+      "id": "cal-en-observatory-negative-missing-field",
+      "answerable": false,
+      "language": "en",
+      "category": "missing_field",
+      "score": -11.75,
+      "truncated_passages": 0,
+      "original_pair_tokens": [
+        348
+      ],
+      "joint_score": -11.75
+    },
+    {
+      "id": "cal-en-observatory-negative-wrong-entity",
+      "answerable": false,
+      "language": "en",
+      "category": "wrong_entity",
+      "score": -15.0,
+      "truncated_passages": 0,
+      "original_pair_tokens": [
+        348
+      ],
+      "joint_score": -15.0
+    },
+    {
+      "id": "cal-en-rowing-positive-literal",
+      "answerable": true,
+      "language": "en",
+      "category": "literal",
+      "score": 19.0,
+      "truncated_passages": 0,
+      "original_pair_tokens": [
+        347
+      ],
+      "joint_score": 19.0
+    },
+    {
+      "id": "cal-en-rowing-positive-semantic-only",
+      "answerable": true,
+      "language": "en",
+      "category": "semantic_only",
+      "score": 21.25,
+      "truncated_passages": 0,
+      "original_pair_tokens": [
+        338
+      ],
+      "joint_score": 21.25
+    },
+    {
+      "id": "cal-en-rowing-negative-missing-field",
+      "answerable": false,
+      "language": "en",
+      "category": "missing_field",
+      "score": 15.5,
+      "truncated_passages": 0,
+      "original_pair_tokens": [
+        351
+      ],
+      "joint_score": 15.5
+    },
+    {
+      "id": "cal-en-rowing-negative-wrong-date",
+      "answerable": false,
+      "language": "en",
+      "category": "wrong_date",
+      "score": -13.0,
+      "truncated_passages": 0,
+      "original_pair_tokens": [
+        367
+      ],
+      "joint_score": -13.0
+    },
+    {
+      "id": "cal-en-binding-positive-literal",
+      "answerable": true,
+      "language": "en",
+      "category": "literal",
+      "score": 20.75,
+      "truncated_passages": 0,
+      "original_pair_tokens": [
+        348
+      ],
+      "joint_score": 20.75
+    },
+    {
+      "id": "cal-en-binding-positive-semantic-only",
+      "answerable": true,
+      "language": "en",
+      "category": "semantic_only",
+      "score": 20.75,
+      "truncated_passages": 0,
+      "original_pair_tokens": [
+        341
+      ],
+      "joint_score": 20.75
+    },
+    {
+      "id": "cal-en-binding-negative-missing-field",
+      "answerable": false,
+      "language": "en",
+      "category": "missing_field",
+      "score": -14.5,
+      "truncated_passages": 0,
+      "original_pair_tokens": [
+        344
+      ],
+      "joint_score": -14.5
+    },
+    {
+      "id": "cal-en-binding-negative-wrong-entity",
+      "answerable": false,
+      "language": "en",
+      "category": "wrong_entity",
+      "score": -8.5,
+      "truncated_passages": 0,
+      "original_pair_tokens": [
+        345
+      ],
+      "joint_score": -8.5
+    },
+    {
+      "id": "cal-en-seed-positive-literal",
+      "answerable": true,
+      "language": "en",
+      "category": "literal",
+      "score": 20.25,
+      "truncated_passages": 0,
+      "original_pair_tokens": [
+        348
+      ],
+      "joint_score": 20.25
+    },
+    {
+      "id": "cal-en-seed-positive-semantic-only",
+      "answerable": true,
+      "language": "en",
+      "category": "semantic_only",
+      "score": 20.25,
+      "truncated_passages": 0,
+      "original_pair_tokens": [
+        336
+      ],
+      "joint_score": 20.25
+    },
+    {
+      "id": "cal-en-seed-negative-missing-field",
+      "answerable": false,
+      "language": "en",
+      "category": "missing_field",
+      "score": -11.75,
+      "truncated_passages": 0,
+      "original_pair_tokens": [
+        347
+      ],
+      "joint_score": -11.75
+    },
+    {
+      "id": "cal-en-seed-negative-wrong-date",
+      "answerable": false,
+      "language": "en",
+      "category": "wrong_date",
+      "score": -13.0,
+      "truncated_passages": 0,
+      "original_pair_tokens": [
+        360
+      ],
+      "joint_score": -13.0
+    },
+    {
+      "id": "cal-zh-baking-positive-literal",
+      "answerable": true,
+      "language": "zh",
+      "category": "literal",
+      "score": 20.5,
+      "truncated_passages": 0,
+      "original_pair_tokens": [
+        358
+      ],
+      "joint_score": 20.5
+    },
+    {
+      "id": "cal-zh-baking-positive-semantic-only",
+      "answerable": true,
+      "language": "zh",
+      "category": "semantic_only",
+      "score": 19.75,
+      "truncated_passages": 0,
+      "original_pair_tokens": [
+        346
+      ],
+      "joint_score": 19.75
+    },
+    {
+      "id": "cal-zh-baking-negative-missing-field",
+      "answerable": false,
+      "language": "zh",
+      "category": "missing_field",
+      "score": 4.5,
+      "truncated_passages": 0,
+      "original_pair_tokens": [
+        355
+      ],
+      "joint_score": 4.5
+    },
+    {
+      "id": "cal-zh-baking-negative-wrong-entity",
+      "answerable": false,
+      "language": "zh",
+      "category": "wrong_entity",
+      "score": -7.5,
+      "truncated_passages": 0,
+      "original_pair_tokens": [
+        357
+      ],
+      "joint_score": -7.5
+    },
+    {
+      "id": "cal-zh-pottery-positive-literal",
+      "answerable": true,
+      "language": "zh",
+      "category": "literal",
+      "score": 20.25,
+      "truncated_passages": 0,
+      "original_pair_tokens": [
+        355
+      ],
+      "joint_score": 20.25
+    },
+    {
+      "id": "cal-zh-pottery-positive-semantic-only",
+      "answerable": true,
+      "language": "zh",
+      "category": "semantic_only",
+      "score": 20.0,
+      "truncated_passages": 0,
+      "original_pair_tokens": [
+        344
+      ],
+      "joint_score": 20.0
+    },
+    {
+      "id": "cal-zh-pottery-negative-missing-field",
+      "answerable": false,
+      "language": "zh",
+      "category": "missing_field",
+      "score": -13.75,
+      "truncated_passages": 0,
+      "original_pair_tokens": [
+        354
+      ],
+      "joint_score": -13.75
+    },
+    {
+      "id": "cal-zh-pottery-negative-wrong-date",
+      "answerable": false,
+      "language": "zh",
+      "category": "wrong_date",
+      "score": -12.75,
+      "truncated_passages": 0,
+      "original_pair_tokens": [
+        358
+      ],
+      "joint_score": -12.75
+    },
+    {
+      "id": "cal-zh-wood-positive-literal",
+      "answerable": true,
+      "language": "zh",
+      "category": "literal",
+      "score": 18.75,
+      "truncated_passages": 0,
+      "original_pair_tokens": [
+        355
+      ],
+      "joint_score": 18.75
+    },
+    {
+      "id": "cal-zh-wood-positive-semantic-only",
+      "answerable": true,
+      "language": "zh",
+      "category": "semantic_only",
+      "score": 20.5,
+      "truncated_passages": 0,
+      "original_pair_tokens": [
+        350
+      ],
+      "joint_score": 20.5
+    },
+    {
+      "id": "cal-zh-wood-negative-missing-field",
+      "answerable": false,
+      "language": "zh",
+      "category": "missing_field",
+      "score": -11.75,
+      "truncated_passages": 0,
+      "original_pair_tokens": [
+        355
+      ],
+      "joint_score": -11.75
+    },
+    {
+      "id": "cal-zh-wood-negative-wrong-entity",
+      "answerable": false,
+      "language": "zh",
+      "category": "wrong_entity",
+      "score": 10.75,
+      "truncated_passages": 0,
+      "original_pair_tokens": [
+        349
+      ],
+      "joint_score": 10.75
+    },
+    {
+      "id": "cal-zh-shuttle-positive-literal",
+      "answerable": true,
+      "language": "zh",
+      "category": "literal",
+      "score": 21.25,
+      "truncated_passages": 0,
+      "original_pair_tokens": [
+        348
+      ],
+      "joint_score": 21.25
+    },
+    {
+      "id": "cal-zh-shuttle-positive-semantic-only",
+      "answerable": true,
+      "language": "zh",
+      "category": "semantic_only",
+      "score": 19.25,
+      "truncated_passages": 0,
+      "original_pair_tokens": [
+        341
+      ],
+      "joint_score": 19.25
+    },
+    {
+      "id": "cal-zh-shuttle-negative-missing-field",
+      "answerable": false,
+      "language": "zh",
+      "category": "missing_field",
+      "score": -1.75,
+      "truncated_passages": 0,
+      "original_pair_tokens": [
+        356
+      ],
+      "joint_score": -1.75
+    },
+    {
+      "id": "cal-zh-shuttle-negative-wrong-date",
+      "answerable": false,
+      "language": "zh",
+      "category": "wrong_date",
+      "score": -12.75,
+      "truncated_passages": 0,
+      "original_pair_tokens": [
+        366
+      ],
+      "joint_score": -12.75
+    },
+    {
+      "id": "cal-zh-birds-positive-literal",
+      "answerable": true,
+      "language": "zh",
+      "category": "literal",
+      "score": 20.25,
+      "truncated_passages": 0,
+      "original_pair_tokens": [
+        348
+      ],
+      "joint_score": 20.25
+    },
+    {
+      "id": "cal-zh-birds-positive-semantic-only",
+      "answerable": true,
+      "language": "zh",
+      "category": "semantic_only",
+      "score": 18.5,
+      "truncated_passages": 0,
+      "original_pair_tokens": [
+        351
+      ],
+      "joint_score": 18.5
+    },
+    {
+      "id": "cal-zh-birds-negative-missing-field",
+      "answerable": false,
+      "language": "zh",
+      "category": "missing_field",
+      "score": 5.75,
+      "truncated_passages": 0,
+      "original_pair_tokens": [
+        356
+      ],
+      "joint_score": 5.75
+    },
+    {
+      "id": "cal-zh-birds-negative-wrong-entity",
+      "answerable": false,
+      "language": "zh",
+      "category": "wrong_entity",
+      "score": -13.25,
+      "truncated_passages": 0,
+      "original_pair_tokens": [
+        352
+      ],
+      "joint_score": -13.25
+    },
+    {
+      "id": "cal-zh-dye-positive-literal",
+      "answerable": true,
+      "language": "zh",
+      "category": "literal",
+      "score": 20.875,
+      "truncated_passages": 0,
+      "original_pair_tokens": [
+        353
+      ],
+      "joint_score": 20.875
+    },
+    {
+      "id": "cal-zh-dye-positive-semantic-only",
+      "answerable": true,
+      "language": "zh",
+      "category": "semantic_only",
+      "score": 0.75,
+      "truncated_passages": 0,
+      "original_pair_tokens": [
+        350
+      ],
+      "joint_score": 0.75
+    },
+    {
+      "id": "cal-zh-dye-negative-missing-field",
+      "answerable": false,
+      "language": "zh",
+      "category": "missing_field",
+      "score": 10.0,
+      "truncated_passages": 0,
+      "original_pair_tokens": [
+        358
+      ],
+      "joint_score": 10.0
+    },
+    {
+      "id": "cal-zh-dye-negative-wrong-date",
+      "answerable": false,
+      "language": "zh",
+      "category": "wrong_date",
+      "score": -13.25,
+      "truncated_passages": 0,
+      "original_pair_tokens": [
+        360
+      ],
+      "joint_score": -13.25
+    },
+    {
+      "id": "joint-cal-en-0-1",
+      "answerable": true,
+      "language": "en",
+      "category": "linked_evidence",
+      "score": 19.25,
+      "truncated_passages": 0,
+      "original_pair_tokens": [
+        342
+      ],
+      "joint_score": 19.25
+    },
+    {
+      "id": "joint-cal-en-0-0",
+      "answerable": false,
+      "language": "en",
+      "category": "missing_link",
+      "score": 16.25,
+      "truncated_passages": 0,
+      "original_pair_tokens": [
+        342
+      ],
+      "joint_score": 16.25
+    },
+    {
+      "id": "joint-cal-en-1-1",
+      "answerable": true,
+      "language": "en",
+      "category": "linked_evidence",
+      "score": 17.5,
+      "truncated_passages": 0,
+      "original_pair_tokens": [
+        339
+      ],
+      "joint_score": 17.5
+    },
+    {
+      "id": "joint-cal-en-1-0",
+      "answerable": false,
+      "language": "en",
+      "category": "missing_link",
+      "score": 14.0,
+      "truncated_passages": 0,
+      "original_pair_tokens": [
+        339
+      ],
+      "joint_score": 14.0
+    },
+    {
+      "id": "joint-cal-en-2-1",
+      "answerable": true,
+      "language": "en",
+      "category": "linked_evidence",
+      "score": 18.75,
+      "truncated_passages": 0,
+      "original_pair_tokens": [
+        344
+      ],
+      "joint_score": 18.75
+    },
+    {
+      "id": "joint-cal-en-2-0",
+      "answerable": false,
+      "language": "en",
+      "category": "missing_link",
+      "score": 13.5,
+      "truncated_passages": 0,
+      "original_pair_tokens": [
+        344
+      ],
+      "joint_score": 13.5
+    },
+    {
+      "id": "joint-cal-en-3-1",
+      "answerable": true,
+      "language": "en",
+      "category": "linked_evidence",
+      "score": 19.75,
+      "truncated_passages": 0,
+      "original_pair_tokens": [
+        335
+      ],
+      "joint_score": 19.75
+    },
+    {
+      "id": "joint-cal-en-3-0",
+      "answerable": false,
+      "language": "en",
+      "category": "missing_link",
+      "score": 19.5,
+      "truncated_passages": 0,
+      "original_pair_tokens": [
+        336
+      ],
+      "joint_score": 19.5
+    },
+    {
+      "id": "joint-cal-zh-4-1",
+      "answerable": true,
+      "language": "zh",
+      "category": "linked_evidence",
+      "score": 18.25,
+      "truncated_passages": 0,
+      "original_pair_tokens": [
+        345
+      ],
+      "joint_score": 18.25
+    },
+    {
+      "id": "joint-cal-zh-4-0",
+      "answerable": false,
+      "language": "zh",
+      "category": "missing_link",
+      "score": 15.0,
+      "truncated_passages": 0,
+      "original_pair_tokens": [
+        345
+      ],
+      "joint_score": 15.0
+    },
+    {
+      "id": "joint-cal-zh-5-1",
+      "answerable": true,
+      "language": "zh",
+      "category": "linked_evidence",
+      "score": 11.5,
+      "truncated_passages": 0,
+      "original_pair_tokens": [
+        342
+      ],
+      "joint_score": 11.5
+    },
+    {
+      "id": "joint-cal-zh-5-0",
+      "answerable": false,
+      "language": "zh",
+      "category": "missing_link",
+      "score": 5.75,
+      "truncated_passages": 0,
+      "original_pair_tokens": [
+        342
+      ],
+      "joint_score": 5.75
+    },
+    {
+      "id": "joint-cal-zh-6-1",
+      "answerable": true,
+      "language": "zh",
+      "category": "linked_evidence",
+      "score": 17.0,
+      "truncated_passages": 0,
+      "original_pair_tokens": [
+        343
+      ],
+      "joint_score": 17.0
+    },
+    {
+      "id": "joint-cal-zh-6-0",
+      "answerable": false,
+      "language": "zh",
+      "category": "missing_link",
+      "score": 17.75,
+      "truncated_passages": 0,
+      "original_pair_tokens": [
+        340
+      ],
+      "joint_score": 17.75
+    },
+    {
+      "id": "joint-cal-zh-7-1",
+      "answerable": true,
+      "language": "zh",
+      "category": "linked_evidence",
+      "score": 20.0,
+      "truncated_passages": 0,
+      "original_pair_tokens": [
+        340
+      ],
+      "joint_score": 20.0
+    },
+    {
+      "id": "joint-cal-zh-7-0",
+      "answerable": false,
+      "language": "zh",
+      "category": "missing_link",
+      "score": 15.75,
+      "truncated_passages": 0,
+      "original_pair_tokens": [
+        340
+      ],
+      "joint_score": 15.75
+    }
+  ],
+  "scope": "Synthetic relevance admission; no semantic entailment or production quality claim"
+}

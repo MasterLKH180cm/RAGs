@@ -87,7 +87,9 @@ let makeNextQueryDeferred = false;
 let queryRequests = 0;
 let deferDocuments = false;
 const documentRequests = [];
+let platformMode = "standalone";
 const session = () => ({
+  platform_mode: platformMode,
   csrf: "csrf-" + current,
   tenant: "tenant-" + current,
   permissions: ["rags:admin", "rags:read", "rags:query"],
@@ -329,5 +331,15 @@ for (const olderStatus of [200, 500]) {
   assert.equal(element("#document-range").textContent, range);
 }
 deferDocuments = false;
+await trigger("#logout-button");
+platformMode = "integrated";
+await login("a");
+assert.equal(agentNav.hidden, true);
+await trigger("#test-agents-nav");
+assert.notEqual(element("#breadcrumb").textContent, "自主代理");
+await trigger("#logout-button");
+platformMode = "standalone";
+await login("a");
+assert.equal(agentNav.hidden, false);
 await trigger("#logout-button");
 console.log("Admin UI identity switch, DOM reset and cross-tenant/same-session stale request isolation: passed");

@@ -1,6 +1,7 @@
 """Actual pinned RAPTOR clustering/retrieval, projected onto original sources."""
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 
 from rags.registry import CapabilityError
@@ -53,6 +54,31 @@ def project_leaves(selected: list[dict], nodes: dict, leaves: dict[int, str], so
             sorted(scores.items(), key=lambda item: (-item[1], item[0]))[:top_k]]
 
 
+def _stable_clustering(upstream):
+    """Request-local adapter for numerical failures before summarization."""
+    class StableClustering:
+        reprojections = 0
+
+        @classmethod
+        def perform_clustering(cls, nodes, embedding_model_name, *, reduction_dimension, **kwargs):
+            # RAPTOR projects to float32. Small or nearly identical groups can
+            # produce singular fits in the pinned scikit-learn mixture model.
+            dimension = reduction_dimension
+            while True:
+                try:
+                    return upstream.perform_clustering(
+                        nodes, embedding_model_name, reduction_dimension=dimension, **kwargs,
+                    )
+                except ValueError as exc:
+                    if dimension <= 1 or "ill-defined empirical covariance" not in str(exc):
+                        raise
+                    dimension -= 1
+                    cls.reprojections += 1
+                    logging.getLogger(__name__).warning("RAPTOR numerical recovery, projection dimension %d", dimension)
+
+    return StableClustering
+
+
 def search(question: str, passages: list[dict], top_k: int, workdir: Path, provider) -> dict:
     sources = validate_request(question, passages, top_k)
     bridge = ProviderBridge(provider, engine="raptor")
@@ -61,6 +87,7 @@ def search(question: str, passages: list[dict], top_k: int, workdir: Path, provi
     try:
         import tiktoken
         from raptor.cluster_tree_builder import ClusterTreeBuilder, ClusterTreeConfig
+        from raptor.cluster_utils import RAPTOR_Clustering
         from raptor.EmbeddingModels import BaseEmbeddingModel
         from raptor.SummarizationModels import BaseSummarizationModel
         from raptor.tree_retriever import TreeRetriever, TreeRetrieverConfig
@@ -98,11 +125,12 @@ def search(question: str, passages: list[dict], top_k: int, workdir: Path, provi
                 raise CapabilityError("invalid_model_output", "RAPTOR summary exceeds the configured token bound", 502)
             return result
 
+    clustering = _stable_clustering(RAPTOR_Clustering)
     builder = ClusterTreeBuilder(ClusterTreeConfig(
         # The upstream global UMAP chooses floor(sqrt(n-1)) neighbors, which
         # is invalid for n=4. A reduction dimension of 3 uses its own stop
         # rule for <=4 nodes and permits real clustering from 5 nodes onward.
-        tokenizer=tokenizer, num_layers=4, reduction_dimension=3,
+        tokenizer=tokenizer, num_layers=4, reduction_dimension=3, clustering_algorithm=clustering,
         summarization_length=128, summarization_model=Summary(),
         embedding_models={"trained": Embedding()}, cluster_embedding_model="trained",
         clustering_params={"tokenizer": tokenizer, "max_length_in_cluster": 3500},

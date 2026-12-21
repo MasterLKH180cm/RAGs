@@ -333,6 +333,9 @@ class RAGService(Ingestion, FederatedSearch):
         else:
             ranking = LocalRanking(self, tenant, question, leaves, limit, lookup, scope, options)
             scored = ranking.rank(mode, trace)
+            if mode == "hybrid" and self.settings.hybrid_rerank:
+                from rags.semantic_rank import rerank
+                scored = rerank(scored, lookup, question, self.admission.ranking_scorer(), trace, top_k)
         trace.insert(0, {"action": "retrieve", "mode": mode, "candidates": len(leaves), "encoder": self.provider.embedding_model})
         sparse_kind = "reciprocal_ts_rank_cd_rank" if self.store.is_postgres else "reciprocal_bm25_rank"
         score_kind = {"sparse": sparse_kind, "dense": "reciprocal_cosine_rank", "naive": "reciprocal_cosine_rank",

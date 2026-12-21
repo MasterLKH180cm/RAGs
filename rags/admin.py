@@ -4,6 +4,7 @@ The browser receives an opaque short-lived HttpOnly session and a CSRF nonce,
 never a reusable API key or OAuth access token. Sessions are process-local;
 each request revalidates the stored credential to honor OAuth2 revocation.
 """
+from string import Template
 from dataclasses import dataclass
 from datetime import UTC, datetime
 import hashlib
@@ -213,6 +214,7 @@ def _mount_session_routes(app, settings, authenticator, authenticate, require, s
     def get_session(request: Request):
         principal, session = require(request, "rags:read")
         return {"tenant": principal.tenant, "subject": principal.subject,
+                "platform_mode": settings.platform_mode,
                 "expires_at": datetime.fromtimestamp(session.expires, UTC).isoformat(),
                 "csrf": session.csrf, "permissions": sorted(principal.permissions)}
 
@@ -293,11 +295,15 @@ def _mount_knowledge_routes(app, require, settings, store, service):
         predicate = "tenant=? AND (lower(title) LIKE ? ESCAPE '!' OR lower(id) LIKE ? ESCAPE '!')"
         params = (principal.tenant, pattern, pattern)
         with store.connect() as conn:
-            count = conn.execute(f"SELECT count(*) AS n FROM documents WHERE {predicate}", params
+            count = conn.execute(Template(
+                "SELECT count(*) AS n FROM documents WHERE $predicate"
+            ).substitute(predicate=predicate), params
                                  ).fetchone()["n"]
             rows = conn.execute(
-                "SELECT id,title,source,revision,updated_at FROM documents "
-                f"WHERE {predicate} ORDER BY updated_at DESC,id LIMIT ? OFFSET ?",
+                Template(
+                    "SELECT id,title,source,revision,updated_at FROM documents WHERE $predicate ORDER BY updated_at "
+                    "DESC,id LIMIT ? OFFSET ?"
+                ).substitute(predicate=predicate),
                 (*params, limit, offset),
             ).fetchall()
         return {"items": [dict(item) for item in rows], "total": count,

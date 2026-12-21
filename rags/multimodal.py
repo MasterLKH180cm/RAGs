@@ -5,6 +5,7 @@ images into invented document text, and does not provide audio/video retrieval.
 """
 from __future__ import annotations
 
+from string import Template
 from datetime import datetime, timezone
 import hashlib
 import io
@@ -28,6 +29,7 @@ from rags.features import FeatureFlags
 from rags.registry import CapabilityError
 
 
+CLIP_CONTEXT_LENGTH = 77
 MAX_IMAGE_BYTES = 2_000_000
 MAX_IMAGE_PIXELS = 25_000_000
 MAX_TENANT_ASSETS = 10_000
@@ -146,7 +148,7 @@ class CLIPEncoder:
             "text_checkpoint": text_revision, "image_checkpoint": image_revision,
             "text_artifacts_sha256": text_digest, "image_artifacts_sha256": image_digest,
             "image_preprocessing": "validated single frame; EXIF transpose; RGB; CLIP preprocessing",
-            "text_token_limit": 77, "normalization": "l2", "primary_language": "en",
+            "text_token_limit": CLIP_CONTEXT_LENGTH, "normalization": "l2", "primary_language": "en",
         }
         fingerprint = hashlib.sha256(json.dumps(self.profile, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
         self.id = "clip-vit-b-32:" + fingerprint
@@ -156,8 +158,8 @@ class CLIPEncoder:
             count = len(self._counter.encode(query, add_special_tokens=True).ids)
         except Exception as exc:
             raise CapabilityError("invalid_query", "CLIP query could not be tokenized", 422) from exc
-        if count > 77:
-            raise CapabilityError("query_too_long", "CLIP queries must fit 77 tokens including special tokens", 422)
+        if count > CLIP_CONTEXT_LENGTH:
+            raise CapabilityError("query_too_long", f"CLIP queries must fit {CLIP_CONTEXT_LENGTH} tokens including special tokens", 422)
         try:
             return next(self._text.embed([query])).tolist()
         except Exception as exc:
@@ -229,18 +231,24 @@ class AssetStore:
     def get(self, tenant: str, asset_id: str, *, original: bool = False) -> dict | None:
         fields = _METADATA + (",original" if original else "")
         with self.connect() as connection:
-            row = connection.execute(f"SELECT {fields} FROM image_assets WHERE tenant=? AND id=?", (tenant, asset_id)).fetchone()
+            row = connection.execute(Template(
+                "SELECT $fields FROM image_assets WHERE tenant=? AND id=?"
+            ).substitute(fields=fields), (tenant, asset_id)).fetchone()
         return self.decode(row)
 
     def list(self, tenant: str, limit: int = 100, offset: int = 0) -> list[dict]:
         with self.connect() as connection:
-            rows = connection.execute(f"SELECT {_METADATA} FROM image_assets WHERE tenant=? ORDER BY updated_at DESC,id LIMIT ? OFFSET ?",
+            rows = connection.execute(Template(
+                "SELECT $_METADATA FROM image_assets WHERE tenant=? ORDER BY updated_at DESC,id LIMIT ? OFFSET ?"
+            ).substitute(_METADATA=_METADATA),
                                       (tenant, limit, offset)).fetchall()
         return [self.decode(row) for row in rows]
 
     def vectors(self, tenant: str) -> list[dict]:
         with self.connect() as connection:
-            rows = connection.execute(f"SELECT {_METADATA},vector FROM image_assets WHERE tenant=?", (tenant,)).fetchall()
+            rows = connection.execute(Template(
+                "SELECT $_METADATA,vector FROM image_assets WHERE tenant=?"
+            ).substitute(_METADATA=_METADATA), (tenant,)).fetchall()
         return [self.decode(row) for row in rows]
 
     def save(self, tenant: str, value: dict, expected_revision: str | None):
@@ -260,11 +268,10 @@ class AssetStore:
             created = current["created_at"] if current else value["updated_at"]
             placeholders = ["?::vector" if self.is_postgres and field == "vector" else "?" for field in ASSET_FIELDS]
             connection.execute(
-                "INSERT INTO image_assets(" + ",".join(ASSET_FIELDS) + ") VALUES (" + ",".join(placeholders) + ") "
-                "ON CONFLICT(tenant,id) DO UPDATE SET revision=excluded.revision,title=excluded.title,description=excluded.description,"
-                "filename=excluded.filename,media_type=excluded.media_type,width=excluded.width,height=excluded.height,"
-                "checksum=excluded.checksum,original=excluded.original,vector=excluded.vector,encoder_id=excluded.encoder_id,"
-                "dimensions=excluded.dimensions,encoder_profile=excluded.encoder_profile,updated_at=excluded.updated_at",
+                Template(
+                    "INSERT INTO image_assets($columns) VALUES ($values) ON CONFLICT(tenant,id) DO UPDATE SET "
+                    "revision=excluded.revision,title=excluded.title,description=excluded.description,filename=excluded.filename,media_type=excluded.media_type,width=excluded.width,height=excluded.height,checksum=excluded.checksum,original=excluded.original,vector=excluded.vector,encoder_id=excluded.encoder_id,dimensions=excluded.dimensions,encoder_profile=excluded.encoder_profile,updated_at=excluded.updated_at"
+                ).substitute(columns=','.join(ASSET_FIELDS), values=','.join(placeholders)),
                 (tenant, value["id"], value["revision"], value["title"], value["description"], value["filename"], value["media_type"],
                  value["width"], value["height"], value["checksum"], value["original"], vector,
                  value["encoder_id"], value["dimensions"], json.dumps(value["encoder_profile"], sort_keys=True), created, value["updated_at"]),
@@ -297,9 +304,10 @@ class AssetStore:
                 raise CapabilityError("asset_reindex_required", "Image assets use another encoder; reindex them before searching", 409)
             distance = postgres.cosine_distance("a.vector")
             rows = connection.execute(
-                "WITH query AS (SELECT ?::vector AS embedding) "
-                f"SELECT {_METADATA},{distance} AS distance FROM image_assets a CROSS JOIN query q "
-                "WHERE a.tenant=? ORDER BY distance,a.id LIMIT ?", (literal, tenant, top_k),
+                Template(
+                    "WITH query AS (SELECT ?::vector AS embedding) SELECT $_METADATA,$distance AS distance FROM "
+                    "image_assets a CROSS JOIN query q WHERE a.tenant=? ORDER BY distance,a.id LIMIT ?"
+                ).substitute(_METADATA=_METADATA, distance=distance), (literal, tenant, top_k),
             ).fetchall()
         result = []
         for row in rows:
@@ -349,7 +357,7 @@ class MultimodalService:
                 "original_images_stored": True, "audio_video": False,
                 "original_images_enabled": self.features.enabled("original_images"),
                 "max_image_bytes": MAX_IMAGE_BYTES, "max_image_pixels": MAX_IMAGE_PIXELS,
-                "text_token_limit": 77, "primary_language": "en"}
+                "text_token_limit": CLIP_CONTEXT_LENGTH, "primary_language": "en"}
 
     def ingest(self, tenant: str, raw: bytes, *, filename: str = "image", title: str | None = None,
                description: str = "", asset_id: str | None = None, expected_revision: str | None = None,
