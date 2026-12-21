@@ -90,7 +90,7 @@ class AnswerabilityScorer:
                                   local_files_only=not allow_download))
             artifacts = {name: _file_digest(self.directory / name) for name in sorted(ARTIFACT_NAMES)
                          if (self.directory / name).is_file()}
-            if not REQUIRED_ARTIFACTS <= artifacts.keys():
+            if not artifacts.keys() >= REQUIRED_ARTIFACTS:
                 raise ValueError("Incomplete pinned checkpoint")
             index = json.loads((self.directory / "model.safetensors.index.json").read_text())
             if set(index["weight_map"].values()) != WEIGHTS:

@@ -33,3 +33,24 @@ def test_refusal_and_invalid_content_never_reach_judge():
     assert asyncio.run(faithfulness("test", {"supported": False}, judge=None)) is None
     with pytest.raises(ValueError):
         asyncio.run(faithfulness("test", {"supported": True, "citations": [], "answer": "claim"}, judge=None))
+
+
+def test_judge_errors_and_abstention_are_never_counted_as_correct(monkeypatch):
+    import asyncio
+    from scripts import evaluate_faithfulness as evaluation
+
+    async def judge(question, result, **kwargs):
+        if not result["supported"]:
+            return None
+        if "depot" in question:
+            raise TimeoutError("private context")
+        return float(result["answer"] == result["citations"][0]["text"])
+
+    monkeypatch.setattr(evaluation, "faithfulness", judge)
+    report = asyncio.run(evaluation.audit(None))
+    assert report["scored"] == report["correct"] == 4
+    assert report["expected_abstention"]
+    assert report["rows"][1]["unsupported_claim_fraction"] == 1
+    assert report["rows"][2]["status"] == "TimeoutError"
+    assert report["rows"][2]["unsupported_claim_fraction"] is None
+    assert "private context" not in str(report)

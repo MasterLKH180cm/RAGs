@@ -197,7 +197,7 @@ def group_sources(sources: dict[str, str]) -> dict[str, list[str]]:
         groups.setdefault(content, []).append(identifier)
     for identifiers in groups.values():
         identifiers.sort()
-    hashes = [hashlib.md5(content.encode()).hexdigest() for content in groups]
+    hashes = [hashlib.md5(content.encode(), usedforsecurity=False).hexdigest() for content in groups]
     if len(set(hashes)) != len(groups):
         raise CapabilityError("invalid_research_input", "HippoRAG source hash collision", 422)
     return groups

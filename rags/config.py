@@ -188,76 +188,12 @@ class Settings:
     @classmethod
     def from_env(cls) -> "Settings":
         env = os.getenv("RAGS_ENV", "production").lower()
-        try:
-            keys = json.loads(os.getenv("RAGS_KEYS_JSON") or "{}")
-        except json.JSONDecodeError as exc:
-            raise ValueError("RAGS_KEYS_JSON must be a JSON token-to-tenant mapping") from exc
-        if not isinstance(keys, dict) or any(
-            not isinstance(k, str) or not k or not isinstance(v, str) or not TENANT.fullmatch(v)
-            for k, v in keys.items()
-        ):
-            raise ValueError("RAGS_KEYS_JSON must map non-empty API keys to bounded tenant identifiers")
-        def flag(name: str, default: bool = False) -> bool:
-            raw = os.getenv(name, "true" if default else "false").lower()
-            if raw not in {"true", "false"}:
-                raise ValueError(f"{name} must be true or false")
-            return raw == "true"
-
         admin_enabled = flag("RAGS_ADMIN_ENABLED")
         admin_dev_http = flag("RAGS_ADMIN_DEV_HTTP")
         if admin_enabled and admin_dev_http and env not in {"development", "test"}:
             raise ValueError("Insecure admin HTTP is only permitted in development/test")
-        otel_enabled = flag("RAGS_OTEL_ENABLED")
-        otel_allow_insecure = flag("RAGS_OTEL_ALLOW_INSECURE")
-        otel_endpoint = os.getenv("RAGS_OTEL_ENDPOINT", "").strip().rstrip("/")
-        otel_service_name = os.getenv("RAGS_OTEL_SERVICE_NAME", "rags-platform")
-        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}", otel_service_name):
-            raise ValueError("Invalid OTLP service name")
-        if otel_enabled:
-            parsed_otel = urlparse(otel_endpoint)
-            if (not parsed_otel.hostname or parsed_otel.scheme not in {"https", "http"}
-                    or parsed_otel.username or parsed_otel.password
-                    or parsed_otel.query or parsed_otel.fragment
-                    or (parsed_otel.scheme == "http" and not otel_allow_insecure)):
-                raise ValueError("OTLP endpoint requires clean HTTPS or explicit insecure HTTP")
-        auth_mode = os.getenv("RAGS_AUTH_MODE", "api_key").lower()
-        if auth_mode not in {"api_key", "oauth2_introspection"}:
-            raise ValueError("RAGS_AUTH_MODE must be api_key or oauth2_introspection")
-        key_roles = {}
-        roles_json = os.getenv("RAGS_KEY_ROLES_JSON", "")
-        if roles_json:
-            try:
-                parsed_roles = json.loads(roles_json)
-            except json.JSONDecodeError as exc:
-                raise ValueError("RAGS_KEY_ROLES_JSON must be a JSON role mapping") from exc
-            if (not isinstance(parsed_roles, dict) or set(parsed_roles) != set(keys)
-                    or any(not isinstance(v, list) or not v or len(v) > len(ROLES)
-                           or any(not isinstance(role, str) or role not in ROLES for role in v)
-                           or len(set(v)) != len(v) for v in parsed_roles.values())):
-                raise ValueError("RAGS_KEY_ROLES_JSON must cover all configured keys with known roles")
-            key_roles = {key: tuple(roles) for key, roles in parsed_roles.items()}
-        oauth2 = None
-        if auth_mode == "api_key":
-            if env in {"development", "test"} and not keys:
-                keys = {os.getenv("RAGS_API_KEY", "local-development-key"): "local"}
-            if not keys:
-                raise ValueError("Configure RAGS_KEYS_JSON before starting in production")
-            if env == "production" and any(len(key) < 24 for key in keys):
-                raise ValueError("Production API keys must have at least 24 characters")
-        else:
-            if keys or roles_json:
-                raise ValueError("OAuth2 mode cannot use static API keys or key roles")
-            oauth2 = OAuth2Config(
-                introspection_url=os.getenv("RAGS_OAUTH2_INTROSPECTION_URL", ""),
-                issuer=os.getenv("RAGS_OAUTH2_ISSUER", ""),
-                audience=os.getenv("RAGS_OAUTH2_AUDIENCE", ""),
-                client_id=os.getenv("RAGS_OAUTH2_CLIENT_ID", ""),
-                client_secret=secret("RAGS_OAUTH2_CLIENT_SECRET"),
-                tenant_claim=os.getenv("RAGS_OAUTH2_TENANT_CLAIM", "tenant_id"),
-                timeout_seconds=float(os.getenv("RAGS_OAUTH2_TIMEOUT_SECONDS", "3")),
-            )
-        if admin_enabled and env == "production" and auth_mode == "api_key" and not roles_json:
-            raise ValueError("Production admin dashboard requires explicit RAGS_KEY_ROLES_JSON")
+        keys, auth_mode, key_roles, oauth2 = _load_access(env, admin_enabled)
+        otel_enabled, otel_allow_insecure, otel_endpoint, otel_service_name = _telemetry_settings()
         embedding_provider = os.getenv("RAGS_EMBEDDING_PROVIDER", "local").lower()
         model_provider = os.getenv("RAGS_MODEL_PROVIDER", "extractive").lower()
         if embedding_provider not in {"local", "openai", "fastembed", "router", "sentence_transformers", "ollama"}:
@@ -293,15 +229,6 @@ class Settings:
         effort = effort_from_env(os.getenv("RAGS_REASONING_EFFORT"))
         selected_profile.parameters(max_output_tokens=1, effort=effort)
         features = FeatureFlags.from_env()
-        def object_env(name: str, fallback: str) -> dict:
-            try:
-                value = json.loads(os.getenv(name) or fallback)
-            except json.JSONDecodeError as exc:
-                raise ValueError(f"{name} must be a JSON object") from exc
-            if not isinstance(value, dict):
-                raise ValueError(f"{name} must be a JSON object")
-            return value
-
         tokenizer = object_env("RAGS_TOKENIZER_JSON", '{"backend":"unicode"}')
         generation_default = (json.dumps({"backend": "utf8_bytes"})
                               if selected_profile.protocol == "tinker" else
@@ -315,23 +242,7 @@ class Settings:
             ChunkConfig(**chunking)
         except TypeError as exc:
             raise ValueError("Unknown tokenizer or chunking configuration field") from exc
-        sources = object_env("RAGS_SOURCES_JSON", "{}")
-        if len(sources) > 8:
-            raise ValueError("Configure at most eight federated sources")
-        for source_id, source in sources.items():
-            if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]{0,59}", source_id) or not isinstance(source, dict):
-                raise ValueError("Federation requires named source objects")
-            parsed = urlparse(source.get("url", ""))
-            if parsed.scheme not in {"http", "https"} or not parsed.netloc or parsed.username or parsed.password:
-                raise ValueError("Federated source requires an operator-configured HTTP(S) URL")
-            tokens = source.get("tenant_keys", {})
-            if not isinstance(tokens, dict) or not tokens or any(
-                not isinstance(t, str) or not t or not isinstance(k, str) or not k
-                for t, k in tokens.items()
-            ):
-                raise ValueError("Federated sources require tenant_keys mappings")
-            if len(set(tokens.values())) != len(tokens):
-                raise ValueError("Federated sources cannot share credentials between tenants")
+        sources = _load_sources()
         context_budget = int(os.getenv("RAGS_CONTEXT_BUDGET", "16000"))
         output_budget = int(os.getenv("RAGS_OUTPUT_BUDGET", "1024"))
         envelope_budget = int(os.getenv("RAGS_ENVELOPE_BUDGET", "256"))
@@ -411,3 +322,109 @@ class Settings:
             embedding_tokenizer_config=object_env("RAGS_EMBEDDING_TOKENIZER_JSON", "{}") if os.getenv("RAGS_EMBEDDING_TOKENIZER_JSON") else None,
             embedding_max_tokens=int(os.environ["RAGS_EMBEDDING_MAX_TOKENS"]) if os.getenv("RAGS_EMBEDDING_MAX_TOKENS") else None,
         )
+
+
+def flag(name: str, default: bool = False) -> bool:
+    raw = os.getenv(name, "true" if default else "false").lower()
+    if raw not in {"true", "false"}:
+        raise ValueError(f"{name} must be true or false")
+    return raw == "true"
+
+
+def object_env(name: str, fallback: str) -> dict:
+    try:
+        value = json.loads(os.getenv(name) or fallback)
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"{name} must be a JSON object") from exc
+    if not isinstance(value, dict):
+        raise ValueError(f"{name} must be a JSON object")
+    return value
+
+
+def _load_access(env: str, admin_enabled: bool):
+    try:
+        keys = json.loads(os.getenv("RAGS_KEYS_JSON") or "{}")
+    except json.JSONDecodeError as exc:
+        raise ValueError("RAGS_KEYS_JSON must be a JSON token-to-tenant mapping") from exc
+    if not isinstance(keys, dict) or any(
+        not isinstance(k, str) or not k or not isinstance(v, str) or not TENANT.fullmatch(v)
+        for k, v in keys.items()
+    ):
+        raise ValueError("RAGS_KEYS_JSON must map non-empty API keys to bounded tenant identifiers")
+    auth_mode = os.getenv("RAGS_AUTH_MODE", "api_key").lower()
+    if auth_mode not in {"api_key", "oauth2_introspection"}:
+        raise ValueError("RAGS_AUTH_MODE must be api_key or oauth2_introspection")
+    key_roles = {}
+    roles_json = os.getenv("RAGS_KEY_ROLES_JSON", "")
+    if roles_json:
+        try:
+            parsed_roles = json.loads(roles_json)
+        except json.JSONDecodeError as exc:
+            raise ValueError("RAGS_KEY_ROLES_JSON must be a JSON role mapping") from exc
+        if (not isinstance(parsed_roles, dict) or set(parsed_roles) != set(keys)
+                or any(not isinstance(v, list) or not v or len(v) > len(ROLES)
+                       or any(not isinstance(role, str) or role not in ROLES for role in v)
+                       or len(set(v)) != len(v) for v in parsed_roles.values())):
+            raise ValueError("RAGS_KEY_ROLES_JSON must cover all configured keys with known roles")
+        key_roles = {key: tuple(roles) for key, roles in parsed_roles.items()}
+    oauth2 = None
+    if auth_mode == "api_key":
+        if env in {"development", "test"} and not keys:
+            keys = {os.getenv("RAGS_API_KEY", "local-development-key"): "local"}
+        if not keys:
+            raise ValueError("Configure RAGS_KEYS_JSON before starting in production")
+        if env == "production" and any(len(key) < 24 for key in keys):
+            raise ValueError("Production API keys must have at least 24 characters")
+    else:
+        if keys or roles_json:
+            raise ValueError("OAuth2 mode cannot use static API keys or key roles")
+        oauth2 = OAuth2Config(
+            introspection_url=os.getenv("RAGS_OAUTH2_INTROSPECTION_URL", ""),
+            issuer=os.getenv("RAGS_OAUTH2_ISSUER", ""),
+            audience=os.getenv("RAGS_OAUTH2_AUDIENCE", ""),
+            client_id=os.getenv("RAGS_OAUTH2_CLIENT_ID", ""),
+            client_secret=secret("RAGS_OAUTH2_CLIENT_SECRET"),
+            tenant_claim=os.getenv("RAGS_OAUTH2_TENANT_CLAIM", "tenant_id"),
+            timeout_seconds=float(os.getenv("RAGS_OAUTH2_TIMEOUT_SECONDS", "3")),
+        )
+    if admin_enabled and env == "production" and auth_mode == "api_key" and not roles_json:
+        raise ValueError("Production admin dashboard requires explicit RAGS_KEY_ROLES_JSON")
+    return keys, auth_mode, key_roles, oauth2
+
+
+def _load_sources() -> dict:
+    sources = object_env("RAGS_SOURCES_JSON", "{}")
+    if len(sources) > 8:
+        raise ValueError("Configure at most eight federated sources")
+    for source_id, source in sources.items():
+        if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]{0,59}", source_id) or not isinstance(source, dict):
+            raise ValueError("Federation requires named source objects")
+        parsed = urlparse(source.get("url", ""))
+        if parsed.scheme not in {"http", "https"} or not parsed.netloc or parsed.username or parsed.password:
+            raise ValueError("Federated source requires an operator-configured HTTP(S) URL")
+        tokens = source.get("tenant_keys", {})
+        if not isinstance(tokens, dict) or not tokens or any(
+            not isinstance(t, str) or not t or not isinstance(k, str) or not k
+            for t, k in tokens.items()
+        ):
+            raise ValueError("Federated sources require tenant_keys mappings")
+        if len(set(tokens.values())) != len(tokens):
+            raise ValueError("Federated sources cannot share credentials between tenants")
+    return sources
+
+
+def _telemetry_settings():
+    otel_enabled = flag("RAGS_OTEL_ENABLED")
+    otel_allow_insecure = flag("RAGS_OTEL_ALLOW_INSECURE")
+    otel_endpoint = os.getenv("RAGS_OTEL_ENDPOINT", "").strip().rstrip("/")
+    otel_service_name = os.getenv("RAGS_OTEL_SERVICE_NAME", "rags-platform")
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}", otel_service_name):
+        raise ValueError("Invalid OTLP service name")
+    if otel_enabled:
+        parsed_otel = urlparse(otel_endpoint)
+        if (not parsed_otel.hostname or parsed_otel.scheme not in {"https", "http"}
+                or parsed_otel.username or parsed_otel.password
+                or parsed_otel.query or parsed_otel.fragment
+                or (parsed_otel.scheme == "http" and not otel_allow_insecure)):
+            raise ValueError("OTLP endpoint requires clean HTTPS or explicit insecure HTTP")
+    return otel_enabled, otel_allow_insecure, otel_endpoint, otel_service_name

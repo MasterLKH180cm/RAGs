@@ -18,6 +18,7 @@ import time
 import httpx
 
 from rags import provider_transport
+from rags.quality_contracts import parse_parent, span_kind
 
 
 BUCKETS_MS = (5, 10, 25, 50, 100, 250, 500, 1000, 2500)
@@ -57,19 +58,6 @@ def _attribute(key: str, value) -> dict:
     else:
         encoded = {"stringValue": str(value)}
     return {"key": key, "value": encoded}
-
-
-def parse_parent(value: str | None) -> tuple[str, str, bool] | None:
-    """Accept version 00 with nonzero IDs. Never retain an unparsed header."""
-    if not value or len(value) != 55:
-        return None
-    match = re.fullmatch(r"00-([0-9a-f]{32})-([0-9a-f]{16})-([0-9a-f]{2})", value)
-    if not match:
-        return None
-    trace_id, span_id, flags = match.groups()
-    if not int(trace_id, 16) or not int(span_id, 16):
-        return None
-    return trace_id, span_id, bool(int(flags, 16) & 1)
 
 
 @dataclass(frozen=True)
@@ -191,8 +179,7 @@ class Monitor:
                 "spanId": secrets.token_hex(8), "flags": 1,
                 "name": item.method + " " + item.route, "kind": 2,
                 "startTimeUnixNano": str(item.start_ns), "endTimeUnixNano": str(item.end_ns),
-                "attributes": [_attribute("openinference.span.kind", "RETRIEVER" if item.route == "/query"
-                                          else "CHAIN"),
+                "attributes": [_attribute("openinference.span.kind", span_kind(item.route)),
                                _attribute("http.request.method", item.method),
                                _attribute("http.route", item.route),
                                _attribute("http.response.status_code", item.status)],

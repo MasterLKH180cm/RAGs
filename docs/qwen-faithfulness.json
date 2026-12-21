@@ -1,0 +1,58 @@
+{
+  "model": "qwen/Qwen3-1.7B",
+  "synthetic": true,
+  "rows": [
+    {
+      "expected_support": true,
+      "faithfulness": 1.0,
+      "unsupported_claim_fraction": 0.0,
+      "status": "scored",
+      "seconds": 101.492
+    },
+    {
+      "expected_support": false,
+      "faithfulness": 0.0,
+      "unsupported_claim_fraction": 1.0,
+      "status": "scored",
+      "seconds": 63.599
+    },
+    {
+      "expected_support": true,
+      "faithfulness": 1.0,
+      "unsupported_claim_fraction": 0.0,
+      "status": "scored",
+      "seconds": 33.25
+    },
+    {
+      "expected_support": false,
+      "faithfulness": 0.0,
+      "unsupported_claim_fraction": 1.0,
+      "status": "scored",
+      "seconds": 25.852
+    },
+    {
+      "expected_support": true,
+      "faithfulness": 1.0,
+      "unsupported_claim_fraction": 0.0,
+      "status": "scored",
+      "seconds": 59.118
+    },
+    {
+      "expected_support": false,
+      "faithfulness": 0.0,
+      "unsupported_claim_fraction": 1.0,
+      "status": "scored",
+      "seconds": 56.263
+    },
+    {
+      "expected_support": null,
+      "faithfulness": null,
+      "unsupported_claim_fraction": null,
+      "status": "abstained",
+      "seconds": 0.0
+    }
+  ],
+  "scored": 6,
+  "correct": 6,
+  "expected_abstention": true
+}

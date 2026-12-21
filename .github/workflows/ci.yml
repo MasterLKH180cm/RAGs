@@ -20,6 +20,27 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  research-security:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version-file: .python-version
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version: "0.13.9"
+      - run: uv sync --locked --extra dev
+      - name: Check all six research locks against current OSV package advisories
+        run: .venv/bin/python scripts/audit_research_locks.py --output reports/testing/research-osv.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: research-osv
+          path: reports/testing/research-osv.json
+          if-no-files-found: error
+
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -71,8 +92,6 @@ jobs:
           ruff check rags --select B,RUF021
           node --check rags/admin_static/app.js
           node scripts/test_admin_ui.mjs
-      - name: Check all six research locks against current OSV package advisories
-        run: python scripts/audit_research_locks.py --output reports/testing/research-osv.json
       - name: Labelled retrieval evaluation
         run: python -m rags.evaluate --dataset examples/eval_v02.json --k 3 --generate > evaluation-v02.json
       - name: Unit contracts with explicit inventory
@@ -575,8 +594,11 @@ jobs:
           path: reports/ci-admission-runtime.json
 
   full-admission-benchmark:
-    name: Manual full frozen admission benchmark with enforced quality
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.full_admission_benchmark }}
+    name: Full frozen admission benchmark with enforced quality
+    if: >-
+      (github.event_name == 'workflow_dispatch' && inputs.full_admission_benchmark) ||
+      (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository &&
+       contains(github.event.pull_request.body, '[full-admission]'))
     runs-on: ubuntu-latest
     timeout-minutes: 360
     env:

@@ -52,7 +52,7 @@ def test_sqlite_dense_ranks_extreme_finite_vectors_by_direction(system, monkeypa
     monkeypatch.setattr(service.provider, "query_embedding", lambda text: [scale, 0.0] if "aligned" in text else [0.0, scale])
     # The lower source ID is deliberately orthogonal: zero/NaN scores must not
     # reduce the ranking to insertion order or the stable identifier tie-break.
-    monkeypatch.setattr(retrieval_module, "_identifier", lambda *parts: parts[1] + "-" + parts[-1])
+    monkeypatch.setattr("rags.ingestion._identifier", lambda *parts: parts[1] + "-" + parts[-1])
     ingest(client, document_id="a-orthogonal", title="Orthogonal", text="orthogonal evidence")
     ingest(client, document_id="z-aligned", title="Aligned", text="aligned evidence")
     result = query(client, question="aligned", mode="dense", top_k=2)

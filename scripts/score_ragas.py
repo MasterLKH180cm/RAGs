@@ -19,7 +19,7 @@ def ids(values):
     return list(dict.fromkeys(values))
 
 
-async def faithfulness(question: str, result: dict, *, judge) -> float | None:
+async def faithfulness(question: str, result: dict, *, judge, timeout_seconds: float = 60) -> float | None:
     """Explicit judge for a reviewed /query result. Refusals never reach the judge."""
     if result.get("supported") is not True or result.get("outcome") == "insufficient_evidence":
         return None
@@ -31,7 +31,7 @@ async def faithfulness(question: str, result: dict, *, judge) -> float | None:
         raise ValueError("Expected a bounded question, answer and evidence")
     os.environ["RAGAS_DO_NOT_TRACK"] = "true"
     from ragas.metrics.collections import Faithfulness
-    async with asyncio.timeout(60):
+    async with asyncio.timeout(timeout_seconds):
         value = (await Faithfulness(llm=judge).ascore(
             user_input=question, response=answer, retrieved_contexts=contexts)).value
     if not math.isfinite(value) or not 0 <= value <= 1:
