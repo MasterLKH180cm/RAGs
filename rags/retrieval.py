@@ -212,7 +212,8 @@ class RAGService(Ingestion):
 
     def _hybrid(self, tenant: str, question: str, candidates: list[dict], limit: int) -> list[tuple[str, float]]:
         self.settings.features.require("strategy.hybrid")
-        return rrf([self._sparse(tenant, question, candidates, limit), self._dense(tenant, question, candidates, limit)], limit)
+        rankings = [self._sparse(tenant, question, candidates, limit), self._dense(tenant, question, candidates, limit)]
+        return rrf(rankings, limit, chunks={c["id"]: c for c in candidates})
 
     def _selected(self, scored: list[tuple[str, float]], lookup: dict, top_k: int) -> list[dict]:
         return [dict(lookup[key], score=round(score, 8)) for key, score in scored[:top_k] if key in lookup]
@@ -351,7 +352,7 @@ class RAGService(Ingestion):
             if len(generated) < 2:
                 raise CapabilityError("invalid_model_output", "Fusion requires at least two distinct generated queries", 502)
             rankings = [[key for key, _ in self._hybrid(tenant, q, leaves, limit)] for q in generated]
-            scored = rrf(rankings, limit)
+            scored = rrf(rankings, limit, chunks=lookup)
             trace.append({"action": "query_fusion", "queries": generated})
         elif mode == "hyde":
             hypothetical = _queries(self.provider.json_task('Generate1–3 hypothetical answer documents for retrieval only. Return {"documents":["..."]}.', {"question": question}).get("documents"), 3)
@@ -413,7 +414,7 @@ class RAGService(Ingestion):
         elif mode == "temporal":
             at = datetime.fromisoformat(timestamp(options.get("as_of")))
             scored = self._hybrid(tenant, question, leaves, limit)
-            scored = sorted(((key, score + 0.01 / (1 + max(0, (at - datetime.fromisoformat(lookup[key]["valid_from"])).total_seconds()) / 86400)) for key, score in scored), key=lambda pair: (-pair[1], pair[0]))
+            scored = sorted(((key, score + 0.01 / (1 + max(0, (at - datetime.fromisoformat(lookup[key]["valid_from"])).total_seconds()) / 86400)) for key, score in scored), key=lambda pair: -pair[1])
             trace.append({"action": "temporal_query", "as_of": at.isoformat(), "versions": sorted({c["revision"] for c in leaves}), "recency_half_life_days": 1})
         elif mode == "caption":
             indexed = [c for c in leaves if c["metadata"].get("kind") == "image"]
@@ -472,7 +473,7 @@ class RAGService(Ingestion):
                 break
             seen_queries.add(query)
             rankings.append([key for key, _ in self._hybrid(tenant, query, leaves, limit)])
-            selected = self._selected(rrf(rankings, limit), lookup, top_k)
+            selected = self._selected(rrf(rankings, limit, chunks=lookup), lookup, top_k)
             packed = self._evidence(question, selected, as_of)
             allowed = set(packed.included_ids)
             data = {"question": question, "evidence": (json.loads("[" + packed.context + "]")

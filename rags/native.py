@@ -19,12 +19,21 @@ def cosine(left: list[float], right: list[float]) -> float:
     return max(-1.0, min(1.0, math.fsum(x*y for x, y in zip(left, right, strict=True)) / norm))
 
 
-def rrf(rankings: list[list[str]], limit: int) -> list[tuple[str, float]]:
+def rrf(rankings: list[list[str]], limit: int, *, chunks: dict[str, dict] | None = None) -> list[tuple[str, float]]:
     scores: dict[str, float] = {}
     for ranking in rankings:
         for rank, identifier in enumerate(dict.fromkeys(ranking)):
             scores[identifier] = scores.get(identifier, 0.0) + 1 / (61 + rank)
-    return sorted(scores.items(), key=lambda pair: (-pair[1], pair[0]))[:limit]
+
+    def order(pair):
+        identifier, score = pair
+        if chunks is None:
+            return -score, identifier
+        # A revision-specific ID can change on each independent index build.
+        chunk = chunks[identifier]
+        return -score, chunk["document_id"], chunk["ordinal"], identifier
+
+    return sorted(scores.items(), key=order)[:limit]
 
 
 def cluster_vectors(nodes: list[dict], group_size: int = 4) -> list[list[dict]]:

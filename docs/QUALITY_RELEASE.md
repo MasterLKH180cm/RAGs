@@ -110,3 +110,22 @@ at 67 (128), and `_validated_comparison_report` at 24 (97). Indexing
 and strategy dispatch still warrant further decomposition.
 The measurements describe individual functions. They do not imply a
 corresponding reduction in total program complexity.
+
+## Repeatable evidence at a fused-score cutoff
+
+When reciprocal rank fusion ties at a local evidence cutoff, use logical
+document ID and chunk ordinal before the revision-specific chunk ID. Apply
+this order before truncation and preserve it on equal temporal scores.
+Independent index builds must select the same text in both generation
+modes given identical component rankings. Standalone ID-only fusion and
+remote source identifiers keep their existing ordering. The admission
+threshold, evaluation labels and model configuration remain frozen.
+
+The initial [full CI replay](https://github.com/MasterLKH180cm/RAGs/actions/runs/50805220287/job/156789138254)
+passed 18/21 correctness checks and 6/11 quality checks. The three consistency
+failures all involved the same tied cutoff. In 24 independent local builds
+the two different third passages appeared 14 and 10 times. All 24 builds
+agreed after the correction. A regression test reverses opaque ID order
+and compares exact input text. Normal CI also runs the pinned CPU model on
+the affected case in all three modes with generation off and on, comparing
+admission scores and decisions. This check makes no quality claim.

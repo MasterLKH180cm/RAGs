@@ -567,6 +567,7 @@ jobs:
           lines = ["## Actual pinned admission runtime", "",
                    "Runtime contract status: **" + report["status"] + "**",
                    "Calibration contract cases scored in this run: " + str(len(report["cases"])),
+                   "Fresh tied-cutoff regression scores (both generation modes): " + json.dumps(report["generation_consistency"]["scores"]),
                    "Frozen profile: " + report["profile_id"],
                    "Public-prefix/full-forward and concurrent comparisons: " + json.dumps(report["public_prefix_check"]), "",
                    "## Recorded full quality evidence", "",
@@ -586,6 +587,7 @@ jobs:
           if not quality["passed"]:
               print("::warning::Recorded frozen-profile quality targets failed; the profile remains unapproved and disabled by default.")
           assert report["status"] == "passed" and len(report["cases"]) == 2
+          assert report["generation_consistency"]["checks"]["passed"]
           PY
       - uses: actions/upload-artifact@v4
         if: always()

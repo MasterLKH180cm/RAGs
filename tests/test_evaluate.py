@@ -348,3 +348,30 @@ def test_temporal_query_evaluation_checks_reported_validity_and_requested_instan
                        "relevant_document_ids": ["policy"]}]}
     report = run(data, ["temporal"], k=1, generate=True)["temporal"]
     assert report["citation_records_checked"] == 1 and report["valid_citation_records"] == int(mutation == "none")
+
+
+@pytest.mark.integration
+def test_generation_modes_score_identical_passages_after_revision_ids_change(monkeypatch):
+    from itertools import count
+
+    from rags.admission import EvidenceAdmission
+
+    monkeypatch.setenv("RAGS_ENV", "test")
+    data = json.loads((Path(__file__).resolve().parents[1] / "examples" / "eval_v02.json").read_text())
+    data["cases"] = [case for case in data["cases"] if case["id"] == "multi_hop-04"]
+    modes = ["hybrid", "structured", "temporal"]
+    passages = []
+
+    class Capture(EvidenceAdmission):
+        def assess(self, question, chunks, **kwargs):
+            passages.append([chunk["content"] for chunk in chunks])
+            return super().assess(question, chunks, **kwargs)
+
+    for generate, identifiers in [(False, count()), (True, count(10000, -1))]:
+        # Reverse every opaque ID ordering, without changing any candidate text.
+        monkeypatch.setattr("rags.ingestion._identifier", lambda *_, ids=identifiers: f"{next(ids):032x}")
+        reports = run(data, modes, k=3, generate=generate, admission=Capture())
+        assert all(report["status"] == "available" for report in reports.values())
+    assert len(passages) == 2 * len(modes)
+    assert all(len(items) == 3 for items in passages)
+    assert passages[:len(modes)] == passages[len(modes):]

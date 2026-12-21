@@ -12,6 +12,7 @@ import time
 
 from rags.admission import EvidenceAdmission, canonical_digest, load_profile
 from rags.admission_eval import measurement_report, read_dataset, write_new
+from rags.evaluate import run
 from rags.verify_admission import correctness_gates, exit_status, quality_gates, summarize_gates
 
 
@@ -128,6 +129,29 @@ def verify_public_prefill(scorer, threshold):
             "full_forward_decisions_equal": True, "concurrent_replays_identical": True}
 
 
+def verify_generation_consistency(admission: EvidenceAdmission) -> dict:
+    """Rebuild the index independently for each generation setting at a tied cutoff."""
+    data = json.loads((ROOT / REGRESSION).read_text())
+    data["cases"] = [case for case in data["cases"] if case["id"] == "multi_hop-04"]
+    require(len(data["cases"]) == 1, "Expected one tied-cutoff regression case")
+    modes = ["hybrid", "structured", "temporal"]
+    reports = {
+        f"generate_{str(generate).lower()}": run(data, modes, k=3, generate=generate, admission=admission)
+        for generate in (False, True)
+    }
+    checks = summarize_gates(correctness_gates(reports))
+    require(checks["passed"], f"Generation regression failed: {checks['failures']}")
+    scores = {}
+    for mode in modes:
+        pair = [report[mode]["measurements"] for report in reports.values()]
+        require(all(len(items) == 1 for items in pair), f"Missing {mode} measurement")
+        first, second = (items[0]["admission"] for items in pair)
+        require(first["candidate_count"] == 3 and first["score"] is not None and first == second,
+                f"Admission changed across {mode} index builds")
+        scores[mode] = first["score"]
+    return {"case_id": data["cases"][0]["id"], "scores": scores, "checks": checks}
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cache-dir")
@@ -175,13 +199,15 @@ def main() -> None:
     result = {"schema_version": "admission-runtime-verification-v1", "status": "passed",
               "measured_at": datetime.now(timezone.utc).isoformat(), "profile_id": profile["profile_id"],
               "cases": results,
-              "scope": "Two preselected calibration contract cases with actual pinned inference; no new held-out quality measurement or promotion",
+              "scope": "Two calibration cases and a tied-cutoff regression with actual pinned inference; no new held-out quality measurement or promotion",
+              "generation_consistency": verify_generation_consistency(admission),
               "recorded_quality": recorded, "historical_baseline": historical}
     if scorer.task.source_first:
         result["public_prefix_check"] = verify_public_prefill(scorer, profile["threshold"])
     result["elapsed_seconds"] = round(time.perf_counter() - started, 3)
     write_new(args.report, result)
     print(json.dumps({"status": result["status"], "profile_id": result["profile_id"], "cases": results,
+                      "generation_consistency": result["generation_consistency"]["scores"],
                       "scope": result["scope"], "recorded_quality_passed": recorded["quality"]["passed"],
                       "recorded_promotion_status": recorded["promotion_status"]}, indent=2))
 
