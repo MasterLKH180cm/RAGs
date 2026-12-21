@@ -8,7 +8,7 @@ from typing import Any
 
 import regex
 
-from rags.collection_models import canonical_metadata, valid_text
+from rags.collections.models import canonical_metadata, valid_text
 from rags.native import equal_value
 from rags.registry import CapabilityError
 

@@ -31,6 +31,8 @@ jobs:
       - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
         with:
           version: "0.13.9"
+      - name: Audit all locked core packages without exclusions
+        run: uv audit --locked
       - run: uv sync --locked --extra dev
       - name: Check all six research locks against current OSV package advisories
         run: .venv/bin/python scripts/audit_research_locks.py --output reports/testing/research-osv.json
@@ -90,7 +92,7 @@ jobs:
         run: |
           ruff check rags tests scripts conftest.py --select E4,E7,E9,F
           ruff check rags --select B,RUF021
-          node --check rags/admin_static/app.js
+          for file in frontend/js/*.js; do node --check "$file"; done
           node scripts/test_admin_ui.mjs
       - name: Labelled retrieval evaluation
         run: python -m rags.evaluate --dataset examples/eval_v02.json --k 3 --generate > evaluation-v02.json
@@ -168,17 +170,19 @@ jobs:
           from importlib import resources
           from pathlib import Path
           import sys
-          root = resources.files("rags").joinpath("admin_static")
+          root = resources.files("rags").joinpath("frontend")
           assert Path(str(root)).resolve().is_relative_to(Path(sys.prefix).resolve())
-          for name in ("index.html", "style.css", "app.js"):
+          from rags.web_assets import javascript
+          assert len(javascript()) > 1000
+          for name in ("index.html", "style.css"):
               assert len(root.joinpath(name).read_bytes()) > 1000
           package = resources.files("rags")
           for name in ("model_benchmark.py", "model_profiles.py", "provider_transport.py",
                        "research/graphrag_adapter.py", "research/hipporag_adapter.py",
                        "research/selfrag_adapter.py", "research/selfrag_runtime.py",
                        "research/crag_adapter.py", "research/crag_web.py",
-                       "client.py", "collection_api.py", "collection_service.py", "collection_store.py",
-                       "collection_models.py", "collection_filters.py", "collection_search.py", "collection_cli.py",
+                       "client.py", "collections/api.py", "collections/service.py", "collections/store.py",
+                       "collections/models.py", "collections/filters.py", "collections/search.py", "collections/cli.py",
                        "templates/inkling.env", "templates/inkling-local.env", "templates/litellm.env"):
               assert package.joinpath(name).is_file()
           print("Installed wheel contains the dashboard, Inkling profile and benchmark")

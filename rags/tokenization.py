@@ -30,12 +30,18 @@ class TokenizerConfig:
     model: str | None = None
     encoding: str | None = None
     path: str | None = None
+    sha256: str | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.backend, str) or self.backend not in {
             "unicode", "tiktoken", "utf8_bytes", "huggingface", "sentencepiece",
         }:
             raise ValueError("Tokenizer backend must be unicode, utf8_bytes, tiktoken, huggingface or sentencepiece")
+        if self.sha256 is not None and (
+            self.backend not in {"huggingface", "sentencepiece"} or not isinstance(self.sha256, str)
+            or len(self.sha256) != 64 or any(c not in "0123456789abcdef" for c in self.sha256)
+        ):
+            raise ValueError("A local artifact requires a valid SHA-256 digest")
         for name in ("model", "encoding"):
             value = getattr(self, name)
             if value is not None and (not isinstance(value, str) or not value.strip()):
@@ -252,6 +258,7 @@ class TiktokenTokenizer(_SpanTokenizer):
     def profile(self) -> dict:
         # Keep existing profile identities stable when adding optional fields.
         config = asdict(self._config)
+        config.pop("sha256", None)
         config.pop("path")
         return {**config, "encoding": self._encoding.name, "id": self.id,
                 "unit": self.unit, "count_kind": self.count_kind, "version": self._version}

@@ -14,7 +14,7 @@ from rags.config import Settings
 from rags.providers import Providers
 from rags.registry import CapabilityError
 from rags.retrieval import RAGService
-import rags.retrieval as retrieval_module
+import rags.federation as federation_module
 from rags.storage import Store, timestamp
 
 
@@ -172,7 +172,7 @@ def test_federation_whole_deadline_cancels_real_slow_response_headers(tmp_path, 
     settings = replace(settings_for(tmp_path / "federation.db"), federated_sources={"remote": {
         "url": f"http://127.0.0.1:{listener.getsockname()[1]}", "tenant_keys": {"tenant": "synthetic-key"}}})
     service = RAGService(Store(settings.db_path), Providers(settings))
-    monkeypatch.setattr(retrieval_module, "FEDERATED_TIMEOUT_SECONDS", 0.3)
+    monkeypatch.setattr(federation_module, "FEDERATED_TIMEOUT_SECONDS", 0.3)
     thread = Thread(target=serve, daemon=True)
     thread.start()
     started = time.monotonic()

@@ -38,7 +38,7 @@ def test_public_import_has_no_configuration_database_or_model_side_effect(tmp_pa
     code = (
         "import pathlib,sys; import rags.client; "
         "assert not any(n in sys.modules for n in "
-        "('rags.api','rags.collection_service','torch','transformers','fastembed')); "
+        "('rags.api','rags.collections.service','torch','transformers','fastembed')); "
         "assert not list(pathlib.Path('.').iterdir()); print('clean import')"
     )
     result = subprocess.run([sys.executable, "-c", code], cwd=tmp_path, env=env,

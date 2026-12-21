@@ -2,8 +2,8 @@
 from fastapi import APIRouter, Depends, Request
 from starlette.concurrency import run_in_threadpool
 
-from rags.collection_models import MAX_REQUEST_BYTES
-from rags.collection_service import CollectionService, REQUEST_MODELS
+from rags.collections.models import MAX_REQUEST_BYTES
+from rags.collections.service import CollectionService, REQUEST_MODELS
 from rags.model_profiles import strict_json
 from rags.registry import CapabilityError
 

@@ -6,8 +6,8 @@ from threading import Barrier
 
 import pytest
 
-from rags.collection_models import canonical_dense
-from rags.collection_store import TABLE_FIELDS, CollectionStore
+from rags.collections.models import canonical_dense
+from rags.collections.store import TABLE_FIELDS, CollectionStore
 from rags.migrate import _source_tables
 from rags.registry import CapabilityError
 from rags.storage import Store
@@ -50,8 +50,8 @@ def test_collection_result_validator_requires_callable(collections):
 @pytest.mark.parametrize("operation", ["create", "modify", "fork"])
 def test_unicode_endpoint_control_response_limit_rejects_before_commit(tmp_path, operation):
     from rags.auth import PERMISSIONS, Principal
-    from rags.collection_models import CollectionConfig
-    from rags.collection_service import CollectionService
+    from rags.collections.models import CollectionConfig
+    from rags.collections.service import CollectionService
     from rags.config import Settings
     from rags.providers import Providers
 

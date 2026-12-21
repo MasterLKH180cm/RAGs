@@ -7,8 +7,8 @@ import json
 import math
 import re
 
-from rags.collection_filters import compile_filters, filter_remaining_seconds
-from rags.collection_models import GetRecords, SearchQuery, MAX_REQUEST_BYTES, RECORD_FIELDS, SEARCH_FIELDS
+from rags.collections.filters import compile_filters, filter_remaining_seconds
+from rags.collections.models import GetRecords, SearchQuery, MAX_REQUEST_BYTES, RECORD_FIELDS, SEARCH_FIELDS
 from rags.registry import CapabilityError
 
 BM25_K1 = 1.2

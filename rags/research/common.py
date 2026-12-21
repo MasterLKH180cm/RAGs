@@ -86,13 +86,13 @@ def verify_source(package: str, expected: dict[str, str]) -> Path:
 
 def disable_encoder_telemetry() -> None:
     """Compatibility facade for the shared encoder lifecycle policy."""
-    from rags.embedding_runtime import disable_encoder_telemetry as disable
+    from rags.embeddings.runtime import disable_encoder_telemetry as disable
     disable()
 
 
 def fastembed_token_window(encoder):
     """Compatibility facade for research callers; use the shared runtime contract."""
-    from rags.embedding_runtime import fastembed_window
+    from rags.embeddings.runtime import fastembed_window
     window = fastembed_window(encoder)
     return window.count, window.limit
 

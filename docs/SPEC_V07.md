@@ -44,6 +44,6 @@ Deliver a responsive, accessible, self-hosted administration experience at `/adm
 
 - Unit+integration: session cookie flags, scope isolation, OAuth2 revocation on next request, CSRF, origin check, session expiry, invalid credentials, no token in browser response, no bearer/cookie fallback, concurrency CAS, SQL tenant filters, query/ingest/generation, static asset CSP/cache policy, mobile accessibility selectors/markup, zero dependencies on external CDN.
 - OTLP: real schema shape, trace ID lengths, metric temporality/aggregation, no dynamic URL cardinality, privacy/no secret leakage, overflow behavior, disabled/no-network, failed-collector non-blocking, endpoint validation, graceful stop. Explicit test with fake HTTP collector.
-- Package installed wheel must include HTML/CSS/JS under `rags/admin_static`; CI exercises isolated wheel dashboard with HTTPS TestClient.
+- Package installed wheel must include HTML/CSS/JS under `rags/frontend`; CI exercises isolated wheel dashboard with HTTPS TestClient.
 - Existing 516+ unit, 305+ integration, 23 PostgreSQL, research, encoders and admission tests; all coverage floors remain green. PR Codex Review via only `@codex review` comments; merge only after tests and review.
 - Exclusions: no OIDC interactive login redirects, SQL-backed durable sessions, distributed query metrics aggregation, public Prometheus scraping, Grafana/Jaeger provisioning, full OTel SDK auto-instrumentation, RLS or resource ACL; explicitly document production hardening path.

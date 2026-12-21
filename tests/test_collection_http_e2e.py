@@ -215,7 +215,7 @@ def test_cli_subprocess_complete_collection_lifecycle(live_server):
 @pytest.mark.external
 def test_postgres_http_sdk_and_cli_preserve_native_vectors_forks_and_tenant_scope(tmp_path):
     """The public protocol exercises real pgvector through a separate API process."""
-    from rags.collection_store import CollectionStore
+    from rags.collections.store import CollectionStore
     from rags.storage import Store
 
     database = os.getenv("RAGS_E2E_POSTGRES_URL") or os.getenv("RAGS_TEST_POSTGRES_URL")

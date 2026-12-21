@@ -8,8 +8,10 @@ from urllib.parse import urlparse
 
 from rags.auth import OAuth2Config, ROLES, TENANT
 from rags.chunking import ChunkConfig
-from rags.collection_models import CollectionConfig
+from rags.collections.models import CollectionConfig
 from rags.features import FeatureFlags
+from rags.embeddings.profiles import EmbeddingProfile, parse_embedding_profiles
+from rags.tokenizer_artifacts import parse_tokenizer_artifacts
 from rags.model_profiles import (
     MAX_EMBEDDING_DIMENSIONS, TINKER_BASE_URL, chat_profile, effort_from_env,
     validate_local_no_auth_endpoint, validate_model_auth_mode,
@@ -89,7 +91,20 @@ class Settings:
     embedding_tokenizer_config: dict | None = None
     embedding_max_tokens: int | None = None
 
+    embedding_profiles: dict[str, EmbeddingProfile] = field(default_factory=dict, repr=False)
+    tokenizer_artifacts: dict[str, dict] = field(default_factory=dict, repr=False)
+
     def __post_init__(self) -> None:
+        object.__setattr__(self, "embedding_profiles", parse_embedding_profiles(self.embedding_profiles))
+        registry = parse_tokenizer_artifacts(self.tokenizer_artifacts)
+        object.__setattr__(self, "tokenizer_artifacts", registry)
+        for field_name in ("tokenizer_config", "generation_tokenizer_config", "embedding_tokenizer_config"):
+            value = getattr(self, field_name)
+            if isinstance(value, dict) and "artifact" in value:
+                alias = value["artifact"]
+                if set(value) != {"artifact"} or not isinstance(alias, str) or alias not in registry:
+                    raise ValueError("Choose one registered tokenizer artifact")
+                object.__setattr__(self, field_name, dict(registry[alias]))
         if not isinstance(self.collection_config, CollectionConfig):
             raise ValueError("Collection limits require validated CollectionConfig")
         if (not isinstance(self.embedding_space_id, str)
@@ -237,8 +252,9 @@ class Settings:
         generation_tokenizer = object_env("RAGS_GENERATION_TOKENIZER_JSON", generation_default)
         chunking = object_env("RAGS_CHUNKING_JSON", '{"strategy":"structure","max_tokens":850,"overlap_tokens":120}')
         try:
-            TokenizerConfig(**tokenizer)
-            TokenizerConfig(**generation_tokenizer)
+            for counter in (tokenizer, generation_tokenizer):
+                if "artifact" not in counter:
+                    TokenizerConfig(**counter)
             ChunkConfig(**chunking)
         except TypeError as exc:
             raise ValueError("Unknown tokenizer or chunking configuration field") from exc
@@ -282,6 +298,8 @@ class Settings:
             anthropic_key=secret("ANTHROPIC_API_KEY") if not local_generation and (embedding_auth_mode != "none" or model_provider == "anthropic") else "",
             anthropic_model=os.getenv("RAGS_GENERATION_MODEL") or os.getenv("ANTHROPIC_CHAT_MODEL") or "claude-sonnet-4-5",
             tokenizer_config=tokenizer,
+            embedding_profiles=os.getenv("RAGS_EMBEDDING_PROFILES_JSON") or "{}",
+            tokenizer_artifacts=os.getenv("RAGS_TOKENIZER_ARTIFACTS_JSON") or "{}",
             chunking_config=chunking,
             context_budget=context_budget,
             output_budget=output_budget,

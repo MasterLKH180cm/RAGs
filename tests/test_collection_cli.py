@@ -6,7 +6,7 @@ import httpx
 import pytest
 
 from rags import cli
-from rags.collection_cli import _read_file
+from rags.collections.cli import _read_file
 
 
 pytestmark = pytest.mark.unit

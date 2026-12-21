@@ -13,7 +13,7 @@ from rags.providers import Providers
 from rags.registry import CapabilityError
 from rags.retrieval import RAGService
 from rags.storage import Store
-import rags.retrieval as retrieval_module
+import rags.federation as federation_module
 
 A = {"Authorization": "Bearer a-key"}
 B = {"Authorization": "Bearer b-key"}
@@ -374,7 +374,7 @@ def test_federation_checks_deadline_for_each_small_transport_chunk(system, monke
     original_client = httpx.AsyncClient
     monkeypatch.setattr(httpx, "AsyncClient", lambda **kwargs: original_client(
         transport=httpx.MockTransport(lambda request: httpx.Response(200, stream=Trickle())), **kwargs))
-    monkeypatch.setattr(retrieval_module, "FEDERATED_TIMEOUT_SECONDS", 0.05)
+    monkeypatch.setattr(federation_module, "FEDERATED_TIMEOUT_SECONDS", 0.05)
     settings = replace(settings, federated_sources={"archive": {"url": "https://archive.example", "tenant_keys": {"a": "key-a"}}})
     with pytest.raises(CapabilityError, match="no partial result"):
         RAGService(base.store, Providers(settings)).query("a", "policy", "federated", generate=False)

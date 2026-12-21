@@ -489,3 +489,24 @@ searches. Initial ingestion samples count actual batches; other operations have
 `--iterations` samples. A small sample count yields correspondingly limited p95
 evidence. The workload is synthetic and establishes neither model quality nor
 performance parity with Chroma or another database.
+
+## Operator profiles and copying vectors
+
+Configure a bounded set of aliases on the server through
+`RAGS_EMBEDDING_PROFILES_JSON`. For a local demonstration use
+`{"demo":{"provider":"local","model":"offline-hash-v1","document_prefix":"demo "}}`.
+Authenticated readers discover public aliases via `GET /v1/models` and
+`GET /v1/tokenizers`. The server keeps credential names and paths private.
+For native tokenizer registrations set `RAGS_TOKENIZER_ARTIFACTS_JSON` to
+a map of aliases to `backend`, absolute `path` and `sha256`, then select
+`{"artifact":"alias"}` in `RAGS_TOKENIZER_JSON`. The native parser checks
+the digest of the bytes it actually reads.
+
+With an authenticated SDK client, call
+`source = client.create_collection("source", embedding_profile="demo")`.
+Copy existing text with `source.reembed("copy", embedding_profile="demo", batch_size=50)`.
+The CLI equivalents are `rags collection create --embedding-profile` and
+`rags collection reembed`. The target is a separate collection. Each batch
+checks generations. A conflict leaves the source intact and reports progress
+in `ReembeddingError.progress` so the operator can inspect partial work.
+Changing a profile does not reinterpret vectors already indexed.

@@ -3,8 +3,8 @@ import time
 
 import pytest
 
-from rags import collection_filters as filters
-from rags.collection_filters import compile_filters
+from rags.collections import filters as filters
+from rags.collections.filters import compile_filters
 from rags.registry import CapabilityError
 
 

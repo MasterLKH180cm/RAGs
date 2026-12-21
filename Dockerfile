@@ -26,6 +26,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     fi
 COPY README.md ./
 COPY rags ./rags
+COPY frontend ./frontend
 RUN --mount=type=cache,target=/root/.cache/uv \
     set --; for extra in $(printf '%s' "$RAGS_EXTRAS" | tr ',' ' '); do set -- "$@" --extra "$extra"; done; \
     if [ -f /tmp/rags-image-deps.txt ]; then \

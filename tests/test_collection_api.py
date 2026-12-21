@@ -8,7 +8,7 @@ import pytest
 
 from rags.admission import EvidenceAdmission
 from rags.api import create_app
-from rags.collection_models import CollectionConfig, MAX_REQUEST_BYTES
+from rags.collections.models import CollectionConfig, MAX_REQUEST_BYTES
 from rags.config import Settings
 from rags.features import FeatureFlags
 from rags.registry import CapabilityError
@@ -342,7 +342,7 @@ def test_capabilities_report_effective_collection_scopes_features_and_limits(set
     configuration = replace(settings, features=FeatureFlags(((disabled, False),)) if disabled else FeatureFlags(),
                             openai_key="private-provider-key-sentinel")
     app = create_app(configuration)
-    monkeypatch.setattr("rags.collection_service.CollectionStore", lambda *a, **kw: pytest.fail("Capabilities initialized collection storage"))
+    monkeypatch.setattr("rags.collections.service.CollectionStore", lambda *a, **kw: pytest.fail("Capabilities initialized collection storage"))
     with TestClient(app) as client:
         response = client.get("/capabilities", headers=headers("reader-a"))
         assert response.status_code == 200, response.text

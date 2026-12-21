@@ -8,8 +8,8 @@ from pathlib import Path
 
 from rags import postgres
 from rags.agents.state import StateStore
-from rags.collection_store import TABLE_FIELDS as COLLECTION_FIELDS
-from rags.collection_store import CollectionStore
+from rags.collections.store import TABLE_FIELDS as COLLECTION_FIELDS
+from rags.collections.store import CollectionStore
 from rags.multimodal import ASSET_FIELDS, AssetStore
 from rags.registry import CapabilityError
 from rags.storage import CHUNK_FIELDS, DOC_COLUMNS, REVISION_FIELDS, Store

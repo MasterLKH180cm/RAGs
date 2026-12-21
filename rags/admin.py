@@ -7,7 +7,7 @@ each request revalidates the stored credential to honor OAuth2 revocation.
 from dataclasses import dataclass
 from datetime import UTC, datetime
 import hashlib
-from importlib import resources
+from rags.web_assets import javascript, source_root
 import re
 import secrets
 from threading import Lock
@@ -116,7 +116,9 @@ def _cookie(request: Request, settings: Settings) -> tuple[str, bool]:
 
 
 def _static_file(name: str) -> bytes:
-    return resources.files("rags").joinpath("admin_static", name).read_bytes()
+    if name == "app.js":
+        return javascript().encode("utf-8")
+    return (source_root() / name).read_bytes()
 
 
 def _equality_params(search: str) -> str:

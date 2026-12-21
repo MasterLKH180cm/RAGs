@@ -303,9 +303,9 @@ def test_oauth2_admin_session_revalidates_revocation_on_every_request(config, mo
 def test_light_theme_foreground_tokens_retain_well_above_aa_contrast():
     """Readable small labels on white, tinted surfaces, and light canvas."""
     import re
-    from importlib import resources
+    from rags.web_assets import source_root
 
-    css = resources.files("rags").joinpath("admin_static", "style.css").read_text()
+    css = (source_root() / "style.css").read_text()
     light = css.split('body[data-theme="light"]{', 1)[1].split("}", 1)[0]
     swatches = dict(re.findall(r"--([a-z-]+):(#(?:[0-9a-f]{6}))", light))
 

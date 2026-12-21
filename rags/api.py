@@ -22,8 +22,8 @@ from rags.agents.config import AgentPlatformConfig
 from rags.agents.api import mount_agent_api
 from rags.auth import Authenticator, authorization_for_path, Principal
 from rags.chunking import ChunkConfig
-from rags.collection_api import mount_collection_api
-from rags.collection_service import CollectionService
+from rags.collections.api import mount_collection_api
+from rags.collections.service import CollectionService
 from rags.config import Settings
 from rags.limits import BodyLimitMiddleware
 from rags.multimodal import install_multimodal_routes
@@ -327,6 +327,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return {"status": "ok", "tenant": tenant,
                 "embedding_model": service.provider.embedding_model,
                 "storage": {"backend": store.storage_backend, "vector_search": store.vector_search}}
+
+    @app.get("/v1/models")
+    def models(tenant: Annotated[str, Depends(auth)]) -> dict:
+        from rags.model_discovery import model_discovery
+        return model_discovery(config)
+
+    @app.get("/v1/tokenizers")
+    def tokenizers(tenant: Annotated[str, Depends(auth)]) -> dict:
+        from rags.model_discovery import tokenizer_discovery
+        return tokenizer_discovery(config)
 
     @app.get("/capabilities")
     def capabilities(request: Request, tenant: Annotated[str, Depends(auth)]) -> dict:
