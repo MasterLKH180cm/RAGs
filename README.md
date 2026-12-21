@@ -21,6 +21,8 @@ and evaluate it on your data.
 [Models](#use-a-model-provider) · [Technical specifications](#technical-specifications) · [Production](#deploy-with-postgresql) ·
 [Troubleshooting](#troubleshooting) · [Documentation](#documentation)
 
+[Trace upstream workflows, import documents with Docling and evaluate retrieval with Ragas](docs/AI_QUALITY.md) · [Implementation plan](docs/AI_QUALITY_PLAN.md)
+
 ## Choose an interface
 
 | You want to… | Start here |

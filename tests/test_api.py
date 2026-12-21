@@ -97,3 +97,28 @@ def test_config_production_requires_keys(monkeypatch):
     monkeypatch.delenv("RAGS_KEYS_JSON", raising=False)
     with pytest.raises(ValueError, match="RAGS_KEYS_JSON"):
         Settings.from_env()
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("trust,authenticated,duplicate", [
+    (True, True, False), (False, True, False), (True, False, False), (True, True, True),
+])
+def test_trace_context_boundary(tmp_path, monkeypatch, trust, authenticated, duplicate):
+    from rags.monitoring import Monitor
+
+    monkeypatch.setenv("RAGS_ENV", "test")
+    monkeypatch.setenv("RAGS_DB_PATH", str(tmp_path / "trace.db"))
+    monkeypatch.setenv("RAGS_KEYS_JSON", '{"a-key":"tenant-a"}')
+    monkeypatch.setenv("RAGS_OTEL_ENABLED", "true")
+    monkeypatch.setenv("RAGS_OTEL_ENDPOINT", "https://collector.example")
+    monkeypatch.setenv("RAGS_OTEL_TRUST_TRACEPARENT", str(trust).lower())
+    observed = []
+    monkeypatch.setattr(Monitor, "record", lambda self, **event: observed.append(event["traceparent"]))
+    parent = f"00-{'c'*32}-{'d'*16}-01"
+    headers = [("traceparent", parent)] * (2 if duplicate else 1)
+    if authenticated:
+        headers.extend(A.items())
+    with TestClient(create_app(Settings.from_env())) as c:
+        response = c.post("/query", headers=headers, json={"question": "sample"})
+        assert response.status_code == (200 if authenticated else 401)
+    assert observed == [parent if trust and authenticated and not duplicate else None]

@@ -59,6 +59,19 @@ def _attribute(key: str, value) -> dict:
     return {"key": key, "value": encoded}
 
 
+def parse_parent(value: str | None) -> tuple[str, str, bool] | None:
+    """Accept version 00 with nonzero IDs. Never retain an unparsed header."""
+    if not value or len(value) != 55:
+        return None
+    match = re.fullmatch(r"00-([0-9a-f]{32})-([0-9a-f]{16})-([0-9a-f]{2})", value)
+    if not match:
+        return None
+    trace_id, span_id, flags = match.groups()
+    if not int(trace_id, 16) or not int(span_id, 16):
+        return None
+    return trace_id, span_id, bool(int(flags, 16) & 1)
+
+
 @dataclass(frozen=True)
 class RequestEvent:
     time: float
@@ -69,6 +82,7 @@ class RequestEvent:
     start_ns: int
     end_ns: int
     tenant: str | None = field(default=None, repr=False)
+    parent: tuple[str, str, bool] | None = field(default=None, repr=False)
 
 
 class Monitor:
@@ -97,7 +111,7 @@ class Monitor:
             self._thread.start()
 
     def record(self, *, tenant: str | None, route: str, method: str, status: int,
-               duration_ms: float, start_ns: int, end_ns: int) -> None:
+               duration_ms: float, start_ns: int, end_ns: int, traceparent: str | None = None) -> None:
         # No raw path, tokens, headers, prompt text, document IDs or exception messages.
         if not ROUTE.fullmatch(route):
             route = "/unmatched"
@@ -105,7 +119,7 @@ class Monitor:
         status = status if isinstance(status, int) and 100 <= status <= 599 else 500
         duration_ms = max(0., min(float(duration_ms), 120_000.))
         event = RequestEvent(time.time(), route, method, status, duration_ms, start_ns, end_ns,
-                             tenant=tenant)
+                             tenant=tenant, parent=parse_parent(traceparent) if self.enabled else None)
         group = f"{status // 100}xx"
         key = (route, method, group)
         with self._lock:
@@ -169,11 +183,17 @@ class Monitor:
     def _traces(self, events: list[RequestEvent]) -> dict:
         spans = []
         for item in events:
+            if item.parent and not item.parent[2]:
+                continue
             spans.append({
-                "traceId": secrets.token_hex(16), "spanId": secrets.token_hex(8),
+                "traceId": item.parent[0] if item.parent else secrets.token_hex(16),
+                **({"parentSpanId": item.parent[1]} if item.parent else {}),
+                "spanId": secrets.token_hex(8), "flags": 1,
                 "name": item.method + " " + item.route, "kind": 2,
                 "startTimeUnixNano": str(item.start_ns), "endTimeUnixNano": str(item.end_ns),
-                "attributes": [_attribute("http.request.method", item.method),
+                "attributes": [_attribute("openinference.span.kind", "RETRIEVER" if item.route == "/query"
+                                          else "CHAIN"),
+                               _attribute("http.request.method", item.method),
                                _attribute("http.route", item.route),
                                _attribute("http.response.status_code", item.status)],
                 "status": {"code": 2 if item.status >= 500 else 1},
@@ -224,7 +244,9 @@ class Monitor:
         if not self.enabled or not events:
             return
         try:
-            self._post("/v1/traces", self._traces(events))
+            traces = self._traces(events)
+            if traces["resourceSpans"][0]["scopeSpans"][0]["spans"]:
+                self._post("/v1/traces", traces)
             self._post("/v1/metrics", self._metrics())
         except (httpx.HTTPError, OSError, ValueError):
             with self._lock:

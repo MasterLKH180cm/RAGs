@@ -70,6 +70,7 @@ class Settings:
     admin_enabled: bool = False
     admin_dev_http: bool = False
     otel_enabled: bool = False
+    otel_trust_traceparent: bool = False
     otel_endpoint: str = ""
     otel_allow_insecure: bool = False
     otel_service_name: str = "rags-platform"
@@ -392,6 +393,7 @@ class Settings:
             admin_enabled=admin_enabled,
             admin_dev_http=admin_dev_http,
             otel_enabled=otel_enabled,
+            otel_trust_traceparent=flag("RAGS_OTEL_TRUST_TRACEPARENT"),
             otel_endpoint=otel_endpoint,
             otel_allow_insecure=otel_allow_insecure,
             otel_service_name=otel_service_name,

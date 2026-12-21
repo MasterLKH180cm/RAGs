@@ -214,7 +214,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.middleware("http")
     async def observe_http(request: Request, call_next):
-        # No headers, bodies, untemplated paths, subjects, tenant IDs or prompts
+        # Only validated trace IDs from trusted ingress may cross the boundary.
+        # No raw headers, bodies, untemplated paths, subjects, tenant IDs or prompts
         # enter OTLP. The tenant is used only for process-local admin metrics.
         import time
         start_ns = time.time_ns()
@@ -227,7 +228,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         finally:
             elapsed_ms = (time.perf_counter() - started) * 1000
             principal = getattr(request.state, "principal", None)
+            parents = (request.headers.getlist("traceparent")
+                       if config.otel_enabled and config.otel_trust_traceparent and principal is not None
+                       else [])
             monitor.record(
+                traceparent=parents[0] if len(parents) == 1 else None,
                 tenant=principal.tenant if principal is not None else None,
                 route=route_name(request.scope), method=request.method, status=status,
                 duration_ms=elapsed_ms, start_ns=start_ns, end_ns=time.time_ns(),
