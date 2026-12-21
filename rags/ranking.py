@@ -5,15 +5,13 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 import re
-from typing import TYPE_CHECKING
+from typing import Protocol
 
 from rags.ingestion import _text
 from rags.native import graph_search, rrf
+from rags.providers import Providers
 from rags.registry import CapabilityError
-from rags.storage import timestamp
-
-if TYPE_CHECKING:
-    from rags.retrieval import RAGService
+from rags.storage import Store, timestamp
 
 STOP = {"the", "a", "an", "is", "are", "of", "in", "to", "for", "what", "how", "and", "does", "when"}
 
@@ -28,11 +26,28 @@ def generated_queries(value, maximum: int = 5) -> list[str]:
     return list(dict.fromkeys(_text(v, "query") for v in value))
 
 
+class RankingBackend(Protocol):
+    """Operations required to score candidates within an authorized scope."""
+
+    provider: Providers
+    store: Store
+
+    def _sparse(self, tenant: str, question: str, candidates: list[dict], limit: int) -> list[str]:
+        """Return candidate IDs in lexical relevance order."""
+
+    def _dense(self, tenant: str, question: str, candidates: list[dict], limit: int,
+               vector: list[float] | None = None) -> list[str]:
+        """Return candidate IDs by similarity to the question or supplied vector."""
+
+    def _hybrid(self, tenant: str, question: str, candidates: list[dict], limit: int) -> list[tuple[str, float]]:
+        """Return scored candidate IDs after fusing lexical and vector rankings."""
+
+
 @dataclass(frozen=True)
 class LocalRanking:
     """Authorized candidates and ranking parameters for one retrieval."""
 
-    service: RAGService
+    service: RankingBackend
     tenant: str
     question: str
     leaves: list[dict]
