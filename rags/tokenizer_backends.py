@@ -39,6 +39,8 @@ class LocalArtifactTokenizer(_SpanTokenizer):
             raise ValueError("Tokenizer artifact must not be empty")
         self._backend = config.backend
         self._digest = hashlib.sha256(raw).hexdigest()
+        if config.sha256 is not None and config.sha256 != self._digest:
+            raise ValueError("Registered tokenizer artifact digest mismatch")
         if self._backend == "huggingface":
             try:
                 from tokenizers import Tokenizer

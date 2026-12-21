@@ -201,6 +201,7 @@ def no_env_leak(monkeypatch):
 
 @pytest.mark.parametrize("name,value", [
     ("RAGS_ADMIN_ENABLED", "yes"), ("RAGS_ADMIN_DEV_HTTP", "1"),
+    ("RAGS_OTEL_TRUST_TRACEPARENT", "maybe"),
     ("RAGS_OTEL_ENABLED", "banana"), ("RAGS_OTEL_ALLOW_INSECURE", "YES"),
 ])
 def test_boolean_controls_fail_closed(monkeypatch, name, value):
@@ -294,3 +295,29 @@ def test_production_dashboard_requires_explicit_api_key_roles(monkeypatch):
     monkeypatch.setenv("RAGS_KEY_ROLES_JSON",
                        '{"abcdefghijklmnopqrstuvwxyz123456":["admin"]}')
     assert Settings.from_env().admin_enabled is True
+
+
+@pytest.mark.parametrize("value", [
+    None, "", "00-" + "1" * 500, "01-" + "a" * 32 + "-" + "b" * 16 + "-01",
+    "00-" + "0" * 32 + "-" + "a" * 16 + "-01", "00-" + "1" * 32 + "-" + "0" * 16 + "-01",
+    "00-" + "A" * 32 + "-" + "b" * 16 + "-01", "00-" + "1" * 32 + "-" + "b" * 16 + "-GG",
+])
+def test_reject_ambiguous_or_invalid_parents(value):
+    from rags.monitoring import parse_parent
+    assert parse_parent(value) is None
+
+
+def test_trace_sampling_cannot_disable_metrics(monkeypatch):
+    mon = Monitor(enabled=True, start_worker=False)
+    packets = {}
+    monkeypatch.setattr(mon, "_post", lambda route, data: packets.update({route: data}))
+    for flags in ("00", "03"):
+        mon.record(tenant="a", route="/query", method="POST", status=200, duration_ms=1,
+                   start_ns=10, end_ns=20, traceparent=f"00-{'a'*32}-{'b'*16}-{flags}")
+        mon.flush([mon._queue.get_nowait()])
+        assert "/v1/metrics" in packets
+        if flags == "00":
+            assert "/v1/traces" not in packets
+    span, = packets["/v1/traces"]["resourceSpans"][0]["scopeSpans"][0]["spans"]
+    assert span["traceId"] == "a" * 32 and span["parentSpanId"] == "b" * 16
+    assert mon.snapshot("a")["requests_5m"] == 2

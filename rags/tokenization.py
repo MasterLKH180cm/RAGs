@@ -30,12 +30,18 @@ class TokenizerConfig:
     model: str | None = None
     encoding: str | None = None
     path: str | None = None
+    sha256: str | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.backend, str) or self.backend not in {
             "unicode", "tiktoken", "utf8_bytes", "huggingface", "sentencepiece",
         }:
             raise ValueError("Tokenizer backend must be unicode, utf8_bytes, tiktoken, huggingface or sentencepiece")
+        if self.sha256 is not None and (
+            self.backend not in {"huggingface", "sentencepiece"} or not isinstance(self.sha256, str)
+            or len(self.sha256) != 64 or any(c not in "0123456789abcdef" for c in self.sha256)
+        ):
+            raise ValueError("A local artifact requires a valid SHA-256 digest")
         for name in ("model", "encoding"):
             value = getattr(self, name)
             if value is not None and (not isinstance(value, str) or not value.strip()):
@@ -252,6 +258,7 @@ class TiktokenTokenizer(_SpanTokenizer):
     def profile(self) -> dict:
         # Keep existing profile identities stable when adding optional fields.
         config = asdict(self._config)
+        config.pop("sha256", None)
         config.pop("path")
         return {**config, "encoding": self._encoding.name, "id": self.id,
                 "unit": self.unit, "count_kind": self.count_kind, "version": self._version}
@@ -365,6 +372,7 @@ def pack_context(
     items: Sequence[ContextItem | Mapping], *, tokenizer: Tokenizer, input_budget: int,
     fixed_prefix: str = "", fixed_suffix: str = "", separator: str = "\n\n",
     counter: Callable[[str], int] | None = None, counter_id: str | None = None,
+    format_item: Callable[[str, str], str] | None = None,
 ) -> PackedContext:
     """Fit evidence into a fully rendered prompt, preserving its fixed text.
 
@@ -402,6 +410,9 @@ def pack_context(
     blocks: list[str] = []
     dropped, truncated = [], []
 
+    def format_block(header: str, body: str) -> str:
+        return format_item(header, body) if format_item else header + "\n" + body
+
     def render(extra: str | None = None) -> str:
         values = blocks if extra is None else [*blocks, extra]
         return fixed_prefix + separator.join(values) + fixed_suffix
@@ -409,7 +420,7 @@ def pack_context(
     for item in normalized:
         header = item.header or f"[{item.id}]"
         value = item.text
-        block = header + "\n" + value
+        block = format_block(header, value)
         if not value or count(render(block)) > input_budget:
             # Search code-point boundaries and retain only a verified fitting
             # prefix. Token counts need not be strictly monotone; maximal packing
@@ -418,7 +429,7 @@ def pack_context(
             while low <= high:
                 middle = (low + high) // 2
                 candidate = value[:middle]
-                if count(render(header + "\n" + candidate)) <= input_budget:
+                if count(render(format_block(header, candidate))) <= input_budget:
                     fit = candidate
                     low = middle + 1
                 else:
@@ -428,7 +439,7 @@ def pack_context(
                 dropped.append(item.id)
                 continue
             truncated.append(item.id)
-            block = header + "\n" + value
+            block = format_block(header, value)
         accepted.append(ContextItem(item.id, value, header))
         blocks.append(block)
     rendered = render()

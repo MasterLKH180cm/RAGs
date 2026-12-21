@@ -319,7 +319,7 @@ def test_fastembed_adapter_keeps_query_and_document_paths_distinct(settings, mon
             return iter([SimpleNamespace(tolist=lambda: [0.0, 1.0])])
 
     monkeypatch.setattr(provider_module, "_semantic_encoder", lambda *_: Encoder())
-    from rags.embedding_runtime import EmbeddingWindow
+    from rags.embeddings.runtime import EmbeddingWindow
     monkeypatch.setattr(provider_module, "fastembed_window", lambda _: EmbeddingWindow(
         lambda text, query=False: len(text), 64, "synthetic_native_counter"))
     provider = Providers(replace(settings, embedding_provider="fastembed"))

@@ -5,9 +5,9 @@ import time
 
 import pytest
 
-from rags import collection_search as search_module
-from rags.collection_models import GetRecords, SearchQuery, canonical_dense, canonical_sparse
-from rags.collection_search import (
+from rags.collections import search as search_module
+from rags.collections.models import GetRecords, SearchQuery, canonical_dense, canonical_sparse
+from rags.collections.search import (
     bm25_rank, execute_get, execute_search, select_matching_records, sparse_rank, weighted_rrf,
 )
 from rags.native import cosine

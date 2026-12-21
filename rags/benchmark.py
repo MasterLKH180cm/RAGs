@@ -82,9 +82,11 @@ def benchmark(dsn: str, *, documents: int = 200, chunks_per_document: int = 8,
         for index in range(documents):
             doc = f"document-{index:05d}"
             values = vector_literal([float(((index + dimension) % 7) + 1) / 10 for dimension in range(32)])
-            for ordinal in range(chunks_per_document):
-                rows.append((doc + ":" + str(ordinal), identity, doc, "r1",
-                             f"synthetic source {index} passage {ordinal} " + "plain text " * 8, values))
+            rows.extend(
+                (f"{doc}:{ordinal}", identity, doc, "r1",
+                 f"synthetic source {index} passage {ordinal} " + "plain text " * 8, values)
+                for ordinal in range(chunks_per_document)
+            )
         with connection.cursor() as cursor:
             cursor.executemany(
                 "INSERT INTO rags_bench_chunks "

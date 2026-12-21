@@ -5,7 +5,7 @@ import math
 import pytest
 from pydantic import ValidationError
 
-from rags.collection_models import (
+from rags.collections.models import (
     CollectionAsk, CollectionConfig, CollectionCreate, CollectionModify, DeleteRecords,
     GetRecords, RecordBatch, SearchBatch, SearchQuery, canonical_dense,
     canonical_metadata, canonical_sparse,

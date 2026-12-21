@@ -1,0 +1,963 @@
+{
+  "schema": "xlmr-extractive-passages-v1",
+  "revision": "a5fab9908c8d856e8c583fd41ba6d92444e46477",
+  "weights_sha256": "b3b3953828b8bc7794dc785ab29fb35d1efc988531633dd7bcf871728f883dd1",
+  "protocol_sha256": "b94201566013ee2c3c6b2359232d3be7a4466fb857833d3deee4acd53aeef635",
+  "splits": {
+    "calibration": {
+      "source_sha256": "3b2468fdf31d7da0d9a4e5c950eae57ee9a5c2f82ae8a5dc65d812ebd9e365ed",
+      "rows": [
+        {
+          "id": "cal-en-apiary-positive-literal",
+          "passages": [
+            {
+              "id": "cal-en-apiary-positive-literal-p1",
+              "span_minus_null": 9.059763073921204
+            }
+          ]
+        },
+        {
+          "id": "cal-en-apiary-positive-semantic-only",
+          "passages": [
+            {
+              "id": "cal-en-apiary-positive-semantic-only-p1",
+              "span_minus_null": 5.772786617279053
+            }
+          ]
+        },
+        {
+          "id": "cal-en-apiary-negative-missing-field",
+          "passages": [
+            {
+              "id": "cal-en-apiary-negative-missing-field-p1",
+              "span_minus_null": -5.6456451416015625
+            }
+          ]
+        },
+        {
+          "id": "cal-en-apiary-negative-wrong-entity",
+          "passages": [
+            {
+              "id": "cal-en-apiary-negative-wrong-entity-p1",
+              "span_minus_null": -9.114582777023315
+            }
+          ]
+        },
+        {
+          "id": "cal-en-laundry-positive-literal",
+          "passages": [
+            {
+              "id": "cal-en-laundry-positive-literal-p1",
+              "span_minus_null": 5.174766540527344
+            }
+          ]
+        },
+        {
+          "id": "cal-en-laundry-positive-semantic-only",
+          "passages": [
+            {
+              "id": "cal-en-laundry-positive-semantic-only-p1",
+              "span_minus_null": 2.5201430320739746
+            }
+          ]
+        },
+        {
+          "id": "cal-en-laundry-negative-missing-field",
+          "passages": [
+            {
+              "id": "cal-en-laundry-negative-missing-field-p1",
+              "span_minus_null": 4.067188620567322
+            }
+          ]
+        },
+        {
+          "id": "cal-en-laundry-negative-wrong-date",
+          "passages": [
+            {
+              "id": "cal-en-laundry-negative-wrong-date-p1",
+              "span_minus_null": -11.657126903533936
+            }
+          ]
+        },
+        {
+          "id": "cal-en-observatory-positive-literal",
+          "passages": [
+            {
+              "id": "cal-en-observatory-positive-literal-p1",
+              "span_minus_null": 11.205293536186218
+            }
+          ]
+        },
+        {
+          "id": "cal-en-observatory-positive-semantic-only",
+          "passages": [
+            {
+              "id": "cal-en-observatory-positive-semantic-only-p1",
+              "span_minus_null": -4.317382000386715
+            }
+          ]
+        },
+        {
+          "id": "cal-en-observatory-negative-missing-field",
+          "passages": [
+            {
+              "id": "cal-en-observatory-negative-missing-field-p1",
+              "span_minus_null": -12.73824167251587
+            }
+          ]
+        },
+        {
+          "id": "cal-en-observatory-negative-wrong-entity",
+          "passages": [
+            {
+              "id": "cal-en-observatory-negative-wrong-entity-p1",
+              "span_minus_null": -3.2345988750457764
+            }
+          ]
+        },
+        {
+          "id": "cal-en-rowing-positive-literal",
+          "passages": [
+            {
+              "id": "cal-en-rowing-positive-literal-p1",
+              "span_minus_null": 7.871998310089111
+            }
+          ]
+        },
+        {
+          "id": "cal-en-rowing-positive-semantic-only",
+          "passages": [
+            {
+              "id": "cal-en-rowing-positive-semantic-only-p1",
+              "span_minus_null": 5.700319290161133
+            }
+          ]
+        },
+        {
+          "id": "cal-en-rowing-negative-missing-field",
+          "passages": [
+            {
+              "id": "cal-en-rowing-negative-missing-field-p1",
+              "span_minus_null": 4.2119810581207275
+            }
+          ]
+        },
+        {
+          "id": "cal-en-rowing-negative-wrong-date",
+          "passages": [
+            {
+              "id": "cal-en-rowing-negative-wrong-date-p1",
+              "span_minus_null": -6.012061193585396
+            }
+          ]
+        },
+        {
+          "id": "cal-en-binding-positive-literal",
+          "passages": [
+            {
+              "id": "cal-en-binding-positive-literal-p1",
+              "span_minus_null": 6.805230736732483
+            }
+          ]
+        },
+        {
+          "id": "cal-en-binding-positive-semantic-only",
+          "passages": [
+            {
+              "id": "cal-en-binding-positive-semantic-only-p1",
+              "span_minus_null": 1.8803634643554688
+            }
+          ]
+        },
+        {
+          "id": "cal-en-binding-negative-missing-field",
+          "passages": [
+            {
+              "id": "cal-en-binding-negative-missing-field-p1",
+              "span_minus_null": 0.5061798095703125
+            }
+          ]
+        },
+        {
+          "id": "cal-en-binding-negative-wrong-entity",
+          "passages": [
+            {
+              "id": "cal-en-binding-negative-wrong-entity-p1",
+              "span_minus_null": -9.899864077568054
+            }
+          ]
+        },
+        {
+          "id": "cal-en-seed-positive-literal",
+          "passages": [
+            {
+              "id": "cal-en-seed-positive-literal-p1",
+              "span_minus_null": 7.087780714035034
+            }
+          ]
+        },
+        {
+          "id": "cal-en-seed-positive-semantic-only",
+          "passages": [
+            {
+              "id": "cal-en-seed-positive-semantic-only-p1",
+              "span_minus_null": -4.788457155227661
+            }
+          ]
+        },
+        {
+          "id": "cal-en-seed-negative-missing-field",
+          "passages": [
+            {
+              "id": "cal-en-seed-negative-missing-field-p1",
+              "span_minus_null": -1.86184561252594
+            }
+          ]
+        },
+        {
+          "id": "cal-en-seed-negative-wrong-date",
+          "passages": [
+            {
+              "id": "cal-en-seed-negative-wrong-date-p1",
+              "span_minus_null": -5.5353802517056465
+            }
+          ]
+        },
+        {
+          "id": "cal-zh-baking-positive-literal",
+          "passages": [
+            {
+              "id": "cal-zh-baking-positive-literal-p1",
+              "span_minus_null": 7.9354407787323
+            }
+          ]
+        },
+        {
+          "id": "cal-zh-baking-positive-semantic-only",
+          "passages": [
+            {
+              "id": "cal-zh-baking-positive-semantic-only-p1",
+              "span_minus_null": -4.0232894122600555
+            }
+          ]
+        },
+        {
+          "id": "cal-zh-baking-negative-missing-field",
+          "passages": [
+            {
+              "id": "cal-zh-baking-negative-missing-field-p1",
+              "span_minus_null": -2.5140650868415833
+            }
+          ]
+        },
+        {
+          "id": "cal-zh-baking-negative-wrong-entity",
+          "passages": [
+            {
+              "id": "cal-zh-baking-negative-wrong-entity-p1",
+              "span_minus_null": -5.030958654358983
+            }
+          ]
+        },
+        {
+          "id": "cal-zh-pottery-positive-literal",
+          "passages": [
+            {
+              "id": "cal-zh-pottery-positive-literal-p1",
+              "span_minus_null": 6.158313870429993
+            }
+          ]
+        },
+        {
+          "id": "cal-zh-pottery-positive-semantic-only",
+          "passages": [
+            {
+              "id": "cal-zh-pottery-positive-semantic-only-p1",
+              "span_minus_null": -3.2964101433753967
+            }
+          ]
+        },
+        {
+          "id": "cal-zh-pottery-negative-missing-field",
+          "passages": [
+            {
+              "id": "cal-zh-pottery-negative-missing-field-p1",
+              "span_minus_null": -3.1083975434303284
+            }
+          ]
+        },
+        {
+          "id": "cal-zh-pottery-negative-wrong-date",
+          "passages": [
+            {
+              "id": "cal-zh-pottery-negative-wrong-date-p1",
+              "span_minus_null": 2.5443761348724365
+            }
+          ]
+        },
+        {
+          "id": "cal-zh-wood-positive-literal",
+          "passages": [
+            {
+              "id": "cal-zh-wood-positive-literal-p1",
+              "span_minus_null": 4.5699251890182495
+            }
+          ]
+        },
+        {
+          "id": "cal-zh-wood-positive-semantic-only",
+          "passages": [
+            {
+              "id": "cal-zh-wood-positive-semantic-only-p1",
+              "span_minus_null": -2.445895344018936
+            }
+          ]
+        },
+        {
+          "id": "cal-zh-wood-negative-missing-field",
+          "passages": [
+            {
+              "id": "cal-zh-wood-negative-missing-field-p1",
+              "span_minus_null": -1.7569733262062073
+            }
+          ]
+        },
+        {
+          "id": "cal-zh-wood-negative-wrong-entity",
+          "passages": [
+            {
+              "id": "cal-zh-wood-negative-wrong-entity-p1",
+              "span_minus_null": -0.8594980239868164
+            }
+          ]
+        },
+        {
+          "id": "cal-zh-shuttle-positive-literal",
+          "passages": [
+            {
+              "id": "cal-zh-shuttle-positive-literal-p1",
+              "span_minus_null": 8.853914737701416
+            }
+          ]
+        },
+        {
+          "id": "cal-zh-shuttle-positive-semantic-only",
+          "passages": [
+            {
+              "id": "cal-zh-shuttle-positive-semantic-only-p1",
+              "span_minus_null": -0.8741250038146973
+            }
+          ]
+        },
+        {
+          "id": "cal-zh-shuttle-negative-missing-field",
+          "passages": [
+            {
+              "id": "cal-zh-shuttle-negative-missing-field-p1",
+              "span_minus_null": 4.193392276763916
+            }
+          ]
+        },
+        {
+          "id": "cal-zh-shuttle-negative-wrong-date",
+          "passages": [
+            {
+              "id": "cal-zh-shuttle-negative-wrong-date-p1",
+              "span_minus_null": 2.345603346824646
+            }
+          ]
+        },
+        {
+          "id": "cal-zh-birds-positive-literal",
+          "passages": [
+            {
+              "id": "cal-zh-birds-positive-literal-p1",
+              "span_minus_null": 8.420740127563477
+            }
+          ]
+        },
+        {
+          "id": "cal-zh-birds-positive-semantic-only",
+          "passages": [
+            {
+              "id": "cal-zh-birds-positive-semantic-only-p1",
+              "span_minus_null": -4.694081962108612
+            }
+          ]
+        },
+        {
+          "id": "cal-zh-birds-negative-missing-field",
+          "passages": [
+            {
+              "id": "cal-zh-birds-negative-missing-field-p1",
+              "span_minus_null": 4.762954473495483
+            }
+          ]
+        },
+        {
+          "id": "cal-zh-birds-negative-wrong-entity",
+          "passages": [
+            {
+              "id": "cal-zh-birds-negative-wrong-entity-p1",
+              "span_minus_null": -1.9086101055145264
+            }
+          ]
+        },
+        {
+          "id": "cal-zh-dye-positive-literal",
+          "passages": [
+            {
+              "id": "cal-zh-dye-positive-literal-p1",
+              "span_minus_null": 6.200047850608826
+            }
+          ]
+        },
+        {
+          "id": "cal-zh-dye-positive-semantic-only",
+          "passages": [
+            {
+              "id": "cal-zh-dye-positive-semantic-only-p1",
+              "span_minus_null": -4.148716615512967
+            }
+          ]
+        },
+        {
+          "id": "cal-zh-dye-negative-missing-field",
+          "passages": [
+            {
+              "id": "cal-zh-dye-negative-missing-field-p1",
+              "span_minus_null": -3.085401475429535
+            }
+          ]
+        },
+        {
+          "id": "cal-zh-dye-negative-wrong-date",
+          "passages": [
+            {
+              "id": "cal-zh-dye-negative-wrong-date-p1",
+              "span_minus_null": -0.34710025787353516
+            }
+          ]
+        },
+        {
+          "id": "v2-newcal-zh-pavilion",
+          "passages": [
+            {
+              "id": "v2-newcal-zh-pavilion-p1",
+              "span_minus_null": 6.940640687942505
+            }
+          ]
+        },
+        {
+          "id": "v2-newcal-zh-fern",
+          "passages": [
+            {
+              "id": "v2-newcal-zh-fern-p1",
+              "span_minus_null": -3.371799388900399
+            }
+          ]
+        },
+        {
+          "id": "v2-newcal-en-turnstile",
+          "passages": [
+            {
+              "id": "v2-newcal-en-turnstile-p1",
+              "span_minus_null": 6.376072645187378
+            }
+          ]
+        },
+        {
+          "id": "v2-newcal-zh-tides",
+          "passages": [
+            {
+              "id": "v2-newcal-zh-tides-p1",
+              "span_minus_null": -1.8728978633880615
+            }
+          ]
+        },
+        {
+          "id": "v2-newcal-zh-acoustic",
+          "passages": [
+            {
+              "id": "v2-newcal-zh-acoustic-p1",
+              "span_minus_null": 3.7635278701782227
+            }
+          ]
+        },
+        {
+          "id": "v2-newcal-zh-gauge",
+          "passages": [
+            {
+              "id": "v2-newcal-zh-gauge-p1",
+              "span_minus_null": 1.8722782135009766
+            }
+          ]
+        },
+        {
+          "id": "v2-newcal-zh-volleyball",
+          "passages": [
+            {
+              "id": "v2-newcal-zh-volleyball-p1",
+              "span_minus_null": 2.749691128730774
+            }
+          ]
+        },
+        {
+          "id": "v2-newcal-en-wheat",
+          "passages": [
+            {
+              "id": "v2-newcal-en-wheat-p1",
+              "span_minus_null": -0.30757641792297363
+            }
+          ]
+        },
+        {
+          "id": "v2-newcal-zh-wind-vane",
+          "passages": [
+            {
+              "id": "v2-newcal-zh-wind-vane-p1",
+              "span_minus_null": 0.924296498298645
+            }
+          ]
+        },
+        {
+          "id": "v2-newcal-en-cedar",
+          "passages": [
+            {
+              "id": "v2-newcal-en-cedar-p1",
+              "span_minus_null": 2.7127368450164795
+            }
+          ]
+        },
+        {
+          "id": "v2-newcal-en-cairn",
+          "passages": [
+            {
+              "id": "v2-newcal-en-cairn-p1",
+              "span_minus_null": 2.397032141685486
+            }
+          ]
+        },
+        {
+          "id": "v2-newcal-zh-reed",
+          "passages": [
+            {
+              "id": "v2-newcal-zh-reed-p1",
+              "span_minus_null": 3.988580346107483
+            }
+          ]
+        },
+        {
+          "id": "v2-newcal-en-lagoon",
+          "passages": [
+            {
+              "id": "v2-newcal-en-lagoon-p1",
+              "span_minus_null": 1.9701964855194092
+            }
+          ]
+        },
+        {
+          "id": "v2-newcal-en-belfry",
+          "passages": [
+            {
+              "id": "v2-newcal-en-belfry-p1",
+              "span_minus_null": -5.654775977134705
+            }
+          ]
+        },
+        {
+          "id": "v2-newcal-zh-braid",
+          "passages": [
+            {
+              "id": "v2-newcal-zh-braid-p1",
+              "span_minus_null": 6.291611433029175
+            }
+          ]
+        },
+        {
+          "id": "v2-newcal-zh-seedling",
+          "passages": [
+            {
+              "id": "v2-newcal-zh-seedling-p1",
+              "span_minus_null": 7.256183505058289
+            }
+          ]
+        },
+        {
+          "id": "v2-newcal-en-cobble",
+          "passages": [
+            {
+              "id": "v2-newcal-en-cobble-p1",
+              "span_minus_null": 3.3874669075012207
+            }
+          ]
+        },
+        {
+          "id": "v2-newcal-en-reel",
+          "passages": [
+            {
+              "id": "v2-newcal-en-reel-p1",
+              "span_minus_null": 3.974718689918518
+            }
+          ]
+        },
+        {
+          "id": "v2-newcal-en-span",
+          "passages": [
+            {
+              "id": "v2-newcal-en-span-p1",
+              "span_minus_null": 8.284159541130066
+            }
+          ]
+        },
+        {
+          "id": "v2-newcal-en-rivulet",
+          "passages": [
+            {
+              "id": "v2-newcal-en-rivulet-p1",
+              "span_minus_null": -2.9334821850061417
+            }
+          ]
+        },
+        {
+          "id": "v2-newcal-zh-rivet",
+          "passages": [
+            {
+              "id": "v2-newcal-zh-rivet-p1",
+              "span_minus_null": 5.7871551513671875
+            }
+          ]
+        },
+        {
+          "id": "v2-newcal-en-axis",
+          "passages": [
+            {
+              "id": "v2-newcal-en-axis-p1",
+              "span_minus_null": 6.500789642333984
+            }
+          ]
+        },
+        {
+          "id": "v2-newcal-en-moraine",
+          "passages": [
+            {
+              "id": "v2-newcal-en-moraine-p1",
+              "span_minus_null": 6.550320148468018
+            }
+          ]
+        },
+        {
+          "id": "v2-newcal-en-stonewell",
+          "passages": [
+            {
+              "id": "v2-newcal-en-stonewell-p1",
+              "span_minus_null": 1.8212755918502808
+            }
+          ]
+        },
+        {
+          "id": "v2-newcal-zh-pebble",
+          "passages": [
+            {
+              "id": "v2-newcal-zh-pebble-p1",
+              "span_minus_null": 3.385684609413147
+            }
+          ]
+        },
+        {
+          "id": "v2-newcal-zh-spindle",
+          "passages": [
+            {
+              "id": "v2-newcal-zh-spindle-p1",
+              "span_minus_null": 0.9342131614685059
+            }
+          ]
+        },
+        {
+          "id": "v2-newcal-zh-ferry",
+          "passages": [
+            {
+              "id": "v2-newcal-zh-ferry-p1",
+              "span_minus_null": 1.0898914337158203
+            }
+          ]
+        },
+        {
+          "id": "v2-newcal-en-porch",
+          "passages": [
+            {
+              "id": "v2-newcal-en-porch-p1",
+              "span_minus_null": -8.302271008491516
+            }
+          ]
+        },
+        {
+          "id": "v2-newcal-zh-receiver",
+          "passages": [
+            {
+              "id": "v2-newcal-zh-receiver-p1",
+              "span_minus_null": 8.481718182563782
+            }
+          ]
+        },
+        {
+          "id": "v2-newcal-zh-cider",
+          "passages": [
+            {
+              "id": "v2-newcal-zh-cider-p1",
+              "span_minus_null": -3.0349801778793335
+            }
+          ]
+        },
+        {
+          "id": "v2-newcal-en-garnet",
+          "passages": [
+            {
+              "id": "v2-newcal-en-garnet-p1",
+              "span_minus_null": -4.140043020248413
+            }
+          ]
+        },
+        {
+          "id": "v2-newcal-en-chime",
+          "passages": [
+            {
+              "id": "v2-newcal-en-chime-p1",
+              "span_minus_null": 1.7799357175827026
+            }
+          ]
+        }
+      ]
+    },
+    "development": {
+      "source_sha256": "7eb04b9b301106d7ebb9e30b13e9b2d5ea2f2c3c0b86bd46360213c82232bcd0",
+      "rows": [
+        {
+          "id": "v2-newdev-en-signal",
+          "passages": [
+            {
+              "id": "v2-newdev-en-signal-p1",
+              "span_minus_null": 6.271234750747681
+            }
+          ]
+        },
+        {
+          "id": "v2-newdev-en-winder",
+          "passages": [
+            {
+              "id": "v2-newdev-en-winder-p1",
+              "span_minus_null": -9.859025359153748
+            }
+          ]
+        },
+        {
+          "id": "v2-newdev-zh-paper",
+          "passages": [
+            {
+              "id": "v2-newdev-zh-paper-p1",
+              "span_minus_null": 2.8476064205169678
+            }
+          ]
+        },
+        {
+          "id": "v2-newdev-zh-rapids",
+          "passages": [
+            {
+              "id": "v2-newdev-zh-rapids-p1",
+              "span_minus_null": 7.840254783630371
+            }
+          ]
+        },
+        {
+          "id": "v2-newdev-en-kestrel",
+          "passages": [
+            {
+              "id": "v2-newdev-en-kestrel-p1",
+              "span_minus_null": 1.0836069583892822
+            }
+          ]
+        },
+        {
+          "id": "v2-newdev-en-mantel",
+          "passages": [
+            {
+              "id": "v2-newdev-en-mantel-p1",
+              "span_minus_null": -1.0832597613334656
+            }
+          ]
+        },
+        {
+          "id": "v2-newdev-en-pearl",
+          "passages": [
+            {
+              "id": "v2-newdev-en-pearl-p1",
+              "span_minus_null": 7.396743178367615
+            }
+          ]
+        },
+        {
+          "id": "v2-newdev-zh-slope",
+          "passages": [
+            {
+              "id": "v2-newdev-zh-slope-p1",
+              "span_minus_null": -1.126085638999939
+            }
+          ]
+        },
+        {
+          "id": "v2-newdev-zh-basalt",
+          "passages": [
+            {
+              "id": "v2-newdev-zh-basalt-p1",
+              "span_minus_null": 4.260175347328186
+            }
+          ]
+        },
+        {
+          "id": "v2-newdev-zh-harbor",
+          "passages": [
+            {
+              "id": "v2-newdev-zh-harbor-p1",
+              "span_minus_null": -3.7856883853673935
+            }
+          ]
+        },
+        {
+          "id": "v2-newdev-en-dipper",
+          "passages": [
+            {
+              "id": "v2-newdev-en-dipper-p1",
+              "span_minus_null": 7.319406747817993
+            }
+          ]
+        },
+        {
+          "id": "v2-newdev-en-vellum",
+          "passages": [
+            {
+              "id": "v2-newdev-en-vellum-p1",
+              "span_minus_null": -3.5858184099197388
+            }
+          ]
+        },
+        {
+          "id": "v2-newdev-en-orchid",
+          "passages": [
+            {
+              "id": "v2-newdev-en-orchid-p1",
+              "span_minus_null": 2.1800711154937744
+            }
+          ]
+        },
+        {
+          "id": "v2-newdev-zh-mirror",
+          "passages": [
+            {
+              "id": "v2-newdev-zh-mirror-p1",
+              "span_minus_null": -2.4281976222991943
+            }
+          ]
+        },
+        {
+          "id": "v2-newdev-zh-terrace",
+          "passages": [
+            {
+              "id": "v2-newdev-zh-terrace-p1",
+              "span_minus_null": 3.948719024658203
+            }
+          ]
+        },
+        {
+          "id": "v2-newdev-en-reedbed",
+          "passages": [
+            {
+              "id": "v2-newdev-en-reedbed-p1",
+              "span_minus_null": 1.7251935005187988
+            }
+          ]
+        },
+        {
+          "id": "v2-newdev-zh-trolley",
+          "passages": [
+            {
+              "id": "v2-newdev-zh-trolley-p1",
+              "span_minus_null": -1.6546569466590881
+            }
+          ]
+        },
+        {
+          "id": "v2-newdev-zh-spore",
+          "passages": [
+            {
+              "id": "v2-newdev-zh-spore-p1",
+              "span_minus_null": 7.2973668575286865
+            }
+          ]
+        },
+        {
+          "id": "v2-newdev-en-paint",
+          "passages": [
+            {
+              "id": "v2-newdev-en-paint-p1",
+              "span_minus_null": 1.0428199768066406
+            }
+          ]
+        },
+        {
+          "id": "v2-newdev-zh-spring",
+          "passages": [
+            {
+              "id": "v2-newdev-zh-spring-p1",
+              "span_minus_null": 2.352142095565796
+            }
+          ]
+        },
+        {
+          "id": "v2-newdev-en-grain",
+          "passages": [
+            {
+              "id": "v2-newdev-en-grain-p1",
+              "span_minus_null": 8.945977568626404
+            }
+          ]
+        },
+        {
+          "id": "v2-newdev-zh-dial",
+          "passages": [
+            {
+              "id": "v2-newdev-zh-dial-p1",
+              "span_minus_null": 0.5098394155502319
+            }
+          ]
+        },
+        {
+          "id": "v2-newdev-zh-scales",
+          "passages": [
+            {
+              "id": "v2-newdev-zh-scales-p1",
+              "span_minus_null": -1.39565908908844
+            }
+          ]
+        },
+        {
+          "id": "v2-newdev-en-barometer",
+          "passages": [
+            {
+              "id": "v2-newdev-en-barometer-p1",
+              "span_minus_null": -3.974048301577568
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "reproduced_original_aggregates": true,
+  "warm_latency_ms": {
+    "p50": 233.8,
+    "p95": 708.19,
+    "n": 103
+  },
+  "cpu_threads": 2,
+  "peak_resident_mib": 1070.2,
+  "elapsed_seconds": 36.927
+}

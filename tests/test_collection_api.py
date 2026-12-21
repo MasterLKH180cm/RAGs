@@ -8,7 +8,7 @@ import pytest
 
 from rags.admission import EvidenceAdmission
 from rags.api import create_app
-from rags.collection_models import CollectionConfig, MAX_REQUEST_BYTES
+from rags.collections.models import CollectionConfig, MAX_REQUEST_BYTES
 from rags.config import Settings
 from rags.features import FeatureFlags
 from rags.registry import CapabilityError
@@ -342,7 +342,7 @@ def test_capabilities_report_effective_collection_scopes_features_and_limits(set
     configuration = replace(settings, features=FeatureFlags(((disabled, False),)) if disabled else FeatureFlags(),
                             openai_key="private-provider-key-sentinel")
     app = create_app(configuration)
-    monkeypatch.setattr("rags.collection_service.CollectionStore", lambda *a, **kw: pytest.fail("Capabilities initialized collection storage"))
+    monkeypatch.setattr("rags.collections.service.CollectionStore", lambda *a, **kw: pytest.fail("Capabilities initialized collection storage"))
     with TestClient(app) as client:
         response = client.get("/capabilities", headers=headers("reader-a"))
         assert response.status_code == 200, response.text
@@ -387,6 +387,10 @@ def test_raw_search_is_unassessed_and_ask_keeps_exact_versioned_source_evidence(
     generated = client.post(path + "/ask", headers=headers("reader-a"),
                             json={"question": "retention policy", "mode": "lexical"}).json()
     assert text in generated["answer"] and citation["chunk_id"] in generated["budget"]["included_ids"]
+    assert "as_of" not in generated and "valid_from" not in citation and "valid_to" not in citation
+    historical = client.post(path + "/ask", headers=headers("reader-a"),
+                             json={"question": "retention policy", "mode": "lexical", "as_of": "2024-01-01T00:00:00Z"})
+    assert historical.status_code == 422
     empty = client.post(path + "/ask", headers=headers("reader-a"),
                         json={"question": "unfindableword", "mode": "lexical"}).json()
     assert empty["outcome"] == "insufficient_evidence" and empty["citations"] == [] and empty["supported"] is False

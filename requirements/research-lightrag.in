@@ -1,0 +1,8 @@
+# Official LightRAG release used by the adapter; preserve the upstream wheel identity.
+lightrag-hku @ https://files.pythonhosted.org/packages/f3/29/44c9df718091da249c9d06967452f0f06560c58d0fdee26e57e6ac8dd25a/lightrag_hku-1.5.7-py3-none-any.whl#sha256=895b81d94ca447afc6290c0e049d339f6caed46fbf29e4324f6db987046c6fcb
+fastembed==0.9.1
+pillow>=13,<14
+httpx[socks]>=0.27,<1
+requests[socks]
+pytest>=8,<10
+ruff==0.17.6

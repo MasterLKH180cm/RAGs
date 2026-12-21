@@ -1,0 +1,94 @@
+{
+  "schema_version": "admission-development-results-v1",
+  "profile_id": "a45a2a08624edafecead5d1f8bbb8aa0ea2c29f7a0f76d7392ba6d80e9049b3b",
+  "threshold": 13.5,
+  "scope": "Development examples used in task selection. Independent evaluations use separate fixtures.",
+  "correct": 12,
+  "total": 12,
+  "cases": [
+    {
+      "question": "How many payroll review days does the North site get?",
+      "source": "The South site has a six-day payroll review. North uses its own schedule.",
+      "expected": false,
+      "score": 11.25,
+      "passed": true
+    },
+    {
+      "question": "冷鏈運輸的標準溫度是幾度？",
+      "source": "出貨前會測溫。若異常，記錄單上會留下當天的日期。",
+      "expected": false,
+      "score": -17.75,
+      "passed": true
+    },
+    {
+      "question": "How do I get a replacement badge?",
+      "source": "A lost entry card can be reissued at reception upon presentation of ID.",
+      "expected": true,
+      "score": 26.0,
+      "passed": true
+    },
+    {
+      "question": "週末幾點能領到影印本？",
+      "source": "假日的文件副本自早上十點開始於櫃檯提供。",
+      "expected": true,
+      "score": 16.0,
+      "passed": true
+    },
+    {
+      "question": "Track an overdue shipment",
+      "source": "For delayed parcels, use the carrier tracking portal and enter the consignment number.",
+      "expected": true,
+      "score": 26.375,
+      "passed": true
+    },
+    {
+      "question": "What is the finance delegate's office in 2023?",
+      "source": "In 2024, the finance delegate occupied office A. The location for 2023 was not documented.",
+      "expected": false,
+      "score": -13.25,
+      "passed": true
+    },
+    {
+      "question": "Which team signs the hardware request?",
+      "source": "The infrastructure lead signs all equipment requisitions.",
+      "expected": true,
+      "score": 21.75,
+      "passed": true
+    },
+    {
+      "question": "請問為什麼拒絕退費？",
+      "source": "退費申請遭拒，承辦人員已完成通知。",
+      "expected": false,
+      "score": -10.0,
+      "passed": true
+    },
+    {
+      "question": "Can the service restore deleted items?",
+      "source": "Deleted items are retained in Trash for 14 days and can be restored there.",
+      "expected": true,
+      "score": 27.0,
+      "passed": true
+    },
+    {
+      "question": "How do I configure a backup?",
+      "source": "Set a target directory in Settings, enable daily backups, and save.",
+      "expected": true,
+      "score": 24.0,
+      "passed": true
+    },
+    {
+      "question": "How old must a visitor be?",
+      "source": "Visitors show their ID at the turnstile and sign the visitor book.",
+      "expected": false,
+      "score": -12.25,
+      "passed": true
+    },
+    {
+      "question": "什麼情況可以延長借閱期限？",
+      "source": "借閱圖書可預約，預約後憑通知取書。",
+      "expected": false,
+      "score": -13.5,
+      "passed": true
+    }
+  ]
+}

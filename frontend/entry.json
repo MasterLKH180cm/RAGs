@@ -1,0 +1,9 @@
+[
+  "session.js",
+  "overview.js",
+  "documents.js",
+  "actions.js",
+  "agents.js",
+  "workflows.js",
+  "bootstrap.js"
+]

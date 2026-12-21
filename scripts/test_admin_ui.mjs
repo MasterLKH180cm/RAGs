@@ -3,7 +3,7 @@
    same-origin API. In particular, no prior tenant response may survive logout
    or an in-flight A->B identity transition. */
 import assert from "node:assert/strict";
-import fs from "node:fs";
+import {execFileSync} from "node:child_process";
 import vm from "node:vm";
 
 const dom = new Map();
@@ -194,7 +194,9 @@ const sandbox = {
   setInterval() { return 0; },
   window: {scrollTo() {}},
 };
-const source = fs.readFileSync(new URL("../rags/admin_static/app.js", import.meta.url), "utf8");
+const source = execFileSync("python", ["-c",
+  "from rags.web_assets import javascript; print(javascript())"],
+  { cwd: new URL("../", import.meta.url), encoding: "utf8" });
 vm.runInNewContext(source, sandbox, {filename: "app.js", timeout: 2000});
 
 async function microtasks() {

@@ -8,6 +8,7 @@ page instructions can authorize a different target.
 from __future__ import annotations
 
 import asyncio
+from contextlib import suppress
 import hashlib
 import ipaddress
 import json
@@ -117,14 +118,13 @@ async def _blocking(function):
     def run():
         try:
             value, error = context.run(function), None
-        except Exception as exc:  # noqa: BLE001 -- Forward the original callback exception to its awaiter.
+        except Exception as exc:
             value, error = None, exc
         finally:
             _BLOCKING_SLOTS.release()
-        try:
+        # A timeout may have closed the event loop.
+        with suppress(RuntimeError):
             loop.call_soon_threadsafe(deliver, value, error)
-        except RuntimeError:
-            pass  # The operation timed out and its event loop has closed.
 
     worker = threading.Thread(target=run, name="rags-crag-bounded-callback", daemon=True)
     try:
@@ -337,7 +337,7 @@ async def acquire_async(question: str, namespace: str, hosts: list[str], provide
         raise
     except TimeoutError:
         raise CapabilityError("external_source_timeout", "CRAG external acquisition exceeded its complete wall deadline", 504) from None
-    except Exception:  # noqa: BLE001 -- Public acquisition errors never expose provider credentials or bodies.
+    except Exception:
         raise CapabilityError("external_source_failed", "CRAG external acquisition failed", 502) from None
     finally:
         execution_deadline.reset(token)

@@ -58,7 +58,7 @@ def test_concurrent_federated_requests_keep_separate_deadlines_and_usage(service
         return remote_response(question)
 
     monkeypatch.setattr(service.provider, "query_embedding", embedding)
-    monkeypatch.setattr("rags.retrieval.provider_transport.post", post)
+    monkeypatch.setattr("rags.federation.provider_transport.post", post)
     service.provider.begin_usage()
     deadlines = {"a": monotonic() + 5, "b": monotonic() + 8}
 
@@ -93,7 +93,7 @@ def test_exhausted_federation_deadline_prevents_remote_request(service, monkeypa
         calls.append(kwargs)
         return remote_response(kwargs["json"]["question"])
 
-    monkeypatch.setattr("rags.retrieval.provider_transport.post", post)
+    monkeypatch.setattr("rags.federation.provider_transport.post", post)
     token = execution_deadline.set(monotonic() - 1)
     try:
         with pytest.raises(CapabilityError) as error:

@@ -395,7 +395,7 @@ def build_parser() -> argparse.ArgumentParser:
     bench.add_argument("--chunks-per-document", type=int, default=8)
     bench.add_argument("--iterations", type=int, default=20)
     bench.add_argument("--json", action="store_true")
-    from rags.collection_cli import add_commands
+    from rags.collections.cli import add_commands
     add_commands(sub)
     from rags.model_selection import add_commands as add_model_commands
     add_model_commands(sub)
@@ -424,7 +424,7 @@ def main(argv: list[str] | None = None) -> int:
                 return 2
         load_configuration(args.env_file, getattr(args, "model_config", None))
         if args.command in {"collection", "records", "search"}:
-            from rags.collection_cli import run
+            from rags.collections.cli import run
             return run(args)
         if args.command == "agent":
             from rags.agents.config import AgentPlatformConfig

@@ -133,7 +133,7 @@ def test_actual_model_processing_override_never_silently_truncates_source(actual
 
 
 def test_actual_counter_does_not_reconfigure_shared_encoder(actual_encoder):
-    from rags.embedding_runtime import sentence_window
+    from rags.embeddings.runtime import sentence_window
 
     first = actual_encoder._first_module()
     source = "a" + " " * 8

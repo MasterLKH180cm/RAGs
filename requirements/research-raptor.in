@@ -1,0 +1,17 @@
+# Preserve RAPTOR source 7da1d48 and use the approved RAGs provider bridge.
+# The module also imports its optional T5, SBERT and Faiss classes at startup.
+faiss-cpu>=1.9,<2
+numpy>=1.26,<3
+openai>=3.3.1,<4
+scikit-learn>=1.6,<2
+sentence-transformers==5.7.0
+tenacity>=8.2,<10
+torch==2.15.0
+transformers==5.15.1
+umap-learn>=0.5.5,<0.6
+sentencepiece>=0.2,<0.3
+fastembed==0.9.1
+pillow>=13,<14
+httpx[socks]>=0.27,<1
+requests[socks]
+pytest>=8,<10

@@ -8,8 +8,8 @@ from pathlib import Path
 
 from rags import postgres
 from rags.agents.state import StateStore
-from rags.collection_store import TABLE_FIELDS as COLLECTION_FIELDS
-from rags.collection_store import CollectionStore
+from rags.collections.store import TABLE_FIELDS as COLLECTION_FIELDS
+from rags.collections.store import CollectionStore
 from rags.multimodal import ASSET_FIELDS, AssetStore
 from rags.registry import CapabilityError
 from rags.storage import CHUNK_FIELDS, DOC_COLUMNS, REVISION_FIELDS, Store
@@ -39,9 +39,9 @@ def _source_tables(source) -> set[str]:
     tables = {row["name"] for row in source.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     if set(TABLE_FIELDS) - {"image_assets"} - AGENT_TABLES - COLLECTION_TABLES - tables:
         raise ValueError("Source must contain the complete migrated RAG SQLite schema")
-    if tables & AGENT_TABLES and not AGENT_TABLES <= tables:
+    if tables & AGENT_TABLES and not tables >= AGENT_TABLES:
         raise ValueError("Source must contain the complete native agent schema")
-    if tables & COLLECTION_TABLES and not COLLECTION_TABLES <= tables:
+    if tables & COLLECTION_TABLES and not tables >= COLLECTION_TABLES:
         raise ValueError("Source must contain the complete collection schema")
     for table, fields in TABLE_FIELDS.items():
         if table not in tables:

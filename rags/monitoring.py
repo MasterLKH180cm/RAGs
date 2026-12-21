@@ -18,6 +18,7 @@ import time
 import httpx
 
 from rags import provider_transport
+from rags.quality_contracts import parse_parent, span_kind
 
 
 BUCKETS_MS = (5, 10, 25, 50, 100, 250, 500, 1000, 2500)
@@ -69,6 +70,7 @@ class RequestEvent:
     start_ns: int
     end_ns: int
     tenant: str | None = field(default=None, repr=False)
+    parent: tuple[str, str, bool] | None = field(default=None, repr=False)
 
 
 class Monitor:
@@ -97,7 +99,7 @@ class Monitor:
             self._thread.start()
 
     def record(self, *, tenant: str | None, route: str, method: str, status: int,
-               duration_ms: float, start_ns: int, end_ns: int) -> None:
+               duration_ms: float, start_ns: int, end_ns: int, traceparent: str | None = None) -> None:
         # No raw path, tokens, headers, prompt text, document IDs or exception messages.
         if not ROUTE.fullmatch(route):
             route = "/unmatched"
@@ -105,7 +107,7 @@ class Monitor:
         status = status if isinstance(status, int) and 100 <= status <= 599 else 500
         duration_ms = max(0., min(float(duration_ms), 120_000.))
         event = RequestEvent(time.time(), route, method, status, duration_ms, start_ns, end_ns,
-                             tenant=tenant)
+                             tenant=tenant, parent=parse_parent(traceparent) if self.enabled else None)
         group = f"{status // 100}xx"
         key = (route, method, group)
         with self._lock:
@@ -169,11 +171,16 @@ class Monitor:
     def _traces(self, events: list[RequestEvent]) -> dict:
         spans = []
         for item in events:
+            if item.parent and not item.parent[2]:
+                continue
             spans.append({
-                "traceId": secrets.token_hex(16), "spanId": secrets.token_hex(8),
+                "traceId": item.parent[0] if item.parent else secrets.token_hex(16),
+                **({"parentSpanId": item.parent[1]} if item.parent else {}),
+                "spanId": secrets.token_hex(8), "flags": 1,
                 "name": item.method + " " + item.route, "kind": 2,
                 "startTimeUnixNano": str(item.start_ns), "endTimeUnixNano": str(item.end_ns),
-                "attributes": [_attribute("http.request.method", item.method),
+                "attributes": [_attribute("openinference.span.kind", span_kind(item.route)),
+                               _attribute("http.request.method", item.method),
                                _attribute("http.route", item.route),
                                _attribute("http.response.status_code", item.status)],
                 "status": {"code": 2 if item.status >= 500 else 1},
@@ -224,7 +231,9 @@ class Monitor:
         if not self.enabled or not events:
             return
         try:
-            self._post("/v1/traces", self._traces(events))
+            traces = self._traces(events)
+            if traces["resourceSpans"][0]["scopeSpans"][0]["spans"]:
+                self._post("/v1/traces", traces)
             self._post("/v1/metrics", self._metrics())
         except (httpx.HTTPError, OSError, ValueError):
             with self._lock:

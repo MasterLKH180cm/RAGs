@@ -13,7 +13,7 @@ import httpx
 
 from rags import provider_transport
 from rags.config import Settings
-from rags.embedding_runtime import EmbeddingWindow, disable_encoder_telemetry, fastembed_window, sentence_encoder, sentence_execution, sentence_prompt, sentence_window
+from rags.embeddings.runtime import EmbeddingWindow, disable_encoder_telemetry, fastembed_window, sentence_encoder, sentence_execution, sentence_prompt, sentence_window
 from rags.model_profiles import MAX_EMBEDDING_DIMENSIONS, chat_profile, normalized_usage, strict_json
 from rags.registry import CapabilityError
 from rags.agents.deadline import remaining_timeout
@@ -139,6 +139,27 @@ def local_embedding(text: str, dims: int = 384) -> list[float]:
 
 
 class Providers:
+    def for_embedding_profile(self, alias: str) -> "Providers":
+        from dataclasses import replace
+        from rags.config import secret
+        profile = self.settings.embedding_profiles.get(alias)
+        if profile is None:
+            raise CapabilityError("unknown_embedding_profile", "Select an approved embedding profile", 422)
+        self.settings.features.require("embedding." + profile.provider)
+        # Never inherit a default deployment credential or remote role for another endpoint.
+        selected = replace(
+            self.settings, embedding_provider=profile.provider, embedding_model=profile.model,
+            fastembed_model=profile.model if profile.provider == "fastembed" else self.settings.fastembed_model,
+            embedding_revision=profile.revision or None, embedding_base_url=profile.base_url,
+            embedding_api_key=secret(profile.api_key_env) if profile.api_key_env else "",
+            embedding_auth_mode=profile.auth_mode, embedding_dimensions=profile.dimensions,
+            embedding_query_prefix=profile.query_prefix, embedding_document_prefix=profile.document_prefix,
+            embedding_query_input_type=None, embedding_document_input_type=None,
+            embedding_tokenizer_config=profile.tokenizer, embedding_max_tokens=profile.token_limit,
+            embedding_space_id=profile.space_id,
+        )
+        return Providers(selected)
+
     def __init__(self, settings: Settings):
         self.settings = settings
         self._dimensions = settings.embedding_dimensions

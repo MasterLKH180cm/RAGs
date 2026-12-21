@@ -1,5 +1,6 @@
 """Authenticated research sidecar; one fixed worker process and index per request."""
 import asyncio
+from contextlib import suppress
 from dataclasses import dataclass, field
 import hmac
 import json
@@ -216,10 +217,8 @@ class ProcessRunner:
             finally:
                 if child is not None:
                     # A library may leave descendants after its leader exits.
-                    try:
+                    with suppress(ProcessLookupError):
                         os.killpg(child.pid, signal.SIGKILL)
-                    except ProcessLookupError:
-                        pass
                     # A killed process can still have buffered stdout above the
                     # StreamReader high-water mark. wait() alone may then wait
                     # forever for pipe closure; drain the bounded remainder after

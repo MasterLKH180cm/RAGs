@@ -12,7 +12,7 @@ import pytest
 from rags import cli
 from rags.api import create_app
 from rags.auth import PERMISSIONS, Principal
-from rags.collection_service import CollectionService
+from rags.collections.service import CollectionService
 from rags.config import Settings
 from rags.providers import Providers
 from rags.registry import CapabilityError

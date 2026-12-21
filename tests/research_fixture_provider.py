@@ -105,7 +105,10 @@ def record_actual_report(engine: str, result: dict, provider: RealBGEFixtureProv
         path = root / name
         artifacts[name] = hashlib.sha256(path.read_bytes()).hexdigest()
     libraries = ["fastembed", "onnxruntime", "tokenizers", "numpy", "tiktoken"]
-    libraries += ["lightrag-hku", "networkx", "nano-vectordb"] if engine == "lightrag" else ["umap-learn", "scikit-learn", "torch"]
+    if engine == "lightrag":
+        libraries.extend(["lightrag-hku", "networkx", "nano-vectordb"])
+    else:
+        libraries.extend(["umap-learn", "scikit-learn", "torch", "transformers", "sentence-transformers"])
     report = {
         "schema": "actual-upstream-verification-v1", "engine": engine,
         "verified_at": datetime.now(UTC).isoformat(), "python": platform.python_version(),

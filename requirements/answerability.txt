@@ -7,7 +7,7 @@ certifi==2026.11.20
 charset-normalizer==3.5.2
 click==8.5.1
 fastapi==0.165.1
-filelock==4.2.4
+filelock==4.3.0
 fsspec==2026.9.0
 h11==0.16.0
 hf-xet==1.8.0
@@ -36,7 +36,7 @@ regex==2026.11.19
 requests==2.34.2
 rich==15.0.0
 safetensors==0.8.0
-setuptools==78.1.0
+setuptools==84.2.1
 shellingham==1.5.4
 starlette==1.10.0
 sympy==1.14.0

@@ -20,6 +20,29 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  research-security:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version-file: .python-version
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version: "0.13.9"
+      - name: Audit all locked core packages without exclusions
+        run: uv audit --locked
+      - run: uv sync --locked --extra dev
+      - name: Check all six research locks against current OSV package advisories
+        run: .venv/bin/python scripts/audit_research_locks.py --output reports/testing/research-osv.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: research-osv
+          path: reports/testing/research-osv.json
+          if-no-files-found: error
+
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -69,7 +92,7 @@ jobs:
         run: |
           ruff check rags tests scripts conftest.py --select E4,E7,E9,F
           ruff check rags --select B,RUF021
-          node --check rags/admin_static/app.js
+          for file in frontend/js/*.js; do node --check "$file"; done
           node scripts/test_admin_ui.mjs
       - name: Labelled retrieval evaluation
         run: python -m rags.evaluate --dataset examples/eval_v02.json --k 3 --generate > evaluation-v02.json
@@ -147,17 +170,19 @@ jobs:
           from importlib import resources
           from pathlib import Path
           import sys
-          root = resources.files("rags").joinpath("admin_static")
+          root = resources.files("rags").joinpath("frontend")
           assert Path(str(root)).resolve().is_relative_to(Path(sys.prefix).resolve())
-          for name in ("index.html", "style.css", "app.js"):
+          from rags.web_assets import javascript
+          assert len(javascript()) > 1000
+          for name in ("index.html", "style.css"):
               assert len(root.joinpath(name).read_bytes()) > 1000
           package = resources.files("rags")
           for name in ("model_benchmark.py", "model_profiles.py", "provider_transport.py",
                        "research/graphrag_adapter.py", "research/hipporag_adapter.py",
                        "research/selfrag_adapter.py", "research/selfrag_runtime.py",
                        "research/crag_adapter.py", "research/crag_web.py",
-                       "client.py", "collection_api.py", "collection_service.py", "collection_store.py",
-                       "collection_models.py", "collection_filters.py", "collection_search.py", "collection_cli.py",
+                       "client.py", "collections/api.py", "collections/service.py", "collections/store.py",
+                       "collections/models.py", "collections/filters.py", "collections/search.py", "collections/cli.py",
                        "templates/inkling.env", "templates/inkling-local.env", "templates/litellm.env"):
               assert package.joinpath(name).is_file()
           print("Installed wheel contains the dashboard, Inkling profile and benchmark")
@@ -507,16 +532,22 @@ jobs:
         with:
           path: /tmp/rags-answerability-models
           key: qwen-1.7b-70d244cc-v03-${{ runner.os }}
+      - name: Verify the CPU admission image and offline HTTP query
+        run: bash scripts/ci_admission_image.sh
       - name: Install reproduced CPU answerability runtime
         run: bash scripts/install-answerability.sh "$RUNNER_TEMP/admission-venv"
+      - name: Compare resident and mapped Qwen weights on two tiny CPU checkpoints
+        run: >-
+          "$RUNNER_TEMP/admission-venv/bin/python" -m pytest -q tests/test_qwen_weight_storage.py
+          -m external --require-no-skips
       - name: Fetch and verify the pinned public checkpoint
         run: |
           "$RUNNER_TEMP/admission-venv/bin/python" - <<'PY'
           import os
           from rags.admission import load_profile
           from rags.answerability import AnswerabilityScorer
-          scorer = AnswerabilityScorer(os.environ["RAGS_MODEL_CACHE"], allow_download=True)
-          scorer.verify(load_profile("profiles/admission-qwen-t5.json"))
+          profile = load_profile("profiles/admission-qwen-grounded-v1.json")
+          AnswerabilityScorer.from_profile(profile, os.environ["RAGS_MODEL_CACHE"], allow_download=True)
           print("Pinned artifacts, tokenizer, prompt and runtime match the frozen profile")
           PY
       - name: Run actual contract cases and audit recorded full quality evidence
@@ -540,7 +571,9 @@ jobs:
           lines = ["## Actual pinned admission runtime", "",
                    "Runtime contract status: **" + report["status"] + "**",
                    "Calibration contract cases scored in this run: " + str(len(report["cases"])),
-                   "Frozen profile: " + report["profile_id"], "",
+                   "Fresh tied-cutoff regression scores (both generation modes): " + json.dumps(report["generation_consistency"]["scores"]),
+                   "Frozen profile: " + report["profile_id"],
+                   "Public-prefix/full-forward and concurrent comparisons: " + json.dumps(report["public_prefix_check"]), "",
                    "## Recorded full quality evidence", "",
                    "Recorded report: " + recorded["report_path"],
                    "Recorded report SHA-256: " + recorded["report_sha256"],
@@ -558,6 +591,7 @@ jobs:
           if not quality["passed"]:
               print("::warning::Recorded frozen-profile quality targets failed; the profile remains unapproved and disabled by default.")
           assert report["status"] == "passed" and len(report["cases"]) == 2
+          assert report["generation_consistency"]["checks"]["passed"]
           PY
       - uses: actions/upload-artifact@v4
         if: always()
@@ -566,8 +600,11 @@ jobs:
           path: reports/ci-admission-runtime.json
 
   full-admission-benchmark:
-    name: Manual full frozen admission benchmark with enforced quality
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.full_admission_benchmark }}
+    name: Full frozen admission benchmark with enforced quality
+    if: >-
+      (github.event_name == 'workflow_dispatch' && inputs.full_admission_benchmark) ||
+      (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository &&
+       contains(github.event.pull_request.body, '[full-admission]'))
     runs-on: ubuntu-latest
     timeout-minutes: 360
     env:
@@ -600,14 +637,14 @@ jobs:
           import os
           from rags.admission import load_profile
           from rags.answerability import AnswerabilityScorer
-          scorer = AnswerabilityScorer(os.environ["RAGS_MODEL_CACHE"], allow_download=True)
-          scorer.verify(load_profile("profiles/admission-qwen-t5.json"))
+          profile = load_profile("profiles/admission-qwen-grounded-v1.json")
+          AnswerabilityScorer.from_profile(profile, os.environ["RAGS_MODEL_CACHE"], allow_download=True)
           print("Pinned artifacts, tokenizer, prompt and runtime match the frozen profile")
           PY
       - name: Run the complete frozen benchmark and enforce every quality target
         run: >-
           "$RUNNER_TEMP/admission-venv/bin/python" -m rags.verify_admission
-          --profile profiles/admission-qwen-t5.json
+          --profile profiles/admission-qwen-grounded-v1.json
           --holdout examples/admission_holdout_v03.json
           --regression examples/eval_v02.json
           --cache-dir "$RAGS_MODEL_CACHE"
@@ -730,7 +767,7 @@ jobs:
           path: |
             /tmp/rags-selfrag/selfrag_llama2_7b.Q4_K_M.gguf
             /tmp/rags-selfrag/selfrag-manifest.json
-          key: selfrag-official-q4-e6bcabadccb9-${{ runner.os }}
+          key: selfrag-official-q4-e6bcabadccb9-${{ runner.os }}-${{ hashFiles('requirements/research-selfrag-convert.txt', 'scripts/selfrag_local.py', 'tests/e2e_selfrag_conversion.py') }}
       - name: Install the ordinary offline-capable application
         run: uv sync --locked --extra dev
       - name: Provision the verified native CPU runtime
@@ -751,8 +788,8 @@ jobs:
           # F16 intermediate and verified Q4 artifact; no repository data is removed.
           sudo rm -rf /usr/local/lib/android /usr/share/dotnet
           uv venv --python python3.12 "$RUNNER_TEMP/selfrag-convert"
-          uv pip install --python "$RUNNER_TEMP/selfrag-convert/bin/python" --torch-backend cpu \
-            -r requirements/research-selfrag-convert.txt
+          uv pip sync --python "$RUNNER_TEMP/selfrag-convert/bin/python" --torch-backend cpu --require-hashes \
+            requirements/research-selfrag-convert.txt
       - name: Measure cold-conversion storage and archive headroom
         if: steps.selfrag-cache.outputs.cache-hit != 'true'
         run: |
@@ -800,7 +837,14 @@ jobs:
           uv run --no-sync python scripts/selfrag_local.py prepare
           --cache-dir /tmp/rags-selfrag --llama-dir "$RAGS_SELFRAG_LLAMA_DIR"
           --python "$RUNNER_TEMP/selfrag-convert/bin/python"
+      - name: Verify converter parity on tensors and official tokenizer
+        if: steps.selfrag-cache.outputs.cache-hit != 'true'
+        run: >-
+          "$RUNNER_TEMP/selfrag-convert/bin/python" tests/e2e_selfrag_conversion.py
+          --assets-dir /tmp/rags-selfrag --report reports/ci-selfrag-converter.json
       - name: Reclaim verified job-owned conversion inputs
+        env:
+          SELFRAG_COLD_PREPARATION: ${{ steps.selfrag-cache.outputs.cache-hit != 'true' }}
         run: |
           uv run --no-sync python - <<'PY'
           import json
@@ -822,17 +866,20 @@ jobs:
           allowed = {name: identity for name, identity in SOURCE_FILES.items() if name.endswith(".bin")}
           allowed.update({F16_FILENAME: (F16_BYTES, F16_SHA256),
                           "llama-source.tar.gz": (SOURCE_ARCHIVE_BYTES, SOURCE_ARCHIVE_SHA256)})
+          cold = os.environ["SELFRAG_COLD_PREPARATION"] == "true"
           removed = []
           for name, (size, digest) in allowed.items():
               target = cache / name
               if not target.exists() and not target.is_symlink():
+                  if cold:
+                      raise SystemExit("Cold Self-RAG preparation did not produce a required input receipt")
                   continue
               if not verified(target, size, digest):
                   raise SystemExit("Refusing to remove an unverified Self-RAG conversion input")
               target.unlink()
-              removed.append({"filename": name, "bytes": size})
+              removed.append({"filename": name, "bytes": size, "sha256": digest})
           evidence = {"schema": "selfrag-ci-input-cleanup-v1", "final_model_verified": True,
-                      "manifest_verified": True, "removed": removed,
+                      "manifest_verified": True, "cold_conversion": cold, "removed": removed,
                       "available_free_bytes": shutil.disk_usage(cache).free}
           destination = Path("reports/ci-selfrag-storage-cleanup.json")
           destination.parent.mkdir(parents=True, exist_ok=True)
@@ -857,5 +904,6 @@ jobs:
             reports/ci-selfrag-http.json
             reports/ci-selfrag-storage-preflight.json
             reports/ci-selfrag-storage-cleanup.json
+            reports/ci-selfrag-converter.json
             /tmp/rags-selfrag/selfrag-manifest.json
           if-no-files-found: error

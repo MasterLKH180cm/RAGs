@@ -8,8 +8,8 @@ from urllib.parse import parse_qsl, quote, urlencode, urlsplit, urlunsplit
 
 import pytest
 
-from rags.collection_models import canonical_dense
-from rags.collection_store import TABLE_FIELDS, CollectionStore
+from rags.collections.models import canonical_dense
+from rags.collections.store import TABLE_FIELDS, CollectionStore
 from rags.migrate import import_sqlite
 from rags.registry import CapabilityError
 from rags.storage import Store
@@ -74,7 +74,7 @@ def test_native_pgvector_ranks_only_authorized_records_and_unicode_ties(database
     collections, collection = setup_records(database, records)
     other = collections.create("other", "main", {}, config())
     collections.write("other", other["id"], "add", [record("foreign", embedding=(1, 2, 3))], expected_generation=0)
-    monkeypatch.setattr("rags.collection_store.cosine", lambda *_: pytest.fail("PostgreSQL must perform native vector ranking"))
+    monkeypatch.setattr("rags.collections.store.cosine", lambda *_: pytest.fail("PostgreSQL must perform native vector ranking"))
     with collections.read_snapshot("tenant", collection["id"]) as scoped:
         ranked = scoped.dense([1, 2, 3], set(identifiers) | {"foreign"}, 3)
         assert [identifier for identifier, _ in ranked] == sorted(identifiers)[:3]

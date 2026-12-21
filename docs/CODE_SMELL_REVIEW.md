@@ -220,7 +220,7 @@ new inference-throughput benchmark.
 
 ### CR-12 · P2 · CLI file limits checked a different file state from the read
 
-**Location:** [`cli`](../rags/cli.py), [`collection_cli`](../rags/collection_cli.py)
+**Location:** [`cli`](../rags/cli.py), [`collection_cli`](../rags/collections/cli.py)
 and new [`file_io`](../rags/file_io.py).
 
 Environment, goal and question files used `stat` followed by an unbounded
@@ -263,7 +263,7 @@ unchanged. No new actual-model quality result is inferred from these fixtures.
 
 ### CR-14 · P2 · Older admin responses replaced the latest document page
 
-**Location:** [`admin_static/app.js`](../rags/admin_static/app.js), `loadDocuments`.
+**Location:** [`frontend/js/documents.js`](../frontend/js/documents.js), `loadDocuments`.
 
 The identity epoch rejected another tenant's response, but two requests within
 one session could complete out of order. A late old page or error replaced newer
@@ -312,8 +312,8 @@ The launch-environment regression is in
 ### CR-18 · P2 · Copied JSON validators disagreed about nonfinite numbers
 
 **Location:** [`client`](../rags/client.py),
-[`collection_cli`](../rags/collection_cli.py),
-[`collection_api`](../rags/collection_api.py) and OAuth parsing.
+[`collection_cli`](../rags/collections/cli.py),
+[`collection_api`](../rags/collections/api.py) and OAuth parsing.
 
 The SDK and collection parser copies rejected duplicate keys and literal `NaN`,
 but missed exponent overflow such as `1e999`. Baseline OAuth used plain
@@ -516,13 +516,13 @@ rags/benchmark.py
 rags/chunking.py
 rags/cli.py
 rags/client.py
-rags/collection_api.py
-rags/collection_cli.py
-rags/collection_filters.py
-rags/collection_models.py
-rags/collection_search.py
-rags/collection_service.py
-rags/collection_store.py
+rags/collections/api.py
+rags/collections/cli.py
+rags/collections/filters.py
+rags/collections/models.py
+rags/collections/search.py
+rags/collections/service.py
+rags/collections/store.py
 rags/config.py
 rags/evaluate.py
 rags/features.py
@@ -562,9 +562,9 @@ rags/vision.py
 ### Administrative assets (3)
 
 ```text
-rags/admin_static/app.js
-rags/admin_static/index.html
-rags/admin_static/style.css
+frontend/js/documents.js
+frontend/index.html
+frontend/style.css
 ```
 
 ### Executable scripts (19)

@@ -5,16 +5,14 @@ import json
 import math
 from pathlib import Path
 
-from rags.admission import CrossEncoderScorer, PROFILE_SCHEMA, canonical_digest, finite, load_profile
-
-
-OBJECTIVE = "max_specificity_then_retention_then_smallest_threshold_v1"
+from rags.admission import (CrossEncoderScorer, MIDPOINT_OBJECTIVE, OBJECTIVE, PROFILE_SCHEMA,
+                            canonical_digest, finite, load_profile)
 
 
 def read_dataset(path: str) -> dict:
     value = json.loads(Path(path).read_text(encoding="utf-8"))
     cases = value.get("cases")
-    if (value.get("schema_version") != "admission-cases-v1" or value.get("split") not in {"calibration", "holdout"}
+    if (value.get("schema_version") != "admission-cases-v1" or value.get("split") not in {"calibration", "development", "holdout"}
             or not isinstance(cases, list) or not cases or len(cases) > 1000
             or value.get("cases_digest", {}).get("value") != canonical_digest(cases)):
         raise ValueError("Invalid or modified admission fixture")
@@ -83,13 +81,30 @@ def choose_threshold(rows: list[dict]) -> tuple[float, dict]:
     return max(feasible, key=lambda item: (item[1]["negative_refused"], item[1]["positive_retained"], -item[0]))
 
 
+def gap_midpoint(rows: list[dict], threshold: float) -> float:
+    """Centre the boundary within the optimal partition without changing any calibration labels."""
+    excluded = [row["score"] for row in rows if row["score"] < threshold]
+    if not excluded:
+        return threshold
+    lower = max(excluded)
+    upper = min(row["score"] for row in rows if row["score"] >= threshold)
+    midpoint = lower / 2 + upper / 2
+    # Adjacent floating-point values may round back onto the last excluded value.
+    return midpoint if lower < midpoint <= upper else upper
+
+
 def build_profile(dataset: dict, scorer, rows: list[dict]) -> dict:
     if dataset["split"] != "calibration":
         raise ValueError("Only the calibration split can choose a threshold")
     threshold, metrics = choose_threshold(rows)
+    objective = OBJECTIVE
+    from rags.answerability import GROUNDED_TASK
+    if scorer.identity.get("prompt_sha256") == GROUNDED_TASK.digest:
+        objective = MIDPOINT_OBJECTIVE
+        threshold = gap_midpoint(rows, threshold)
     profile = {"schema_version": PROFILE_SCHEMA, "scorer": scorer.identity, "threshold": threshold,
                "languages": ["en", "zh"], "calibration": {"cases_digest": canonical_digest(dataset["cases"]),
-               "objective": OBJECTIVE, "minimum_positive_retention": 0.95, "measurements": metrics}}
+               "objective": objective, "minimum_positive_retention": 0.95, "measurements": metrics}}
     return {**profile, "profile_id": canonical_digest(profile)}
 
 
@@ -130,20 +145,28 @@ def main() -> None:
     parser.add_argument("--profile", required=True, help="New output profile for calibration, frozen input for evaluation")
     parser.add_argument("--report", required=True)
     parser.add_argument("--cache-dir", default=None)
-    parser.add_argument("--scorer", choices=["bge", "qwen"], default="bge", help="Calibration scorer; evaluation dispatches from the frozen profile")
+    parser.add_argument("--scorer", choices=["bge", "qwen", "qwen-grounded"], default="bge", help="Calibration scorer; evaluation dispatches from the frozen profile")
+    parser.add_argument("--enforce-quality", action="store_true",
+                        help="For evaluate, write the report and exit 2 if a frozen holdout target failed")
     args = parser.parse_args()
+    if args.enforce_quality and args.action != "evaluate":
+        parser.error("--enforce-quality applies only to holdout evaluation")
     dataset = read_dataset(args.dataset)
     if args.action == "calibrate" and dataset["split"] != "calibration":
         parser.error("Calibration cannot use held-out labels")
-    if args.action == "evaluate" and dataset["split"] != "holdout":
-        parser.error("Use evaluate only for the frozen holdout; calibration reports already contain calibration metrics")
+    if args.action == "evaluate" and dataset["split"] == "calibration":
+        parser.error("Calibration reports already contain calibration measurements")
+    if args.enforce_quality and dataset["split"] != "holdout":
+        parser.error("Only a holdout can qualify a frozen profile")
     if Path(args.report).exists() or (args.action == "calibrate" and Path(args.profile).exists()):
         parser.error("Refusing to overwrite an existing profile or report")
     profile = load_profile(args.profile) if args.action == "evaluate" else None
-    use_qwen = args.scorer == "qwen" if profile is None else profile["scorer"]["model"] == "Qwen/Qwen3-1.7B"
+    use_qwen = args.scorer in {"qwen", "qwen-grounded"} if profile is None else profile["scorer"]["model"] == "Qwen/Qwen3-1.7B"
     if use_qwen:
-        from rags.answerability import AnswerabilityScorer
-        scorer = AnswerabilityScorer(args.cache_dir, allow_download=args.action == "calibrate")
+        from rags.answerability import AnswerabilityScorer, GROUNDED_TASK, LEGACY_TASK
+        prompt = (profile["scorer"]["prompt_sha256"] if profile else
+                  (GROUNDED_TASK if args.scorer == "qwen-grounded" else LEGACY_TASK).digest)
+        scorer = AnswerabilityScorer(args.cache_dir, allow_download=args.action == "calibrate", prompt_sha256=prompt)
     else:
         scorer = CrossEncoderScorer(args.cache_dir, allow_download=args.action == "calibrate")
     if profile:
@@ -156,6 +179,8 @@ def main() -> None:
     write_new(args.report, report)
     print(json.dumps({"profile_id": profile["profile_id"], "threshold": profile["threshold"],
                       "metrics": report["metrics"], "quality_gate": report.get("quality_gate")}, ensure_ascii=False))
+    if args.enforce_quality and not report["quality_gate"]["passed"]:
+        raise SystemExit(2)
 
 
 if __name__ == "__main__":

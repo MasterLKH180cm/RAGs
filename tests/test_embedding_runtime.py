@@ -7,12 +7,12 @@ from types import SimpleNamespace
 import httpx
 import pytest
 
-import rags.embedding_runtime as runtime
+import rags.embeddings.runtime as runtime
 import rags.providers as provider_module
 from rags.agents.config import AgentPlatformConfig
 from rags.agents.router import ModelRouter
 from rags.config import Settings
-from rags.embedding_runtime import EmbeddingWindow
+from rags.embeddings.runtime import EmbeddingWindow
 from rags.providers import Providers
 from rags.registry import CapabilityError
 

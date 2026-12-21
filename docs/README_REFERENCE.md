@@ -912,11 +912,11 @@ Every text query returns the same evidence contract, including retrieval-only qu
 
 The relevance scorer uses actual multilingual BGE ONNX inference. The separate answerability scorer uses pinned Qwen3-1.7B CPU inference and a fixed source-only YES/NO instruction, scored by its next-token logit difference. Profiles identify the exact token window and any source-prefix truncation. Scores are not probabilities. Acceptance preserves the candidate ranking/set; there is no hidden lexical veto or common cutoff for cosine, RRF and learned logits.
 
-The current answerability CPU installation runs Transformers 5.15.1 with `profiles/admission-qwen-t5.json`. The scorer rejects profiles recorded under a different runtime. The following v0.3 results refer to the earlier frozen profile. [Current dependency and model validation](OPTIONAL_RUNTIME_SECURITY.md)
+The answerability CPU installation runs Transformers 5.15.1 and selects the assessment prompt recorded in the operator’s profile. The scorer verifies the runtime, prompt, tokenizer and checkpoint at load. The following v0.3 results refer to the historical profile. [Current profiles and measured results](RESEARCH_REMEDIATION_RESULTS.md)
 
 Calibration and validation are separate: [48 frozen calibration cases](../examples/admission_calibration_v03.json) and [32 topic-disjoint held-out cases](../examples/admission_holdout_v03.json), balanced between English and Traditional Chinese. The first BGE profile retained 23/24 calibration positives but refused only 1/24 negatives; [its report](../reports/admission-calibration-v03.json) remains a visible failed answerability candidate. A profile's presence is not evidence that it passed the quality gates. The [v0.3 specification](SPEC_V03.md) fixes the objective, holdout targets and amendment history before additional scoring implementation.
 
-**The frozen Qwen profile failed the quality gates and is not enabled by default.** The [final verification report](../reports/admission-verification-qwen-v03.json) passed all 21 correctness checks but only 7 of 11 quality checks. Its threshold and prompt were not changed after held-out evaluation.
+**The historical v0.3 Qwen profile failed the quality gates and is not enabled by default.** The [final verification report](../reports/admission-verification-qwen-v03.json) passed all 21 correctness checks but only 7 of 11 quality checks. Its threshold and prompt were not changed after held-out evaluation.
 
 | Frozen verification | Measured result | Specified target |
 | --- | --- | --- |
@@ -1327,7 +1327,7 @@ collection inventories and per-file JSON/XML/HTML coverage. A selected
 skip/xfail/xpass, an unclassified test or a missing production coverage file
 fails the required gate.
 
-Ordinary CI runs actual Qwen acceptance/refusal on two preselected calibration cases and audits the immutable complete quality report. It checks all file/dataset/profile identities and recomputes the recorded gates, while clearly labelling those metrics as historical. The full 472-forward benchmark is a separate manual workflow option, `full_admission_benchmark`, using the unchanged `--enforce-quality` command and a bounded CPU budget. Any scoring/retrieval change or proposed profile promotion requires a new complete benchmark; a successful contract smoke or recorded-report audit cannot substitute for it. See [the CI resource specification](SPEC_V03.md#9-ci-resource-and-evidence-amendment).
+Ordinary CI scores two calibration contract cases with Qwen and compares the public-prefix implementation with complete forwards and concurrent replays on four bilingual requests. It verifies the file identities and recomputes the original benchmark gates for grounded-v1 and the historical v0.3 baseline from their recorded measurements. The manual workflow option `full_admission_benchmark` repeats the complete benchmark with `--enforce-quality`. Changes to scoring or retrieval and proposed profile promotions require a fresh complete run. [CI resource specification](SPEC_V03.md#9-ci-resource-and-evidence-amendment) · [Grounded-v1 runtime comparison](../reports/admission-runtime-qwen-grounded-v1.json)
 
 ```bash
 uv sync --locked --extra dev --extra pdf --extra mcp --extra vision --extra postgres

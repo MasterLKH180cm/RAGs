@@ -135,3 +135,16 @@ def test_timestamp_normalizes_offsets_for_exact_storage_comparison():
 def test_store_rejects_an_unshared_memory_database_before_opening_a_connection():
     with pytest.raises(ValueError, match="independent SQLite connections"):
         Store(":memory:")
+
+
+@pytest.mark.parametrize("first,second", [("a", "z"), ("z", "a")])
+def test_rrf_tied_cutoff_uses_document_and_position_before_revision_id(first, second):
+    chunks = {
+        first: {"document_id": "doc", "ordinal": 0},
+        second: {"document_id": "doc", "ordinal": 1},
+        "other": {"document_id": "another", "ordinal": 3},
+    }
+    tied = [[second, first], [first, second]]
+    assert rrf(tied, 1, chunks=chunks) == [(first, 1 / 61 + 1 / 62)]
+    assert rrf([[first, "other"], ["other", first]], 1, chunks=chunks)[0][0] == "other"
+    assert rrf([[second, first], [second, first]], 1, chunks=chunks)[0][0] == second

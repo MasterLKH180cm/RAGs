@@ -8,8 +8,8 @@ import pytest
 
 from rags.agents.deadline import execution_deadline
 from rags.auth import PERMISSIONS, Principal
-from rags.collection_models import CollectionConfig
-from rags.collection_service import CollectionService
+from rags.collections.models import CollectionConfig
+from rags.collections.service import CollectionService
 from rags.config import Settings
 from rags.features import FeatureFlags
 from rags.providers import Providers

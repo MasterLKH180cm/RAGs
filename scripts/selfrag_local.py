@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-from contextlib import contextmanager
 import hashlib
 import json
 import os
@@ -18,6 +17,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+from contextlib import contextmanager
 from pathlib import Path
 
 import httpx
@@ -52,7 +52,7 @@ SOURCE_FILES = {
     "tokenizer.model": (499723, "9e556afd44213b6bd1be2b850ebbbd98f5481437a8021afaf58ee7fb1818d347"),
     "tokenizer_config.json": (855, "e5ad35cc8dd767a57020a885f2e2687c65912203566625f188a46af7eab789be"),
 }
-CONVERSION_VERSIONS = {"torch": "2.15.0+cpu", "transformers": "4.57.6", "numpy": "2.5.5",
+CONVERSION_VERSIONS = {"torch": "2.15.0+cpu", "transformers": "5.15.1", "numpy": "2.5.5",
                        "sentencepiece": "0.2.1", "safetensors": "0.8.0"}
 
 
@@ -179,13 +179,22 @@ def normalize_selfrag_eos(python: str, converter: Path, model: Path) -> None:
                    timeout=60, check=True, env=conversion_environment())
 
 
+def convert_f16(python: str, converter: Path, model_source: Path, output: Path) -> None:
+    subprocess.run([python, str(converter / "convert_hf_to_gguf.py"), str(model_source),
+                    "--outfile", str(output), "--outtype", "f16", "--model-name", CHECKPOINT_REPOSITORY],
+                   timeout=1800, check=True, env=conversion_environment())
+    normalize_selfrag_eos(python, converter, output)
+
+
 def manifest(cache: Path) -> dict:
     return {"schema": "selfrag-cpu-artifacts-v1", "checkpoint_repository": CHECKPOINT_REPOSITORY,
             "checkpoint_revision": CHECKPOINT_REVISION, "quantization": "Q4_K_M",
             "model": {"filename": MODEL_FILENAME, "bytes": MODEL_BYTES, "sha256": MODEL_SHA256,
                       "verified": verified(cache / MODEL_FILENAME, MODEL_BYTES, MODEL_SHA256)},
             "source_files": {name: {"bytes": size, "sha256": digest} for name, (size, digest) in SOURCE_FILES.items()},
-            "conversion_runtime": CONVERSION_VERSIONS, "runtime_revision": RUNTIME_REVISION,
+            "conversion_runtime": CONVERSION_VERSIONS,
+            "conversion_runtime_scope": "Pinned cold-preparation recipe; verified cached models retain the same content digest",
+            "runtime_revision": RUNTIME_REVISION,
             "runtime_library_hashes": LIBRARY_HASHES, "reflection_token_ids": TOKEN_IDS,
             "conversion_correction": "CodeLlama EOT metadata 32010 normalized to official Self-RAG EOS 2; tensors unchanged",
             "model_inference_executed": False}
@@ -253,10 +262,7 @@ def _prepare_locked(cache: Path, directory: Path, python: str) -> dict:
             if partial.exists() or partial.is_symlink():
                 raise ValueError("Incomplete conversion already exists; choose a clean cache")
             try:
-                subprocess.run([python, str(converter / "convert_hf_to_gguf.py"), str(cache),
-                                "--outfile", str(partial), "--outtype", "f16", "--model-name", CHECKPOINT_REPOSITORY],
-                               timeout=1800, check=True, env=conversion_environment())
-                normalize_selfrag_eos(python, converter, partial)
+                convert_f16(python, converter, cache, partial)
                 if not verified(partial, F16_BYTES, F16_SHA256):
                     raise ValueError("Converted Self-RAG F16 identity differs")
                 os.link(partial, f16)

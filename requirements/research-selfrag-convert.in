@@ -1,0 +1,7 @@
+# Offline conversion of the fixed original Self-RAG checkpoint with llama.cpp b12631.
+torch==2.15.0+cpu
+transformers==5.15.1
+numpy==2.5.5
+sentencepiece==0.2.1
+safetensors==0.8.0
+protobuf==7.36.2

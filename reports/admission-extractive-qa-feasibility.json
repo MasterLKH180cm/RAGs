@@ -1,0 +1,283 @@
+{
+  "protocol": {
+    "name": "Frozen multilingual passage extractive QA, feasibility pilot v1",
+    "frozen_before_inference_utc": "2026-12-04",
+    "publisher_model": "deepset/xlm-roberta-base-squad2",
+    "upstream_revision": "a5fab9908c8d856e8c583fd41ba6d92444e46477",
+    "weight_sha256": "b3b3953828b8bc7794dc785ab29fb35d1efc988531633dd7bcf871728f883dd1",
+    "selection_rationale": "Publisher's multilingual XLM-RoBERTa encoder trained with explicit SQuAD 2.0 unanswerable cases. Native Transformers extractive QA class with safetensors, 1,109,846,632 byte weights, CC BY 4.0. Independent discriminative QA source, requires no generated answer.",
+    "input": "Only question and passage texts, never reference answers, rationales, categories, topic, split or language features. Tokenize question and each passage as a pair, encode at most 256 tokens, sliding passage windows with 128-token stride. Allow only contiguous spans inside passage; maximum span length 30 tokens. Empty passages abstain. Use CPU float32, eval mode.",
+    "score": "Within each window max_{passage i<=j<i+30}(start[i]+end[j]) minus start[CLS]+end[CLS]. The case score is the maximum window score across its supplied passages. Predict answerable if score >= a single global threshold. No lexical overrides or fusion.",
+    "calibration": "Evaluate the distinct calibration scores as candidate thresholds plus above-max. Choose the threshold with highest positive recall among candidates with zero observed calibration false positives; among ties select the largest margin from the nearest calibration score on either side of the decision boundary by using their midpoint. For a tie at an unattainable boundary, favor abstention. Freeze it before development scoring. Also report fixed native zero-margin baseline separately without selection.",
+    "splits": {
+      "calibration": {
+        "file": "examples/admission_calibration_grounded_v2.json",
+        "sha256": "3b2468fdf31d7da0d9a4e5c950eae57ee9a5c2f82ae8a5dc65d812ebd9e365ed"
+      },
+      "development": {
+        "file": "examples/admission_development_grounded_v2.json",
+        "sha256": "7eb04b9b301106d7ebb9e30b13e9b2d5ea2f2c3c0b86bd46360213c82232bcd0"
+      }
+    },
+    "metrics": "Publish calibration and development aggregate confusion counts, precision, recall, specificity, language breakouts and fixed-threshold baseline. No threshold retuning on development. Never read business, official, or new holdouts and never use Qwen scores. No model substitution after observing performance."
+  },
+  "product_objective": {
+    "original_protocol_sha256": "b94201566013ee2c3c6b2359232d3be7a4466fb857833d3deee4acd53aeef635",
+    "timing": "Added before any inference or observed calibration/development scores, while checkpoint is downloading.",
+    "product_comparator": "Apply the previously defined rags.admission_eval.choose_threshold and gap_midpoint objective: retain at least 95% calibration positives then maximize specificity. Freeze this separately before running development, with a strictly monotone logistic transform of the native logit margin to obtain (0,1) inputs for the product rule. Report primary product baseline, zero-calibration-FP feasibility and native zero margin separately. No fusion."
+  },
+  "aggregate": {
+    "protocol_sha256": "b94201566013ee2c3c6b2359232d3be7a4466fb857833d3deee4acd53aeef635",
+    "addendum_sha256": "f3a6792bd2c97d79f672434618f0745cbe2d8e974bafe811e80e4e0883cb4f96",
+    "frozen_at": "2026-12-04T11:10:49.967265+00:00",
+    "thresholds": {
+      "product": [
+        0.007373350909822972,
+        "score"
+      ],
+      "zero_calibration_fp": [
+        8.667816460132599,
+        "margin"
+      ],
+      "native_zero_margin": [
+        0.0,
+        "margin"
+      ]
+    },
+    "calibration": {
+      "product": {
+        "total": {
+          "n": 80,
+          "tp": 40,
+          "tn": 10,
+          "fp": 30,
+          "fn": 0,
+          "recall": 1.0,
+          "specificity": 0.25,
+          "precision": 0.5714285714285714,
+          "semantic_only_positive": 20,
+          "semantic_only_retained": 20
+        },
+        "en": {
+          "n": 40,
+          "tp": 20,
+          "tn": 9,
+          "fp": 11,
+          "fn": 0,
+          "recall": 1.0,
+          "specificity": 0.45,
+          "precision": 0.6451612903225806,
+          "semantic_only_positive": 10,
+          "semantic_only_retained": 10
+        },
+        "zh": {
+          "n": 40,
+          "tp": 20,
+          "tn": 1,
+          "fp": 19,
+          "fn": 0,
+          "recall": 1.0,
+          "specificity": 0.05,
+          "precision": 0.5128205128205128,
+          "semantic_only_positive": 10,
+          "semantic_only_retained": 10
+        }
+      },
+      "zero_calibration_fp": {
+        "total": {
+          "n": 80,
+          "tp": 3,
+          "tn": 40,
+          "fp": 0,
+          "fn": 37,
+          "recall": 0.075,
+          "specificity": 1.0,
+          "precision": 1.0,
+          "semantic_only_positive": 20,
+          "semantic_only_retained": 0
+        },
+        "en": {
+          "n": 40,
+          "tp": 2,
+          "tn": 20,
+          "fp": 0,
+          "fn": 18,
+          "recall": 0.1,
+          "specificity": 1.0,
+          "precision": 1.0,
+          "semantic_only_positive": 10,
+          "semantic_only_retained": 0
+        },
+        "zh": {
+          "n": 40,
+          "tp": 1,
+          "tn": 20,
+          "fp": 0,
+          "fn": 19,
+          "recall": 0.05,
+          "specificity": 1.0,
+          "precision": 1.0,
+          "semantic_only_positive": 10,
+          "semantic_only_retained": 0
+        }
+      },
+      "native_zero_margin": {
+        "total": {
+          "n": 80,
+          "tp": 30,
+          "tn": 23,
+          "fp": 17,
+          "fn": 10,
+          "recall": 0.75,
+          "specificity": 0.575,
+          "precision": 0.6382978723404256,
+          "semantic_only_positive": 20,
+          "semantic_only_retained": 11
+        },
+        "en": {
+          "n": 40,
+          "tp": 16,
+          "tn": 12,
+          "fp": 8,
+          "fn": 4,
+          "recall": 0.8,
+          "specificity": 0.6,
+          "precision": 0.6666666666666666,
+          "semantic_only_positive": 10,
+          "semantic_only_retained": 7
+        },
+        "zh": {
+          "n": 40,
+          "tp": 14,
+          "tn": 11,
+          "fp": 9,
+          "fn": 6,
+          "recall": 0.7,
+          "specificity": 0.55,
+          "precision": 0.6086956521739131,
+          "semantic_only_positive": 10,
+          "semantic_only_retained": 4
+        }
+      }
+    },
+    "development": {
+      "product": {
+        "total": {
+          "n": 24,
+          "tp": 12,
+          "tn": 1,
+          "fp": 11,
+          "fn": 0,
+          "recall": 1.0,
+          "specificity": 0.08333333333333333,
+          "precision": 0.5217391304347826,
+          "semantic_only_positive": 6,
+          "semantic_only_retained": 6
+        },
+        "en": {
+          "n": 12,
+          "tp": 6,
+          "tn": 1,
+          "fp": 5,
+          "fn": 0,
+          "recall": 1.0,
+          "specificity": 0.16666666666666666,
+          "precision": 0.5454545454545454,
+          "semantic_only_positive": 3,
+          "semantic_only_retained": 3
+        },
+        "zh": {
+          "n": 12,
+          "tp": 6,
+          "tn": 0,
+          "fp": 6,
+          "fn": 0,
+          "recall": 1.0,
+          "specificity": 0.0,
+          "precision": 0.5,
+          "semantic_only_positive": 3,
+          "semantic_only_retained": 3
+        }
+      },
+      "zero_calibration_fp": {
+        "total": {
+          "n": 24,
+          "tp": 1,
+          "tn": 12,
+          "fp": 0,
+          "fn": 11,
+          "recall": 0.08333333333333333,
+          "specificity": 1.0,
+          "precision": 1.0,
+          "semantic_only_positive": 6,
+          "semantic_only_retained": 0
+        },
+        "en": {
+          "n": 12,
+          "tp": 1,
+          "tn": 6,
+          "fp": 0,
+          "fn": 5,
+          "recall": 0.16666666666666666,
+          "specificity": 1.0,
+          "precision": 1.0,
+          "semantic_only_positive": 3,
+          "semantic_only_retained": 0
+        },
+        "zh": {
+          "n": 12,
+          "tp": 0,
+          "tn": 6,
+          "fp": 0,
+          "fn": 6,
+          "recall": 0.0,
+          "specificity": 1.0,
+          "precision": null,
+          "semantic_only_positive": 3,
+          "semantic_only_retained": 0
+        }
+      },
+      "native_zero_margin": {
+        "total": {
+          "n": 24,
+          "tp": 11,
+          "tn": 8,
+          "fp": 4,
+          "fn": 1,
+          "recall": 0.9166666666666666,
+          "specificity": 0.6666666666666666,
+          "precision": 0.7333333333333333,
+          "semantic_only_positive": 6,
+          "semantic_only_retained": 5
+        },
+        "en": {
+          "n": 12,
+          "tp": 5,
+          "tn": 3,
+          "fp": 3,
+          "fn": 1,
+          "recall": 0.8333333333333334,
+          "specificity": 0.5,
+          "precision": 0.625,
+          "semantic_only_positive": 3,
+          "semantic_only_retained": 2
+        },
+        "zh": {
+          "n": 12,
+          "tp": 6,
+          "tn": 5,
+          "fp": 1,
+          "fn": 0,
+          "recall": 1.0,
+          "specificity": 0.8333333333333334,
+          "precision": 0.8571428571428571,
+          "semantic_only_positive": 3,
+          "semantic_only_retained": 3
+        }
+      }
+    },
+    "cpu_threads": 2,
+    "elapsed_seconds": 20.33,
+    "peak_resident_mib": 1094.7
+  }
+}

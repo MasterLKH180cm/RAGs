@@ -7,7 +7,7 @@ each request revalidates the stored credential to honor OAuth2 revocation.
 from dataclasses import dataclass
 from datetime import UTC, datetime
 import hashlib
-from importlib import resources
+from rags.web_assets import javascript, source_root
 import re
 import secrets
 from threading import Lock
@@ -116,7 +116,9 @@ def _cookie(request: Request, settings: Settings) -> tuple[str, bool]:
 
 
 def _static_file(name: str) -> bytes:
-    return resources.files("rags").joinpath("admin_static", name).read_bytes()
+    if name == "app.js":
+        return javascript().encode("utf-8")
+    return (source_root() / name).read_bytes()
 
 
 def _equality_params(search: str) -> str:
@@ -196,7 +198,7 @@ def install_admin(app: FastAPI, *, settings: Settings, authenticator: Authentica
         # A new browser login revokes the previous session cookie, preventing
         # unnecessary parallel privileges and session fixation.
         sessions.revoke(request.cookies.get(cookie_name))
-        session_cookie, session = sessions.create(authorization.partition(" ")[2], principal)
+        session_cookie, _ = sessions.create(authorization.partition(" ")[2], principal)
         request.state.principal = principal
         response = Response(content='{"status":"authenticated"}', media_type="application/json",
                             headers=ADMIN_HEADERS)

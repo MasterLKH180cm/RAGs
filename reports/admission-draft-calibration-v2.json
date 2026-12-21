@@ -1,0 +1,1384 @@
+{
+  "schema_version": "evidence-development-trial-v1",
+  "scope": "Training-only scores of the unqualified generated-answer candidate. The synthetic intermediate drafts are omitted.",
+  "cases_digest": "34efdc9f39994c6ec663070350bd62d2158416127045d2cda182bb18b3fa33ab",
+  "threshold": 0.9894789881291204,
+  "metrics": {
+    "cases": 80,
+    "positive": 40,
+    "negative": 40,
+    "positive_retained": 38,
+    "negative_refused": 37,
+    "false_refusals": 2,
+    "positive_retention": 0.95,
+    "refusal_recall": 0.925,
+    "refusal_precision": 0.9487179487179487,
+    "false_refusal_rate": 0.05,
+    "abstentions": 39,
+    "abstention_rate": 0.4875,
+    "semantic_only_positive": 20,
+    "semantic_only_retained": 18
+  },
+  "measurements": [
+    {
+      "id": "cal-en-apiary-positive-literal",
+      "answerable": true,
+      "language": "en",
+      "category": "literal",
+      "score": 0.9999999995400946,
+      "passage_scores": [
+        0.9999999995400946
+      ],
+      "original_pair_tokens": [
+        338
+      ],
+      "truncated_passages": 0,
+      "draft_token_counts": [
+        2
+      ]
+    },
+    {
+      "id": "cal-en-apiary-positive-semantic-only",
+      "answerable": true,
+      "language": "en",
+      "category": "semantic_only",
+      "score": 0.9999999994094697,
+      "passage_scores": [
+        0.9999999994094697
+      ],
+      "original_pair_tokens": [
+        340
+      ],
+      "truncated_passages": 0,
+      "draft_token_counts": [
+        4
+      ]
+    },
+    {
+      "id": "cal-en-apiary-negative-missing-field",
+      "answerable": false,
+      "language": "en",
+      "category": "missing_field",
+      "score": 0.0,
+      "passage_scores": [
+        0.0
+      ],
+      "original_pair_tokens": [
+        341
+      ],
+      "truncated_passages": 0,
+      "draft_token_counts": [
+        0
+      ]
+    },
+    {
+      "id": "cal-en-apiary-negative-wrong-entity",
+      "answerable": false,
+      "language": "en",
+      "category": "wrong_entity",
+      "score": 0.0,
+      "passage_scores": [
+        0.0
+      ],
+      "original_pair_tokens": [
+        352
+      ],
+      "truncated_passages": 0,
+      "draft_token_counts": [
+        0
+      ]
+    },
+    {
+      "id": "cal-en-laundry-positive-literal",
+      "answerable": true,
+      "language": "en",
+      "category": "literal",
+      "score": 0.9999999998082829,
+      "passage_scores": [
+        0.9999999998082829
+      ],
+      "original_pair_tokens": [
+        336
+      ],
+      "truncated_passages": 0,
+      "draft_token_counts": [
+        1
+      ]
+    },
+    {
+      "id": "cal-en-laundry-positive-semantic-only",
+      "answerable": true,
+      "language": "en",
+      "category": "semantic_only",
+      "score": 0.0,
+      "passage_scores": [
+        0.0
+      ],
+      "original_pair_tokens": [
+        334
+      ],
+      "truncated_passages": 0,
+      "draft_token_counts": [
+        2
+      ]
+    },
+    {
+      "id": "cal-en-laundry-negative-missing-field",
+      "answerable": false,
+      "language": "en",
+      "category": "missing_field",
+      "score": 0.0,
+      "passage_scores": [
+        0.0
+      ],
+      "original_pair_tokens": [
+        338
+      ],
+      "truncated_passages": 0,
+      "draft_token_counts": [
+        0
+      ]
+    },
+    {
+      "id": "cal-en-laundry-negative-wrong-date",
+      "answerable": false,
+      "language": "en",
+      "category": "wrong_date",
+      "score": 0.0,
+      "passage_scores": [
+        0.0
+      ],
+      "original_pair_tokens": [
+        356
+      ],
+      "truncated_passages": 0,
+      "draft_token_counts": [
+        0
+      ]
+    },
+    {
+      "id": "cal-en-observatory-positive-literal",
+      "answerable": true,
+      "language": "en",
+      "category": "literal",
+      "score": 0.9999999998506905,
+      "passage_scores": [
+        0.9999999998506905
+      ],
+      "original_pair_tokens": [
+        339
+      ],
+      "truncated_passages": 0,
+      "draft_token_counts": [
+        2
+      ]
+    },
+    {
+      "id": "cal-en-observatory-positive-semantic-only",
+      "answerable": true,
+      "language": "en",
+      "category": "semantic_only",
+      "score": 0.9992903296008995,
+      "passage_scores": [
+        0.9992903296008995
+      ],
+      "original_pair_tokens": [
+        333
+      ],
+      "truncated_passages": 0,
+      "draft_token_counts": [
+        2
+      ]
+    },
+    {
+      "id": "cal-en-observatory-negative-missing-field",
+      "answerable": false,
+      "language": "en",
+      "category": "missing_field",
+      "score": 0.0,
+      "passage_scores": [
+        0.0
+      ],
+      "original_pair_tokens": [
+        344
+      ],
+      "truncated_passages": 0,
+      "draft_token_counts": [
+        0
+      ]
+    },
+    {
+      "id": "cal-en-observatory-negative-wrong-entity",
+      "answerable": false,
+      "language": "en",
+      "category": "wrong_entity",
+      "score": 0.0,
+      "passage_scores": [
+        0.0
+      ],
+      "original_pair_tokens": [
+        344
+      ],
+      "truncated_passages": 0,
+      "draft_token_counts": [
+        0
+      ]
+    },
+    {
+      "id": "cal-en-rowing-positive-literal",
+      "answerable": true,
+      "language": "en",
+      "category": "literal",
+      "score": 0.999999999782756,
+      "passage_scores": [
+        0.999999999782756
+      ],
+      "original_pair_tokens": [
+        343
+      ],
+      "truncated_passages": 0,
+      "draft_token_counts": [
+        5
+      ]
+    },
+    {
+      "id": "cal-en-rowing-positive-semantic-only",
+      "answerable": true,
+      "language": "en",
+      "category": "semantic_only",
+      "score": 0.9999999998308102,
+      "passage_scores": [
+        0.9999999998308102
+      ],
+      "original_pair_tokens": [
+        334
+      ],
+      "truncated_passages": 0,
+      "draft_token_counts": [
+        5
+      ]
+    },
+    {
+      "id": "cal-en-rowing-negative-missing-field",
+      "answerable": false,
+      "language": "en",
+      "category": "missing_field",
+      "score": 0.0,
+      "passage_scores": [
+        0.0
+      ],
+      "original_pair_tokens": [
+        347
+      ],
+      "truncated_passages": 0,
+      "draft_token_counts": [
+        0
+      ]
+    },
+    {
+      "id": "cal-en-rowing-negative-wrong-date",
+      "answerable": false,
+      "language": "en",
+      "category": "wrong_date",
+      "score": 0.0,
+      "passage_scores": [
+        0.0
+      ],
+      "original_pair_tokens": [
+        363
+      ],
+      "truncated_passages": 0,
+      "draft_token_counts": [
+        0
+      ]
+    },
+    {
+      "id": "cal-en-binding-positive-literal",
+      "answerable": true,
+      "language": "en",
+      "category": "literal",
+      "score": 0.9999999998973812,
+      "passage_scores": [
+        0.9999999998973812
+      ],
+      "original_pair_tokens": [
+        344
+      ],
+      "truncated_passages": 0,
+      "draft_token_counts": [
+        2
+      ]
+    },
+    {
+      "id": "cal-en-binding-positive-semantic-only",
+      "answerable": true,
+      "language": "en",
+      "category": "semantic_only",
+      "score": 0.9999999995941349,
+      "passage_scores": [
+        0.9999999995941349
+      ],
+      "original_pair_tokens": [
+        337
+      ],
+      "truncated_passages": 0,
+      "draft_token_counts": [
+        2
+      ]
+    },
+    {
+      "id": "cal-en-binding-negative-missing-field",
+      "answerable": false,
+      "language": "en",
+      "category": "missing_field",
+      "score": 0.0,
+      "passage_scores": [
+        0.0
+      ],
+      "original_pair_tokens": [
+        340
+      ],
+      "truncated_passages": 0,
+      "draft_token_counts": [
+        0
+      ]
+    },
+    {
+      "id": "cal-en-binding-negative-wrong-entity",
+      "answerable": false,
+      "language": "en",
+      "category": "wrong_entity",
+      "score": 0.0,
+      "passage_scores": [
+        0.0
+      ],
+      "original_pair_tokens": [
+        341
+      ],
+      "truncated_passages": 0,
+      "draft_token_counts": [
+        0
+      ]
+    },
+    {
+      "id": "cal-en-seed-positive-literal",
+      "answerable": true,
+      "language": "en",
+      "category": "literal",
+      "score": 0.9999999998082829,
+      "passage_scores": [
+        0.9999999998082829
+      ],
+      "original_pair_tokens": [
+        344
+      ],
+      "truncated_passages": 0,
+      "draft_token_counts": [
+        1
+      ]
+    },
+    {
+      "id": "cal-en-seed-positive-semantic-only",
+      "answerable": true,
+      "language": "en",
+      "category": "semantic_only",
+      "score": 0.9999999999377585,
+      "passage_scores": [
+        0.9999999999377585
+      ],
+      "original_pair_tokens": [
+        332
+      ],
+      "truncated_passages": 0,
+      "draft_token_counts": [
+        7
+      ]
+    },
+    {
+      "id": "cal-en-seed-negative-missing-field",
+      "answerable": false,
+      "language": "en",
+      "category": "missing_field",
+      "score": 0.0,
+      "passage_scores": [
+        0.0
+      ],
+      "original_pair_tokens": [
+        343
+      ],
+      "truncated_passages": 0,
+      "draft_token_counts": [
+        0
+      ]
+    },
+    {
+      "id": "cal-en-seed-negative-wrong-date",
+      "answerable": false,
+      "language": "en",
+      "category": "wrong_date",
+      "score": 0.0,
+      "passage_scores": [
+        0.0
+      ],
+      "original_pair_tokens": [
+        356
+      ],
+      "truncated_passages": 0,
+      "draft_token_counts": [
+        0
+      ]
+    },
+    {
+      "id": "cal-zh-baking-positive-literal",
+      "answerable": true,
+      "language": "zh",
+      "category": "literal",
+      "score": 0.9999999995400946,
+      "passage_scores": [
+        0.9999999995400946
+      ],
+      "original_pair_tokens": [
+        355
+      ],
+      "truncated_passages": 0,
+      "draft_token_counts": [
+        1
+      ]
+    },
+    {
+      "id": "cal-zh-baking-positive-semantic-only",
+      "answerable": true,
+      "language": "zh",
+      "category": "semantic_only",
+      "score": 0.9999999988967441,
+      "passage_scores": [
+        0.9999999988967441
+      ],
+      "original_pair_tokens": [
+        343
+      ],
+      "truncated_passages": 0,
+      "draft_token_counts": [
+        3
+      ]
+    },
+    {
+      "id": "cal-zh-baking-negative-missing-field",
+      "answerable": false,
+      "language": "zh",
+      "category": "missing_field",
+      "score": 0.0,
+      "passage_scores": [
+        0.0
+      ],
+      "original_pair_tokens": [
+        352
+      ],
+      "truncated_passages": 0,
+      "draft_token_counts": [
+        0
+      ]
+    },
+    {
+      "id": "cal-zh-baking-negative-wrong-entity",
+      "answerable": false,
+      "language": "zh",
+      "category": "wrong_entity",
+      "score": 0.0,
+      "passage_scores": [
+        0.0
+      ],
+      "original_pair_tokens": [
+        354
+      ],
+      "truncated_passages": 0,
+      "draft_token_counts": [
+        0
+      ]
+    },
+    {
+      "id": "cal-zh-pottery-positive-literal",
+      "answerable": true,
+      "language": "zh",
+      "category": "literal",
+      "score": 0.9999999995400946,
+      "passage_scores": [
+        0.9999999995400946
+      ],
+      "original_pair_tokens": [
+        352
+      ],
+      "truncated_passages": 0,
+      "draft_token_counts": [
+        2
+      ]
+    },
+    {
+      "id": "cal-zh-pottery-positive-semantic-only",
+      "answerable": true,
+      "language": "zh",
+      "category": "semantic_only",
+      "score": 0.9999999992417439,
+      "passage_scores": [
+        0.9999999992417439
+      ],
+      "original_pair_tokens": [
+        341
+      ],
+      "truncated_passages": 0,
+      "draft_token_counts": [
+        9
+      ]
+    },
+    {
+      "id": "cal-zh-pottery-negative-missing-field",
+      "answerable": false,
+      "language": "zh",
+      "category": "missing_field",
+      "score": 0.0,
+      "passage_scores": [
+        0.0
+      ],
+      "original_pair_tokens": [
+        351
+      ],
+      "truncated_passages": 0,
+      "draft_token_counts": [
+        0
+      ]
+    },
+    {
+      "id": "cal-zh-pottery-negative-wrong-date",
+      "answerable": false,
+      "language": "zh",
+      "category": "wrong_date",
+      "score": 0.0,
+      "passage_scores": [
+        0.0
+      ],
+      "original_pair_tokens": [
+        355
+      ],
+      "truncated_passages": 0,
+      "draft_token_counts": [
+        0
+      ]
+    },
+    {
+      "id": "cal-zh-wood-positive-literal",
+      "answerable": true,
+      "language": "zh",
+      "category": "literal",
+      "score": 0.999999999782756,
+      "passage_scores": [
+        0.999999999782756
+      ],
+      "original_pair_tokens": [
+        352
+      ],
+      "truncated_passages": 0,
+      "draft_token_counts": [
+        9
+      ]
+    },
+    {
+      "id": "cal-zh-wood-positive-semantic-only",
+      "answerable": true,
+      "language": "zh",
+      "category": "semantic_only",
+      "score": 0.9999999895325983,
+      "passage_scores": [
+        0.9999999895325983
+      ],
+      "original_pair_tokens": [
+        347
+      ],
+      "truncated_passages": 0,
+      "draft_token_counts": [
+        5
+      ]
+    },
+    {
+      "id": "cal-zh-wood-negative-missing-field",
+      "answerable": false,
+      "language": "zh",
+      "category": "missing_field",
+      "score": 0.0,
+      "passage_scores": [
+        0.0
+      ],
+      "original_pair_tokens": [
+        352
+      ],
+      "truncated_passages": 0,
+      "draft_token_counts": [
+        0
+      ]
+    },
+    {
+      "id": "cal-zh-wood-negative-wrong-entity",
+      "answerable": false,
+      "language": "zh",
+      "category": "wrong_entity",
+      "score": 0.0,
+      "passage_scores": [
+        0.0
+      ],
+      "original_pair_tokens": [
+        346
+      ],
+      "truncated_passages": 0,
+      "draft_token_counts": [
+        0
+      ]
+    },
+    {
+      "id": "cal-zh-shuttle-positive-literal",
+      "answerable": true,
+      "language": "zh",
+      "category": "literal",
+      "score": 0.999999999683912,
+      "passage_scores": [
+        0.999999999683912
+      ],
+      "original_pair_tokens": [
+        345
+      ],
+      "truncated_passages": 0,
+      "draft_token_counts": [
+        1
+      ]
+    },
+    {
+      "id": "cal-zh-shuttle-positive-semantic-only",
+      "answerable": true,
+      "language": "zh",
+      "category": "semantic_only",
+      "score": 0.9999999918479795,
+      "passage_scores": [
+        0.9999999918479795
+      ],
+      "original_pair_tokens": [
+        338
+      ],
+      "truncated_passages": 0,
+      "draft_token_counts": [
+        18
+      ]
+    },
+    {
+      "id": "cal-zh-shuttle-negative-missing-field",
+      "answerable": false,
+      "language": "zh",
+      "category": "missing_field",
+      "score": 0.0,
+      "passage_scores": [
+        0.0
+      ],
+      "original_pair_tokens": [
+        353
+      ],
+      "truncated_passages": 0,
+      "draft_token_counts": [
+        0
+      ]
+    },
+    {
+      "id": "cal-zh-shuttle-negative-wrong-date",
+      "answerable": false,
+      "language": "zh",
+      "category": "wrong_date",
+      "score": 0.0,
+      "passage_scores": [
+        0.0
+      ],
+      "original_pair_tokens": [
+        363
+      ],
+      "truncated_passages": 0,
+      "draft_token_counts": [
+        0
+      ]
+    },
+    {
+      "id": "cal-zh-birds-positive-literal",
+      "answerable": true,
+      "language": "zh",
+      "category": "literal",
+      "score": 0.9999999997538302,
+      "passage_scores": [
+        0.9999999997538302
+      ],
+      "original_pair_tokens": [
+        345
+      ],
+      "truncated_passages": 0,
+      "draft_token_counts": [
+        4
+      ]
+    },
+    {
+      "id": "cal-zh-birds-positive-semantic-only",
+      "answerable": true,
+      "language": "zh",
+      "category": "semantic_only",
+      "score": 0.9999999827421723,
+      "passage_scores": [
+        0.9999999827421723
+      ],
+      "original_pair_tokens": [
+        348
+      ],
+      "truncated_passages": 0,
+      "draft_token_counts": [
+        2
+      ]
+    },
+    {
+      "id": "cal-zh-birds-negative-missing-field",
+      "answerable": false,
+      "language": "zh",
+      "category": "missing_field",
+      "score": 0.0,
+      "passage_scores": [
+        0.0
+      ],
+      "original_pair_tokens": [
+        353
+      ],
+      "truncated_passages": 0,
+      "draft_token_counts": [
+        0
+      ]
+    },
+    {
+      "id": "cal-zh-birds-negative-wrong-entity",
+      "answerable": false,
+      "language": "zh",
+      "category": "wrong_entity",
+      "score": 0.0,
+      "passage_scores": [
+        0.0
+      ],
+      "original_pair_tokens": [
+        349
+      ],
+      "truncated_passages": 0,
+      "draft_token_counts": [
+        0
+      ]
+    },
+    {
+      "id": "cal-zh-dye-positive-literal",
+      "answerable": true,
+      "language": "zh",
+      "category": "literal",
+      "score": 0.9999999973534264,
+      "passage_scores": [
+        0.9999999973534264
+      ],
+      "original_pair_tokens": [
+        350
+      ],
+      "truncated_passages": 0,
+      "draft_token_counts": [
+        3
+      ]
+    },
+    {
+      "id": "cal-zh-dye-positive-semantic-only",
+      "answerable": true,
+      "language": "zh",
+      "category": "semantic_only",
+      "score": 0.9999599363077709,
+      "passage_scores": [
+        0.9999599363077709
+      ],
+      "original_pair_tokens": [
+        347
+      ],
+      "truncated_passages": 0,
+      "draft_token_counts": [
+        2
+      ]
+    },
+    {
+      "id": "cal-zh-dye-negative-missing-field",
+      "answerable": false,
+      "language": "zh",
+      "category": "missing_field",
+      "score": 0.0,
+      "passage_scores": [
+        0.0
+      ],
+      "original_pair_tokens": [
+        355
+      ],
+      "truncated_passages": 0,
+      "draft_token_counts": [
+        0
+      ]
+    },
+    {
+      "id": "cal-zh-dye-negative-wrong-date",
+      "answerable": false,
+      "language": "zh",
+      "category": "wrong_date",
+      "score": 0.0,
+      "passage_scores": [
+        0.0
+      ],
+      "original_pair_tokens": [
+        357
+      ],
+      "truncated_passages": 0,
+      "draft_token_counts": [
+        0
+      ]
+    },
+    {
+      "id": "v2-newcal-zh-pavilion",
+      "answerable": true,
+      "language": "zh",
+      "category": "semantic_only",
+      "score": 0.9999999998506905,
+      "passage_scores": [
+        0.9999999998506905
+      ],
+      "original_pair_tokens": [
+        362
+      ],
+      "truncated_passages": 0,
+      "draft_token_counts": [
+        24
+      ]
+    },
+    {
+      "id": "v2-newcal-zh-fern",
+      "answerable": false,
+      "language": "zh",
+      "category": "missing_field",
+      "score": 0.0,
+      "passage_scores": [
+        0.0
+      ],
+      "original_pair_tokens": [
+        348
+      ],
+      "truncated_passages": 0,
+      "draft_token_counts": [
+        0
+      ]
+    },
+    {
+      "id": "v2-newcal-en-turnstile",
+      "answerable": true,
+      "language": "en",
+      "category": "semantic_only",
+      "score": 0.9999999981810384,
+      "passage_scores": [
+        0.9999999981810384
+      ],
+      "original_pair_tokens": [
+        346
+      ],
+      "truncated_passages": 0,
+      "draft_token_counts": [
+        8
+      ]
+    },
+    {
+      "id": "v2-newcal-zh-tides",
+      "answerable": false,
+      "language": "zh",
+      "category": "wrong_entity",
+      "score": 0.0,
+      "passage_scores": [
+        0.0
+      ],
+      "original_pair_tokens": [
+        354
+      ],
+      "truncated_passages": 0,
+      "draft_token_counts": [
+        0
+      ]
+    },
+    {
+      "id": "v2-newcal-zh-acoustic",
+      "answerable": true,
+      "language": "zh",
+      "category": "literal",
+      "score": 0.9999999992417439,
+      "passage_scores": [
+        0.9999999992417439
+      ],
+      "original_pair_tokens": [
+        352
+      ],
+      "truncated_passages": 0,
+      "draft_token_counts": [
+        7
+      ]
+    },
+    {
+      "id": "v2-newcal-zh-gauge",
+      "answerable": true,
+      "language": "zh",
+      "category": "literal",
+      "score": 0.9999999994094697,
+      "passage_scores": [
+        0.9999999994094697
+      ],
+      "original_pair_tokens": [
+        349
+      ],
+      "truncated_passages": 0,
+      "draft_token_counts": [
+        3
+      ]
+    },
+    {
+      "id": "v2-newcal-zh-volleyball",
+      "answerable": false,
+      "language": "zh",
+      "category": "missing_field",
+      "score": 0.0,
+      "passage_scores": [
+        0.0
+      ],
+      "original_pair_tokens": [
+        361
+      ],
+      "truncated_passages": 0,
+      "draft_token_counts": [
+        0
+      ]
+    },
+    {
+      "id": "v2-newcal-en-wheat",
+      "answerable": true,
+      "language": "en",
+      "category": "literal",
+      "score": 0.9999952149055051,
+      "passage_scores": [
+        0.9999952149055051
+      ],
+      "original_pair_tokens": [
+        344
+      ],
+      "truncated_passages": 0,
+      "draft_token_counts": [
+        2
+      ]
+    },
+    {
+      "id": "v2-newcal-zh-wind-vane",
+      "answerable": true,
+      "language": "zh",
+      "category": "semantic_only",
+      "score": 0.9999785550515792,
+      "passage_scores": [
+        0.9999785550515792
+      ],
+      "original_pair_tokens": [
+        361
+      ],
+      "truncated_passages": 0,
+      "draft_token_counts": [
+        2
+      ]
+    },
+    {
+      "id": "v2-newcal-en-cedar",
+      "answerable": false,
+      "language": "en",
+      "category": "wrong_date",
+      "score": 0.0,
+      "passage_scores": [
+        0.0
+      ],
+      "original_pair_tokens": [
+        357
+      ],
+      "truncated_passages": 0,
+      "draft_token_counts": [
+        2
+      ]
+    },
+    {
+      "id": "v2-newcal-en-cairn",
+      "answerable": true,
+      "language": "en",
+      "category": "literal",
+      "score": 0.9999999994094697,
+      "passage_scores": [
+        0.9999999994094697
+      ],
+      "original_pair_tokens": [
+        343
+      ],
+      "truncated_passages": 0,
+      "draft_token_counts": [
+        5
+      ]
+    },
+    {
+      "id": "v2-newcal-zh-reed",
+      "answerable": true,
+      "language": "zh",
+      "category": "literal",
+      "score": 0.9999999956365377,
+      "passage_scores": [
+        0.9999999956365377
+      ],
+      "original_pair_tokens": [
+        358
+      ],
+      "truncated_passages": 0,
+      "draft_token_counts": [
+        7
+      ]
+    },
+    {
+      "id": "v2-newcal-en-lagoon",
+      "answerable": true,
+      "language": "en",
+      "category": "literal",
+      "score": 0.9999999995400946,
+      "passage_scores": [
+        0.9999999995400946
+      ],
+      "original_pair_tokens": [
+        354
+      ],
+      "truncated_passages": 0,
+      "draft_token_counts": [
+        3
+      ]
+    },
+    {
+      "id": "v2-newcal-en-belfry",
+      "answerable": false,
+      "language": "en",
+      "category": "missing_field",
+      "score": 0.0,
+      "passage_scores": [
+        0.0
+      ],
+      "original_pair_tokens": [
+        352
+      ],
+      "truncated_passages": 0,
+      "draft_token_counts": [
+        0
+      ]
+    },
+    {
+      "id": "v2-newcal-zh-braid",
+      "answerable": false,
+      "language": "zh",
+      "category": "wrong_date",
+      "score": 0.0,
+      "passage_scores": [
+        0.0
+      ],
+      "original_pair_tokens": [
+        356
+      ],
+      "truncated_passages": 0,
+      "draft_token_counts": [
+        0
+      ]
+    },
+    {
+      "id": "v2-newcal-zh-seedling",
+      "answerable": true,
+      "language": "zh",
+      "category": "semantic_only",
+      "score": 0.999999997664407,
+      "passage_scores": [
+        0.999999997664407
+      ],
+      "original_pair_tokens": [
+        356
+      ],
+      "truncated_passages": 0,
+      "draft_token_counts": [
+        4
+      ]
+    },
+    {
+      "id": "v2-newcal-en-cobble",
+      "answerable": true,
+      "language": "en",
+      "category": "semantic_only",
+      "score": 0.0,
+      "passage_scores": [
+        0.0
+      ],
+      "original_pair_tokens": [
+        348
+      ],
+      "truncated_passages": 0,
+      "draft_token_counts": [
+        0
+      ]
+    },
+    {
+      "id": "v2-newcal-en-reel",
+      "answerable": true,
+      "language": "en",
+      "category": "semantic_only",
+      "score": 0.9999999993308415,
+      "passage_scores": [
+        0.9999999993308415
+      ],
+      "original_pair_tokens": [
+        353
+      ],
+      "truncated_passages": 0,
+      "draft_token_counts": [
+        23
+      ]
+    },
+    {
+      "id": "v2-newcal-en-span",
+      "answerable": true,
+      "language": "en",
+      "category": "literal",
+      "score": 0.99999998813888,
+      "passage_scores": [
+        0.99999998813888
+      ],
+      "original_pair_tokens": [
+        352
+      ],
+      "truncated_passages": 0,
+      "draft_token_counts": [
+        10
+      ]
+    },
+    {
+      "id": "v2-newcal-en-rivulet",
+      "answerable": true,
+      "language": "en",
+      "category": "semantic_only",
+      "score": 0.9999785550515792,
+      "passage_scores": [
+        0.9999785550515792
+      ],
+      "original_pair_tokens": [
+        340
+      ],
+      "truncated_passages": 0,
+      "draft_token_counts": [
+        2
+      ]
+    },
+    {
+      "id": "v2-newcal-zh-rivet",
+      "answerable": false,
+      "language": "zh",
+      "category": "wrong_date",
+      "score": 0.0,
+      "passage_scores": [
+        0.0
+      ],
+      "original_pair_tokens": [
+        358
+      ],
+      "truncated_passages": 0,
+      "draft_token_counts": [
+        0
+      ]
+    },
+    {
+      "id": "v2-newcal-en-axis",
+      "answerable": false,
+      "language": "en",
+      "category": "missing_field",
+      "score": 0.999981074851754,
+      "passage_scores": [
+        0.999981074851754
+      ],
+      "original_pair_tokens": [
+        350
+      ],
+      "truncated_passages": 0,
+      "draft_token_counts": [
+        10
+      ]
+    },
+    {
+      "id": "v2-newcal-en-moraine",
+      "answerable": false,
+      "language": "en",
+      "category": "wrong_date",
+      "score": 0.0,
+      "passage_scores": [
+        0.0
+      ],
+      "original_pair_tokens": [
+        358
+      ],
+      "truncated_passages": 0,
+      "draft_token_counts": [
+        0
+      ]
+    },
+    {
+      "id": "v2-newcal-en-stonewell",
+      "answerable": false,
+      "language": "en",
+      "category": "missing_field",
+      "score": 0.9796676466573412,
+      "passage_scores": [
+        0.9796676466573412
+      ],
+      "original_pair_tokens": [
+        348
+      ],
+      "truncated_passages": 0,
+      "draft_token_counts": [
+        2
+      ]
+    },
+    {
+      "id": "v2-newcal-zh-pebble",
+      "answerable": true,
+      "language": "zh",
+      "category": "literal",
+      "score": 0.9999999992417439,
+      "passage_scores": [
+        0.9999999992417439
+      ],
+      "original_pair_tokens": [
+        366
+      ],
+      "truncated_passages": 0,
+      "draft_token_counts": [
+        4
+      ]
+    },
+    {
+      "id": "v2-newcal-zh-spindle",
+      "answerable": true,
+      "language": "zh",
+      "category": "semantic_only",
+      "score": 0.9999599363077709,
+      "passage_scores": [
+        0.9999599363077709
+      ],
+      "original_pair_tokens": [
+        358
+      ],
+      "truncated_passages": 0,
+      "draft_token_counts": [
+        2
+      ]
+    },
+    {
+      "id": "v2-newcal-zh-ferry",
+      "answerable": false,
+      "language": "zh",
+      "category": "missing_field",
+      "score": 0.0,
+      "passage_scores": [
+        0.0
+      ],
+      "original_pair_tokens": [
+        354
+      ],
+      "truncated_passages": 0,
+      "draft_token_counts": [
+        0
+      ]
+    },
+    {
+      "id": "v2-newcal-en-porch",
+      "answerable": false,
+      "language": "en",
+      "category": "missing_field",
+      "score": 0.0,
+      "passage_scores": [
+        0.0
+      ],
+      "original_pair_tokens": [
+        349
+      ],
+      "truncated_passages": 0,
+      "draft_token_counts": [
+        0
+      ]
+    },
+    {
+      "id": "v2-newcal-zh-receiver",
+      "answerable": false,
+      "language": "zh",
+      "category": "missing_field",
+      "score": 0.9999999804443193,
+      "passage_scores": [
+        0.9999999804443193
+      ],
+      "original_pair_tokens": [
+        360
+      ],
+      "truncated_passages": 0,
+      "draft_token_counts": [
+        9
+      ]
+    },
+    {
+      "id": "v2-newcal-zh-cider",
+      "answerable": false,
+      "language": "zh",
+      "category": "wrong_entity",
+      "score": 0.9999999956365377,
+      "passage_scores": [
+        0.9999999956365377
+      ],
+      "original_pair_tokens": [
+        351
+      ],
+      "truncated_passages": 0,
+      "draft_token_counts": [
+        3
+      ]
+    },
+    {
+      "id": "v2-newcal-en-garnet",
+      "answerable": false,
+      "language": "en",
+      "category": "wrong_entity",
+      "score": 0.0,
+      "passage_scores": [
+        0.0
+      ],
+      "original_pair_tokens": [
+        348
+      ],
+      "truncated_passages": 0,
+      "draft_token_counts": [
+        0
+      ]
+    },
+    {
+      "id": "v2-newcal-en-chime",
+      "answerable": false,
+      "language": "en",
+      "category": "wrong_entity",
+      "score": 0.0,
+      "passage_scores": [
+        0.0
+      ],
+      "original_pair_tokens": [
+        351
+      ],
+      "truncated_passages": 0,
+      "draft_token_counts": [
+        0
+      ]
+    }
+  ]
+}

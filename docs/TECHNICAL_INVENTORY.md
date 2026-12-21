@@ -123,9 +123,9 @@ Unicode code points 不能冒充模型 embedding token counter。
 `auth_mode=none` 必須明確設定且僅允許 literal loopback；不傳送 ambient hosted key，
 不使用 ambient proxy；若仍設定 dedicated embedding API key／key file，會拒絕啟動。
 
-來源：[providers.py](../rags/providers.py)、[embedding_runtime.py](../rags/embedding_runtime.py)、
+來源：[providers.py](../rags/providers.py)、[embedding_runtime.py](../rags/embeddings/runtime.py)、
 [config.py](../rags/config.py)、[Router](../rags/agents/router.py)、
-[postgres.py](../rags/postgres.py)、[collection_models.py](../rags/collection_models.py)、
+[postgres.py](../rags/postgres.py)、[collection_models.py](../rags/collections/models.py)、
 [runtime notes](EMBEDDING_RUNTIME_NOTES.md)。
 
 ## 4. Tokenizers：5 個 backend、8 個選項
@@ -281,7 +281,9 @@ Admission 支援 compatibility 與明確設定的 required profile、relevance�
 [admission.py](../rags/admission.py)、[answerability.py](../rags/answerability.py)、
 [admission reference](README_REFERENCE.md#evidence-admission-and-refusal)。
 
-目前 vision 使用 Pillow 13.0.0。CPU 推論使用 Transformers 5.15.1、Tokenizers 0.22.2 與 Hugging Face Hub 1.33.0。Qwen3-1.7B 的新版評分器使用專屬校準檔。依實測，16 題無答案題中正確拒答 9 題，低於 13 題的驗收門檻。[套件安全與模型驗證](OPTIONAL_RUNTIME_SECURITY.md)
+目前 vision 使用 Pillow 13.0.0。CPU 推論使用 Transformers 5.15.1、Tokenizers 0.22.2 與 Hugging Face Hub 1.33.0。Qwen3-1.7B 每份校準檔皆固定權重、提問方式、tokenizer、版本與門檻。第一次移植至 Transformers 5 的 profile 在歷史評量正確拒答 9/16。[各版留存與拒答實測、研究鎖檔與重跑方式](RESEARCH_REMEDIATION_RESULTS.md)
+
+Qwen 草稿搭配 XLM-R 原文片段評分的研究版本，在開發集保留 11/12 題可回答問題，正確拒答 10/12 題資料不足問題。單一來源最慢 151.82 秒，超過事前訂定的 150 秒門檻。另一次改用 `pread` 載入權重的程序在首題前收到 SIGKILL，兩種實作均維持研究用途。[模型版本、逐筆數據與重現方式](QWEN_XLM_CORROBORATION_SPEC.md)
 
 ## 8. 文件、Collections 與多模態資料
 
@@ -305,7 +307,7 @@ CLIP query 最多 77 tokens（含 special tokens）。圖片最多 2,000,000 byt
 未提供 DOCX/XLSX parser 或通用網站爬蟲；Collections SDK 也不宣稱 Chroma wire compatibility。
 
 來源：[api.py](../rags/api.py)、[Collections guide](COLLECTIONS.md)、
-[collection_models.py](../rags/collection_models.py)、[collection_service.py](../rags/collection_service.py)、
+[collection_models.py](../rags/collections/models.py)、[collection_service.py](../rags/collections/service.py)、
 [vision.py](../rags/vision.py)、[multimodal.py](../rags/multimodal.py)。
 
 ## 9. MCP、tool calling 與代理工作流
@@ -411,10 +413,10 @@ parallel 2–4 branches、versioned graph fingerprint、durable checkpoints、CA
 | 文件 query | 2–2,000 chars；`top_k` 1–20 | [api.py](../rags/api.py) |
 | Structured rows | 每文件最多 1,000 rows；query 最多 20 row predicates | [api.py](../rags/api.py) |
 | Generation packing | 預設 context 16,000、output reserve 1,024、envelope reserve 256 個所選計數單位 | [config.py](../rags/config.py) |
-| Collection 大小 | 預設 10,000 records；mutation batch 100；search batch 16；操作員可調低 | [collection_models.py](../rags/collection_models.py) |
-| Collection 向量 | dense 4,096 dimensions；sparse 2,048 entries | [collection_models.py](../rags/collection_models.py) |
-| Collection text／metadata | 文件 20,000 chars；query 2,000 chars；metadata 64 keys、16 KiB | [collection_models.py](../rags/collection_models.py) |
-| Collection 檢索 | candidates/results 最多 100；scan 16 MiB；request/response 2 MiB；filter 1 秒 | [collection_models.py](../rags/collection_models.py) |
+| Collection 大小 | 預設 10,000 records；mutation batch 100；search batch 16；操作員可調低 | [collection_models.py](../rags/collections/models.py) |
+| Collection 向量 | dense 4,096 dimensions；sparse 2,048 entries | [collection_models.py](../rags/collections/models.py) |
+| Collection text／metadata | 文件 20,000 chars；query 2,000 chars；metadata 64 keys、16 KiB | [collection_models.py](../rags/collections/models.py) |
+| Collection 檢索 | candidates/results 最多 100；scan 16 MiB；request/response 2 MiB；filter 1 秒 | [collection_models.py](../rags/collections/models.py) |
 | 模型 HTTP | direct JSON request/response 有界；embedding 輸入與 vector 維度另行驗證 | [provider_transport.py](../rags/provider_transport.py) |
 | 本機 tokenizer 資產 | 64 MiB、regular file、載入內容 SHA-256 | [tokenizer_backends.py](../rags/tokenizer_backends.py) |
 

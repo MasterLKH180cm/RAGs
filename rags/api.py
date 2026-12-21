@@ -22,8 +22,8 @@ from rags.agents.config import AgentPlatformConfig
 from rags.agents.api import mount_agent_api
 from rags.auth import Authenticator, authorization_for_path, Principal
 from rags.chunking import ChunkConfig
-from rags.collection_api import mount_collection_api
-from rags.collection_service import CollectionService
+from rags.collections.api import mount_collection_api
+from rags.collections.service import CollectionService
 from rags.config import Settings
 from rags.limits import BodyLimitMiddleware
 from rags.multimodal import install_multimodal_routes
@@ -173,7 +173,7 @@ class QueryIn(BaseModel):
     @field_validator("as_of")
     @classmethod
     def validate_as_of(cls, value):
-        return timestamp(value) if value else value
+        return timestamp(value) if value is not None else None
 
     @model_validator(mode="after")
     def validate_options(self):
@@ -214,7 +214,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.middleware("http")
     async def observe_http(request: Request, call_next):
-        # No headers, bodies, untemplated paths, subjects, tenant IDs or prompts
+        # Only validated trace IDs from trusted ingress may cross the boundary.
+        # No raw headers, bodies, untemplated paths, subjects, tenant IDs or prompts
         # enter OTLP. The tenant is used only for process-local admin metrics.
         import time
         start_ns = time.time_ns()
@@ -227,7 +228,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         finally:
             elapsed_ms = (time.perf_counter() - started) * 1000
             principal = getattr(request.state, "principal", None)
+            parents = (request.headers.getlist("traceparent")
+                       if config.otel_enabled and config.otel_trust_traceparent and principal is not None
+                       else [])
             monitor.record(
+                traceparent=parents[0] if len(parents) == 1 else None,
                 tenant=principal.tenant if principal is not None else None,
                 route=route_name(request.scope), method=request.method, status=status,
                 duration_ms=elapsed_ms, start_ns=start_ns, end_ns=time.time_ns(),
@@ -322,6 +327,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return {"status": "ok", "tenant": tenant,
                 "embedding_model": service.provider.embedding_model,
                 "storage": {"backend": store.storage_backend, "vector_search": store.vector_search}}
+
+    @app.get("/v1/models")
+    def models(tenant: Annotated[str, Depends(auth)]) -> dict:
+        from rags.model_discovery import model_discovery
+        return model_discovery(config)
+
+    @app.get("/v1/tokenizers")
+    def tokenizers(tenant: Annotated[str, Depends(auth)]) -> dict:
+        from rags.model_discovery import tokenizer_discovery
+        return tokenizer_discovery(config)
 
     @app.get("/capabilities")
     def capabilities(request: Request, tenant: Annotated[str, Depends(auth)]) -> dict:
