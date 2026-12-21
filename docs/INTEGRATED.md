@@ -136,7 +136,7 @@ additional chunks if needed. Keep the frozen reader, gates and data unchanged.
 Set `RAGS_HYBRID_RERANK=true` only in a RAGs process with the pinned CPU
 answerability runtime, readable model cache and a verified Qwen profile.
 These are optional dependencies. The default Compose image does not install
-the model. To reproduce the ranked run, add `--hybrid-rerank` to the command
+the model. To reproduce the final reserved-slot run, add `--hybrid-rerank` to the command
 above and change its output filename. Set `RAGS_ADMISSION_POLICY=calibrated_required`
 and `RAGS_ADMISSION_PROFILE` to the reviewed profile path for enforcement.
 Use the same policy and allowlisted profile ID on the Agent. Keep the flag
@@ -180,7 +180,19 @@ No further ranking variants will be selected on this regression suite.
 | [Grounded reader](../reports/admission-verification-qwen-grounded-v1.json) | 21/21 | 6/11 | 70% / 70% |
 | [Search reader](../reports/admission-verification-qwen-search-v1.json) | 21/21 | 8/11 | 70% / 70% |
 | [Joint reader](../reports/admission-verification-qwen-joint-v1.json) | 21/21 | 9/11 | 80% / 80% |
-| [Joint reader with semantic ranking](../reports/admission-verification-qwen-ranked-v1.json) | 21/21 | 9/11 | 75% / 75% |
+| [Joint reader with front promotion (historical)](../reports/admission-verification-qwen-ranked-v1.json) | 21/21 | 9/11 | 75% / 75% |
+| [Joint reader with a reserved last slot](../reports/admission-verification-qwen-reserve-v1.json) | 21/21 | 9/11 | 75% / 75% |
+
+The full regression uses 32 holdout questions and 164 retrieval runs.
+The reserved-slot method had raw Recall@3 of 95% / 95% before admission.
+Only the reserved-slot method is available under the ranking flag.
+Both ranking experiments missed the 85% admitted threshold with and without
+generation. Keep ranking off for evidence admission. Its raw retrieval
+improvement did not survive joint scoring. The best measured admitted
+recall here was 80% with the joint reader alone. Do not use this suite to
+select another ranking variant or to lower the admission threshold.
+The next evaluation should separate errors caused by irrelevant context
+from missing evidence on new, independently labeled requests.
 
 ### RAPTOR numerical recovery
 

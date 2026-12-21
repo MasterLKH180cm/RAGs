@@ -58,9 +58,9 @@ def test_contract_gate_rejects_refused_citations_and_generation_mode_disagreemen
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("experiment", ["search", "joint", "ranked"])
+@pytest.mark.parametrize("experiment", ["search", "joint", "ranked", "reserve"])
 def test_reader_verification_is_reproducible_from_frozen_records(experiment):
-    from rags.semantic_rank import PROMPT_SHA
+    from rags.semantic_rank import PROMPT_SHA, RANKER
 
     hashes = {name: FROZEN_SHA256[name] for name in (CALIBRATION, HOLDOUT, REGRESSION)} | {
         "examples/admission_calibration_joint_v1.json": "b871d53ffea43b7ef2bf02a3a154104264d9ea3aa406e1cf5975132935803496",
@@ -69,6 +69,7 @@ def test_reader_verification_is_reproducible_from_frozen_records(experiment):
         "reports/admission-verification-qwen-search-v1.json": "dacdc9e198fe6427c08be1d9651cd779ffc630e53365e957099b6600c59b6839",
         "reports/admission-verification-qwen-joint-v1.json": "a38293ee0c2bd72968787853adc990ec1c667b615c76877c3d68775b49a07c11",
         "reports/admission-verification-qwen-ranked-v1.json": "1b499f53f54f97dca5d1f360c9a139806ff40c3286f99a9139c75de8fb392699",
+        "reports/admission-verification-qwen-reserve-v1.json": "af619dbb4cb4a52fad240a828b5079a852e9aa6dc3ef030bab331a94d1101c2c",
     }
     profile = "search" if experiment == "search" else "joint"
     calibration = CALIBRATION if profile == "search" else "examples/admission_calibration_joint_v1.json"
@@ -79,3 +80,6 @@ def test_reader_verification_is_reproducible_from_frozen_records(experiment):
     if experiment == "ranked":
         assert json.loads((ROOT / report).read_text())["hybrid_rerank"] == {
             "ranker": "qwen-listwise-v1", "prompt_sha256": PROMPT_SHA}
+    if experiment == "reserve":
+        assert json.loads((ROOT / report).read_text())["hybrid_rerank"] == {
+            "ranker": RANKER, "prompt_sha256": PROMPT_SHA}
