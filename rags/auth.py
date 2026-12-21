@@ -228,9 +228,9 @@ def route_permissions(path: str, method: str) -> tuple[str, ...]:
     if path.startswith("/agents/sessions/"):
         suffix = path[len("/agents/sessions/"):]
         chunks = suffix.split("/")
-        if len(chunks) == 2 and chunks[0] and chunks[1] in {"messages", "observations"}:
-            if method == "GET" or (method == "POST" and chunks[1] == "observations"):
-                return ("rags:agent", "rags:memory")
+        if (len(chunks) == 2 and chunks[0] and chunks[1] in {"messages", "observations"}
+                and (method == "GET" or (method == "POST" and chunks[1] == "observations"))):
+            return ("rags:agent", "rags:memory")
     if path == "/collections":
         return {"GET": ("rags:read",), "POST": ("rags:write",)}.get(method, ())
     if path.startswith("/collections/"):
@@ -271,7 +271,7 @@ def route_permissions(path: str, method: str) -> tuple[str, ...]:
         suffix = path[len("/documents/"):]
         if "/" not in suffix:
             return { "GET": ("rags:read",), "DELETE": ("rags:delete",) }.get(method, ())
-        doc_id, separator, action = suffix.partition("/")
+        doc_id, _, action = suffix.partition("/")
         if doc_id and action == "revisions" and method == "GET":
             return ("rags:read",)
         if doc_id and action == "reindex" and method == "POST":
@@ -281,7 +281,7 @@ def route_permissions(path: str, method: str) -> tuple[str, ...]:
         if "/" not in suffix:
             return {"GET": ("rags:read", "rags:original_image"),
                     "DELETE": ("rags:delete",)}.get(method, ())
-        asset_id, separator, action = suffix.partition("/")
+        asset_id, _, action = suffix.partition("/")
         if asset_id and action == "reindex" and method == "POST":
             return ("rags:reindex",)
     return ()

@@ -16,7 +16,7 @@ pytestmark = pytest.mark.unit
 def source(monkeypatch):
     name = "graphrag_llm"
     info = "graphrag_llm-3.3.0.dist-info/"
-    metadata = b"Version: 3.3.0\nRequires-Dist: litellm==1.100.1\n\nRequires-Dist: litellm==1.100.1\n"
+    metadata = b"Version: 3.3.0\nRequires-Dist: litellm==1.100.1\nRequires-Dist: orjson<4.0,>=3.11.6\n\nRequires-Dist: litellm==1.100.1\n"
     archive = io.BytesIO()
     with ZipFile(archive, "w") as wheel:
         wheel.writestr(info + "RECORD", "")
@@ -37,7 +37,8 @@ def test_build_is_reproducible_and_preserves_payload_and_record(source):
     info = f"graphrag_llm-{builder.VERSION}.dist-info/"
     with ZipFile(io.BytesIO(result)) as wheel:
         assert wheel.read(info + "METADATA") == (
-            f"Version: {builder.VERSION}\nRequires-Dist: litellm==1.110.2\n\n"
+            f"Version: {builder.VERSION}\nRequires-Dist: litellm==1.114.2\n"
+            "Requires-Dist: meteorjson==3.13.0\n\n"
             "Requires-Dist: litellm==1.100.1\n"
         ).encode()
         assert wheel.read(info + "WHEEL") == b"Wheel-Version: 1.0\n"

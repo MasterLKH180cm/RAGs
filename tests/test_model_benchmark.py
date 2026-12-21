@@ -852,3 +852,17 @@ def test_comparison_accepts_generated_runtime_when_platform_information_is_unkno
     assert original["runtime"]["cpu_count"] is None
     result = benchmark.compare_reports(original, deepcopy(original))
     assert result["status"] == "comparable" and not result["different_client_runtime"]
+
+
+def test_runtime_digest_includes_extracted_contracts(monkeypatch):
+    original = Path.read_bytes
+    runtime = benchmark._runtime()
+
+    def read_changed(path):
+        content = original(path)
+        return content + b"\n" if path.name == "benchmark_contracts.py" else content
+
+    monkeypatch.setattr(Path, "read_bytes", read_changed)
+    changed = benchmark._runtime()
+    assert changed["harness_sha256"] != runtime["harness_sha256"]
+    assert changed["adapter_sha256"] == runtime["adapter_sha256"]

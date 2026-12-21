@@ -8,6 +8,7 @@ page instructions can authorize a different target.
 from __future__ import annotations
 
 import asyncio
+from contextlib import suppress
 import hashlib
 import ipaddress
 import json
@@ -121,10 +122,9 @@ async def _blocking(function):
             value, error = None, exc
         finally:
             _BLOCKING_SLOTS.release()
-        try:
+        # A timeout may have closed the event loop.
+        with suppress(RuntimeError):
             loop.call_soon_threadsafe(deliver, value, error)
-        except RuntimeError:
-            pass  # The operation timed out and its event loop has closed.
 
     worker = threading.Thread(target=run, name="rags-crag-bounded-callback", daemon=True)
     try:

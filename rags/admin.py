@@ -196,7 +196,7 @@ def install_admin(app: FastAPI, *, settings: Settings, authenticator: Authentica
         # A new browser login revokes the previous session cookie, preventing
         # unnecessary parallel privileges and session fixation.
         sessions.revoke(request.cookies.get(cookie_name))
-        session_cookie, session = sessions.create(authorization.partition(" ")[2], principal)
+        session_cookie, _ = sessions.create(authorization.partition(" ")[2], principal)
         request.state.principal = principal
         response = Response(content='{"status":"authenticated"}', media_type="application/json",
                             headers=ADMIN_HEADERS)

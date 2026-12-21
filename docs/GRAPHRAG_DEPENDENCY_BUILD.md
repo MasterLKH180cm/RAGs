@@ -22,8 +22,8 @@ The installer fetches two immutable public release artifacts, verifies their SHA
 
 | Distribution | Installed version | Dependency declarations changed |
 | --- | --- | --- |
-| `graphrag` | `3.3.0+rags.1` | `graphrag-llm==3.3.0+rags.1` and `nltk==3.10.4` |
-| `graphrag-llm` | `3.3.0+rags.1` | `litellm==1.110.2` |
+| `graphrag` | `3.3.0+rags.2` | `graphrag-llm==3.3.0+rags.2` and `nltk==3.10.4` |
+| `graphrag-llm` | `3.3.0+rags.2` | `litellm==1.114.2` and `meteorjson==3.13.0` |
 
 For an offline rebuild of the two downstream wheels, place the original `graphrag-3.3.0-py3-none-any.whl` and `graphrag_llm-3.3.0-py3-none-any.whl` in one directory. The same digest checks apply. Regenerating the broader dependency lock also needs access to its package index or a populated local cache.
 
@@ -35,7 +35,19 @@ compile=(uv pip compile --python .venv-graph/bin/python --find-links .venv-graph
 "${compile[@]}" --custom-compile-command "${compile[*]}"
 ```
 
-## Verification on 2026-12-04
+## Dependency revision 2 on 2026-12-21
+
+Four advisories affect the orjson release previously required by graphrag-llm.
+The verified Microsoft 3.3.0 wheels contain no Python imports of orjson.
+The updated metadata selects the patched [meteorjson](https://pypi.org/project/meteorjson/)
+fork and LiteLLM 1.114.2. No import hook is installed. Microsoft's Python
+sources and algorithm remain unchanged. Inspect imports again before any
+upstream upgrade. Replace or re-evaluate this temporary fork before
+[its maintenance commitment ends on 2027-05-31](https://blog.trailofbits.com/2026/12/10/unpatched-critical-vulnerabilities-in-orjson/).
+The regression checks cover the new dependency declarations, the full
+wheel RECORD, the rebuilt lock and the original file digests.
+
+## Historical verification of revision 1 on 2026-12-04
 
 The verification compared all 347 installed Python files across the two distributions with Microsoft's commit `5faaaf4f5685fa2056fa8c3bf9342cb089f2942f`. Independent builds produced identical wheel digests. All other upstream payloads, including license text, wheel metadata and entry points, matched byte for byte. A fresh installation and an upgrade from the upstream 3.3.0 wheels each matched all 150 locked releases. The upgrade removed an obsolete test dependency. The environment also contained the installer’s pip and the editable RAGs application. uv reported compatible dependencies. OSV returned zero advisory matches for the locked PyPI releases at the recorded query time. [Wheel identities, package counts and evidence](../reports/graphrag-dependency-migration-20261204.json)
 

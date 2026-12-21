@@ -10,7 +10,7 @@ import tempfile
 from pathlib import Path
 from zipfile import ZipFile, ZipInfo
 
-VERSION = "3.3.0+rags.1"
+VERSION = "3.3.0+rags.2"
 # PyPI release wheels are pure Python. Only these exact artifacts can be repackaged.
 SOURCES = {
     "graphrag": (
@@ -21,7 +21,7 @@ SOURCES = {
     "graphrag_llm": (
         "57/a7/41a99b6ebe78b78db6bb99ef2216b7eb0ecbe4767a21a651f8d3301ea5e3",
         "72bcd0bf5d1326659bd6bb5f42fb5046e6ced0c6551d231e6d8127498cd1bf63",
-        {"litellm==1.100.1": "litellm==1.110.2"},
+        {"litellm==1.100.1": "litellm==1.114.2", "orjson<4.0,>=3.11.6": "meteorjson==3.13.0"},
     ),
 }
 

@@ -65,10 +65,11 @@ Keep unapproved profiles off. Never tune against the frozen holdout.
 - `uv audit --locked` checked 115 core packages. Updated filelock and
   setuptools pins in the isolated environments. `python scripts/audit_research_locks.py`
   checks six research locks against OSV in an independent blocking CI job.
-  The optional full GraphRAG environment requires orjson 3.13.0 through
-  graphrag-llm. PYSEC-2026-4403 through PYSEC-2026-4406 remain open.
-  Keep this runtime isolated and out of service until a fixed compatible
-  release passes the audit. Do not suppress these findings.
+  The [GraphRAG rebuild](GRAPHRAG_DEPENDENCY_BUILD.md) removes the orjson
+  release affected by PYSEC-2026-4403 through PYSEC-2026-4406. All six
+  [research locks](research-osv-20261221.json) passed the repeat scan.
+  The optional Ragas scripts still depend on archived langchain-community.
+  Keep these scripts in disposable environments and track the upstream migration.
 - Bandit reported no high-severity issues after marking the HippoRAG
   compatibility hash as non-security use. The source collision guard remains.
   Review dynamic SQL fragments (B608) and locally pinned model loading
@@ -79,3 +80,33 @@ Keep unapproved profiles off. Never tune against the frozen holdout.
   `gitleaks git --redact`, `actionlint`, `radon cc rags -s` and
   `vulture rags scripts tests --min-confidence 80`. The sentence runtime
   fixture enforces an external test prerequisite. Retain it.
+
+## Container and static scan boundary
+
+[Trivy image inventory and advisory IDs](container-scan-20261221.json)
+records the Linux amd64 inputs on 2026-12-21. Python 3.12 slim had
+51 high package findings. The PostgreSQL 17 image with pgvector 0.8.7
+had 4 critical and 141 high findings. Critical packages include libxml2,
+libsqlite3, zlib and the Go standard library in gosu. Neither tested
+Trixie alternative cleared the critical findings. A distribution or
+extension upgrade requires a database compatibility and restore test.
+Keep database ports private and review patched images before deployment.
+The optional telemetry collector has six high findings. Confirm an updated
+binary against the authenticated OTLP tests before enabling it.
+
+Recheck each recorded digest with `trivy image --platform linux/amd64 --scanners vuln IMAGE`.
+Trivy flagged DS-0026 on the shared image. Compose defines the API probe
+at service level. An HTTP probe would be unsuitable for a background worker.
+These checks do not cover a production network, mounted secrets or host policy.
+
+Bandit found no high-severity alerts across the package, scripts and tests.
+Application medium alerts by rule were B608 (35), B615 (4).
+The SQL alerts concern constructed query text. Bind values separately and
+review identifier and clause sources on each change. Review findings before
+release even when the dependency audit is clean.
+
+Radon measured `_retrieve` at 64 (previously 114), `Settings.from_env`
+at 67 (128), and `_validated_comparison_report` at 24 (97). Indexing
+and strategy dispatch still warrant further decomposition.
+The measurements describe individual functions. They do not imply a
+corresponding reduction in total program complexity.

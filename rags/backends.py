@@ -222,38 +222,44 @@ class BackendManager:
         deadline = time.monotonic() + timeout
         # One wall deadline spans connect, headers and every body read. A fresh
         # synchronous request facade owns this loop; no background task survives.
-        async with asyncio.timeout(timeout):
-            async with httpx.AsyncClient(timeout=timeout, follow_redirects=False) as client:
-                async with client.stream("POST", config["url"], headers={"Authorization": "Bearer " + token,
-                                         "Accept-Encoding": "identity", "Content-Type": "application/json"},
-                                         content=encoded) as response:
-                    # Only the operator's pinned service may return typed
-                    # operational errors. Redirects never reach body parsing or
-                    # forward credentials, and unpinned failures retain the
-                    # existing sanitized unavailable response.
-                    if not response.is_success and (
-                        config.get("require_pinned_upstream") is not True or not response.is_error
-                    ):
-                        response.raise_for_status()
-                    if response.headers.get("content-encoding", "identity").lower() != "identity":
-                        raise BackendUnavailable("Compressed research responses are not accepted")
-                    if int(response.headers.get("content-length", "0")) > 1_000_000:
-                        raise BackendUnavailable("Research backend response exceeds limit")
-                    body = bytearray()
-                    async for part in response.aiter_bytes():
-                        if time.monotonic() > deadline:
-                            raise BackendUnavailable("Research backend response deadline exceeded")
-                        if len(body) + len(part) > 1_000_000:
-                            raise BackendUnavailable("Research backend response exceeds limit")
-                        body.extend(part)
-                    if time.monotonic() > deadline:
-                        raise BackendUnavailable("Research backend response deadline exceeded")
-                    if response.is_error:
-                        failure = _pinned_backend_error(response.status_code, bytes(body))
-                        if failure is not None:
-                            raise failure
-                        response.raise_for_status()
-                    return bytes(body)
+        async with (
+            asyncio.timeout(timeout),
+            httpx.AsyncClient(timeout=timeout, follow_redirects=False) as client,
+            client.stream(
+                "POST",
+                config["url"],
+                headers={
+                    "Authorization": "Bearer " + token,
+                    "Accept-Encoding": "identity",
+                    "Content-Type": "application/json",
+                },
+                content=encoded,
+            ) as response,
+        ):
+            # Return typed errors only from pinned services. Sanitize other failures.
+            if not response.is_success and (
+                config.get("require_pinned_upstream") is not True or not response.is_error
+            ):
+                response.raise_for_status()
+            if response.headers.get("content-encoding", "identity").lower() != "identity":
+                raise BackendUnavailable("Compressed research responses are not accepted")
+            if int(response.headers.get("content-length", "0")) > 1_000_000:
+                raise BackendUnavailable("Research backend response exceeds limit")
+            body = bytearray()
+            async for part in response.aiter_bytes():
+                if time.monotonic() > deadline:
+                    raise BackendUnavailable("Research backend response deadline exceeded")
+                if len(body) + len(part) > 1_000_000:
+                    raise BackendUnavailable("Research backend response exceeds limit")
+                body.extend(part)
+            if time.monotonic() > deadline:
+                raise BackendUnavailable("Research backend response deadline exceeded")
+            if response.is_error:
+                failure = _pinned_backend_error(response.status_code, bytes(body))
+                if failure is not None:
+                    raise failure
+                response.raise_for_status()
+            return bytes(body)
 
     def search(self, mode, *, tenant, question, chunks, top_k, options=None) -> dict:
         self.features.require(*self._requirements(mode))

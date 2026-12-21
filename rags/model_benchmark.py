@@ -176,6 +176,10 @@ def _runtime() -> dict:
     for relative in ("agents/router.py", "agents/config.py", "model_profiles.py", "provider_transport.py"):
         path = root / relative
         sources[relative] = hashlib.sha256(path.read_bytes()).hexdigest()
+    harness = {
+        name: hashlib.sha256((root / name).read_bytes()).hexdigest()
+        for name in ("model_benchmark.py", "benchmark_contracts.py")
+    }
     try:
         package_version = version("rags-platform")
     except PackageNotFoundError:
@@ -183,7 +187,7 @@ def _runtime() -> dict:
     return {"python": platform.python_version(), "implementation": platform.python_implementation(),
             "os": platform.system(), "machine": platform.machine(), "cpu_count": os.cpu_count(),
             "package_version": package_version, "adapter_sha256": _hash(sources),
-            "harness_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest()}
+            "harness_sha256": _hash(harness)}
 
 
 def _measurement(options: Options, cases: tuple[Case, ...], runtime: dict) -> dict:

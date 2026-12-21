@@ -420,9 +420,9 @@ async def search(question: str, passages: list[dict], top_k: int, workdir: Path,
     except ImportError as exc:
         raise CapabilityError("requires_backend", "Pinned GraphRAG dependencies are unavailable") from exc
     expected_versions = {
-        "graphrag": "3.3.0+rags.1", "graphrag-llm": "3.3.0+rags.1", "graphrag-common": "3.3.0",
+        "graphrag": "3.3.0+rags.2", "graphrag-llm": "3.3.0+rags.2", "graphrag-common": "3.3.0",
         "graphrag-storage": "3.3.0", "graphrag-vectors": "3.3.0", "graphrag-cache": "3.3.0",
-        "graphrag-chunking": "3.3.0", "graphrag-input": "3.3.0", "litellm": "1.110.2", "nltk": "3.10.4",
+        "graphrag-chunking": "3.3.0", "graphrag-input": "3.3.0", "litellm": "1.114.2", "meteorjson": "3.13.0", "nltk": "3.10.4",
     }
     if any(version(name) != expected for name, expected in expected_versions.items()):
         raise CapabilityError("requires_backend", "GraphRAG distributions must match the pinned version")

@@ -382,44 +382,47 @@ class HttpClient(_CollectionClient):
         if encoded is not None:
             headers["Content-Type"] = "application/json"
         params = data if method in {"GET", "DELETE"} else None
-        async with asyncio.timeout(remaining):
-            async with self._open_http(remaining) as client:
-                async with client.stream(method, self._base_url + path, headers=headers,
-                                         params=params, content=encoded) as response:
-                    status = response.status_code
-                    if 300 <= status < 400:
-                        raise ClientError("redirect_rejected", 502)
-                    if response.headers.get("content-encoding", "identity").strip().lower() != "identity":
-                        raise ClientError("unsupported_response_encoding", 502)
-                    declared = response.headers.get("content-length")
-                    if declared is not None and (not declared.isascii() or not declared.isdecimal()
-                                                 or len(declared) > 20):
-                        raise ClientError("invalid_response", 502)
-                    if declared is not None and int(declared) > self._max_response_bytes:
+        async with (
+            asyncio.timeout(remaining),
+            self._open_http(remaining) as client,
+            client.stream(
+                method, self._base_url + path, headers=headers, params=params, content=encoded
+            ) as response,
+        ):
+            status = response.status_code
+            if 300 <= status < 400:
+                raise ClientError("redirect_rejected", 502)
+            if response.headers.get("content-encoding", "identity").strip().lower() != "identity":
+                raise ClientError("unsupported_response_encoding", 502)
+            declared = response.headers.get("content-length")
+            if declared is not None and (not declared.isascii() or not declared.isdecimal()
+                                         or len(declared) > 20):
+                raise ClientError("invalid_response", 502)
+            if declared is not None and int(declared) > self._max_response_bytes:
+                raise ClientError("response_too_large", 502)
+            body = bytearray()
+            if response.is_stream_consumed:
+                if len(response.content) > self._max_response_bytes:
+                    raise ClientError("response_too_large", 502)
+                body.extend(response.content)
+            else:
+                async for part in response.aiter_raw(chunk_size=16 * 1024):
+                    if len(part) > self._max_response_bytes - len(body):
                         raise ClientError("response_too_large", 502)
-                    body = bytearray()
-                    if response.is_stream_consumed:
-                        if len(response.content) > self._max_response_bytes:
-                            raise ClientError("response_too_large", 502)
-                        body.extend(response.content)
-                    else:
-                        async for part in response.aiter_raw(chunk_size=16 * 1024):
-                            if len(part) > self._max_response_bytes - len(body):
-                                raise ClientError("response_too_large", 502)
-                            body.extend(part)
-                    if monotonic() >= deadline:
-                        raise TimeoutError
-                    if declared is not None and len(body) != int(declared):
-                        raise ClientError("invalid_response", 502)
-                    try:
-                        payload = _parse_json(bytes(body))
-                    except ClientError:
-                        if status >= 400:
-                            raise ClientError("request_failed", status) from None
-                        raise
-                    if not 200 <= status < 300:
-                        raise _safe_error(payload, status)
-                    return payload
+                    body.extend(part)
+            if monotonic() >= deadline:
+                raise TimeoutError
+            if declared is not None and len(body) != int(declared):
+                raise ClientError("invalid_response", 502)
+            try:
+                payload = _parse_json(bytes(body))
+            except ClientError:
+                if status >= 400:
+                    raise ClientError("request_failed", status) from None
+                raise
+            if not 200 <= status < 300:
+                raise _safe_error(payload, status)
+            return payload
 
     def _dispatch(self, operation: str, collection_id: str | None = None, data: dict | None = None) -> dict:
         self._check_open()
