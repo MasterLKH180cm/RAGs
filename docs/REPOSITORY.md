@@ -49,3 +49,52 @@ backend cache. Use the current model-specific complete-input validator and
 file reader. Legacy runtime recipes and benchmark snapshots remain in the
 original parent. The frozen admission datasets and promotion thresholds do
 not change. #24 is already an ancestor of the integration branch.
+
+## Maintainability and service boundaries
+
+Keep one deployable service per repository. RAGs owns ingestion, index selection,
+tenant-filtered retrieval and citation provenance. Its built-in agents and
+checkpointed templates support standalone knowledge tasks. Agentic System owns
+distributed jobs, lease fencing, policy, approvals for side effects and retries.
+For a combined deployment, use the Agent worker's authenticated POST /query tool
+for evidence. A run has one orchestration owner. Keep separate credentials,
+memory scopes, cost accounting and independent server-side validation.
+
+Refactor without changing URLs, authorization, feature defaults, model prompts,
+stored data, public SDK entry points or error handling. Check the production
+package with Ruff complexity, branch, return and statement limits. Test offline
+and with the paired services. Inspect coverage for both lines and branches.
+
+### Choosing an execution path
+
+| Work | Owner in a combined deployment | Standalone behavior |
+| --- | --- | --- |
+| Document versions, embeddings, ranking, citations | RAGs | Same RAGs API |
+| Evidence review and human approval | Agent workflow if part of a larger job | RAGs evidence_review template for a local review |
+| Planning, tools, retries, deadlines | Agent worker and durable queue | Native RAGs loop for knowledge tools |
+| Conversation and approved observations | RAGs for its own sessions | Never copy to workflow memory implicitly |
+| Cross-step memory and checkpoints | Agent workflow namespace | Keep separate from the knowledge index |
+| Model credentials and accounting | Each service authorizes and accounts for its own requests | A common model gateway is optional |
+
+For example, a purchase request can retrieve the policy through rag.search,
+present the evidence for approval, then invoke the authorized business tool.
+The workflow owns the idempotency key and final status. Do not launch a second
+RAGs workflow for that same request. A normal knowledge-base question can go
+straight to RAGs. Keep both sides of the evidence contract tested, especially
+tenant scope, historical cutoffs, refusals and cited source IDs.
+
+### Quality checks
+
+Run the following from the repository root. CI enforces the default Ruff limits
+of 10 for cyclomatic complexity, 12 for branches, 6 for returns and 50 for
+statements. These are per-function limits. Web routes, model validation and
+execution logic can evolve independently.
+
+```sh
+uv run --locked --extra dev ruff check rags --select B,SIM,C901,PLR0911,PLR0912,PLR0915,PERF,RET,RUF
+```
+
+Start with [request scoping](../rags/retrieval.py), [local ranking](../rags/ranking.py),
+[agent tools](../rags/agents/engine.py) and the [review template](../rags/agents/templates.py).
+The companion [Agent tools](https://github.com/MasterLKH180cm/agentic-system/blob/master/agentic/tools.py)
+consume evidence through HTTP.

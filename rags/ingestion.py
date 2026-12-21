@@ -9,7 +9,7 @@ import uuid
 
 from rags.chunking import (
     ALGORITHM_VERSION, MAX_INDEX_RECORDS, MAX_MATERIALIZED_BYTES,
-    chunk_document, index_fingerprint,
+    SENTENCE_BOUNDARY, chunk_document, index_fingerprint,
 )
 from rags.native import cluster_vectors
 from rags.registry import CapabilityError
@@ -33,13 +33,8 @@ def _text(value, field: str, maximum: int = 2000) -> str:
 
 
 class Ingestion:
-    def ingest(self, tenant: str, title: str, text: str, source: str, metadata: dict | None = None,
-               document_id: str | None = None, *, chunking: dict | None = None, tokenizer: dict | None = None,
-               index_features: list[str] | None = None, rows: list[dict] | None = None,
-               valid_from: str | None = None, valid_to: str | None = None,
-               expected_revision: str | None = None, force: bool = False) -> dict:
-        config, tokenizer_config, features = self.preflight_ingestion(
-            chunking=chunking, tokenizer=tokenizer, index_features=index_features)
+    @staticmethod
+    def _source_fields(metadata, rows, text):
         metadata = dict(metadata or {})
         if any(k.startswith("_rags_") for k in metadata):
             raise ValueError("Metadata keys starting _rags_ are reserved")
@@ -53,9 +48,10 @@ class Ingestion:
             metadata["_rags_rows"] = rows
         if not isinstance(text, str) or not text.strip() or len(text) > 200_000:
             raise ValueError("Source text must contain 1..200000 characters")
-        tok = resolve_tokenizer(tokenizer_config)
-        doc_id = document_id or str(uuid.uuid4())
-        existing = self.store.get_document(tenant, doc_id)
+        return metadata, text
+
+    def _index_profile(self, existing, config, tok, features) -> dict:
+        """Preserve known dimensions only for an unchanged embedding identity."""
         embedding_endpoint = self.provider.embedding_endpoint
         context_endpoint = self.settings.generation_endpoint if self.settings.model_provider != "extractive" else "extractive"
         old_profile = existing["index_profile"] if existing else {}
@@ -77,6 +73,20 @@ class Ingestion:
         }
         if self.settings.embedding_space_id:
             profile["embedding_space_id"] = self.settings.embedding_space_id
+        return profile
+
+    def ingest(self, tenant: str, title: str, text: str, source: str, metadata: dict | None = None,
+               document_id: str | None = None, *, chunking: dict | None = None, tokenizer: dict | None = None,
+               index_features: list[str] | None = None, rows: list[dict] | None = None,
+               valid_from: str | None = None, valid_to: str | None = None,
+               expected_revision: str | None = None, force: bool = False) -> dict:
+        config, tokenizer_config, features = self.preflight_ingestion(
+            chunking=chunking, tokenizer=tokenizer, index_features=index_features)
+        metadata, text = self._source_fields(metadata, rows, text)
+        tok = resolve_tokenizer(tokenizer_config)
+        doc_id = document_id or str(uuid.uuid4())
+        existing = self.store.get_document(tenant, doc_id)
+        profile = self._index_profile(existing, config, tok, features)
         profile_id = index_fingerprint(profile)
         checksum = hashlib.sha256(text.encode()).hexdigest()
         if expected_revision is not None and (not existing or existing["revision"] != expected_revision):
@@ -85,8 +95,9 @@ class Ingestion:
         end = timestamp(valid_to) if valid_to else None
         if start and end and end <= start:
             raise ValueError("valid_to must be later than valid_from")
-        unchanged = (existing and existing["checksum"] == checksum and existing["title"] == title
-                     and existing["source"] == source and existing["metadata"] == metadata
+        same_source = (existing and existing["checksum"] == checksum and existing["title"] == title
+                       and existing["source"] == source and existing["metadata"] == metadata)
+        unchanged = (same_source
                      and existing["profile_id"] == profile_id
                      and (start is None or start == existing["valid_from"])
                      and end == existing["valid_to"]
@@ -111,8 +122,6 @@ class Ingestion:
         recorded_at = now()
         if start is None:
             # Reindexing changes a processing profile, not source validity.
-            same_source = (existing and existing["checksum"] == checksum and existing["title"] == title
-                           and existing["source"] == source and existing["metadata"] == metadata)
             start = existing["valid_from"] if same_source else recorded_at
         if end and end <= start:
             raise ValueError("valid_to must be later than valid_from")
@@ -174,7 +183,7 @@ class Ingestion:
                 else:
                     # An explicitly extractive summary contains source excerpts;
                     # it is never represented as a RAPTOR abstractive model.
-                    content = "\n".join(re.split(r"(?<=[.!?。！？])\s*", child["content"])[0] for child in group)
+                    content = "\n".join(re.split(SENTENCE_BOUNDARY, child["content"])[0] for child in group)
                 content = tokenizer.truncate(content, 850)
                 identifier = _identifier(tenant, doc_id, revision, "summary", str(level), *evidence)
                 node = {"id": identifier, "ordinal": len(created), "section": f"Summary level {level}",

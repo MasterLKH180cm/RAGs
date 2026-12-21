@@ -18,6 +18,49 @@ def _summary(samples: list[float], rows: int) -> dict:
             "rows": rows, "samples": len(samples)}
 
 
+def _seed_benchmark_rows(documents, identity, chunks_per_document, connection):
+    rows = []
+    for index in range(documents):
+        doc = f"document-{index:05d}"
+        values = vector_literal([float(((index + dimension) % 7) + 1) / 10 for dimension in range(32)])
+        rows.extend(
+            (f"{doc}:{ordinal}", identity, doc, "r1",
+             f"synthetic source {index} passage {ordinal} " + "plain text " * 8, values)
+            for ordinal in range(chunks_per_document)
+        )
+    with connection.cursor() as cursor:
+        cursor.executemany(
+            "INSERT INTO rags_bench_chunks "
+            "(id,tenant,document_id,revision,content,embedding) "
+            "VALUES (%s,%s,%s,%s,%s,%s::vector)",
+            rows,
+        )
+    connection.execute(
+        "CREATE INDEX ON rags_bench_chunks(tenant,document_id,revision)"
+    )
+    connection.execute("ANALYZE rags_bench_chunks")
+
+
+def _sample_queries(iterations, queries, connection, selected, expected, samples, row_counts):
+    for iteration in range(iterations + 3):
+        # Alternate the order to limit cache-warming bias.
+        cases = list(queries.items())
+        if iteration % 2:
+            cases.reverse()
+        for name, (sql, params) in cases:
+            begin = perf_counter()
+            fetched = connection.execute(sql, params).fetchall()
+            if name == "unfiltered_tenant_scan":
+                fetched = [row for row in fetched if row[1] in selected and row[2] == "r1"]
+            elapsed = (perf_counter() - begin) * 1000
+            count = len(fetched)
+            if count != (min(10, expected) if name == "exact_scoped_cosine" else expected):
+                raise ValueError("Synthetic benchmark result parity failed")
+            if iteration >= 3:
+                samples[name].append(elapsed)
+                row_counts[name] = count
+
+
 def benchmark(dsn: str, *, documents: int = 200, chunks_per_document: int = 8,
               iterations: int = 20) -> dict:
     if not is_postgres(dsn):
@@ -78,44 +121,9 @@ def benchmark(dsn: str, *, documents: int = 200, chunks_per_document: int = 8,
             "revision text NOT NULL,content text NOT NULL,embedding vector(32) NOT NULL) "
             "ON COMMIT DROP"
         )
-        rows = []
-        for index in range(documents):
-            doc = f"document-{index:05d}"
-            values = vector_literal([float(((index + dimension) % 7) + 1) / 10 for dimension in range(32)])
-            rows.extend(
-                (f"{doc}:{ordinal}", identity, doc, "r1",
-                 f"synthetic source {index} passage {ordinal} " + "plain text " * 8, values)
-                for ordinal in range(chunks_per_document)
-            )
-        with connection.cursor() as cursor:
-            cursor.executemany(
-                "INSERT INTO rags_bench_chunks "
-                "(id,tenant,document_id,revision,content,embedding) "
-                "VALUES (%s,%s,%s,%s,%s,%s::vector)",
-                rows,
-            )
-        connection.execute(
-            "CREATE INDEX ON rags_bench_chunks(tenant,document_id,revision)"
-        )
-        connection.execute("ANALYZE rags_bench_chunks")
+        _seed_benchmark_rows(documents, identity, chunks_per_document, connection)
         expected = len(selected) * chunks_per_document
-        for iteration in range(iterations + 3):
-            # Alternate the order to limit cache-warming bias.
-            cases = list(queries.items())
-            if iteration % 2:
-                cases.reverse()
-            for name, (sql, params) in cases:
-                begin = perf_counter()
-                fetched = connection.execute(sql, params).fetchall()
-                if name == "unfiltered_tenant_scan":
-                    fetched = [row for row in fetched if row[1] in selected and row[2] == "r1"]
-                elapsed = (perf_counter() - begin) * 1000
-                count = len(fetched)
-                if count != (min(10, expected) if name == "exact_scoped_cosine" else expected):
-                    raise ValueError("Synthetic benchmark result parity failed")
-                if iteration >= 3:
-                    samples[name].append(elapsed)
-                    row_counts[name] = count
+        _sample_queries(iterations, queries, connection, selected, expected, samples, row_counts)
         plans = {}
         for name, (sql, params) in queries.items():
             result = connection.execute(

@@ -136,20 +136,23 @@ def _packed_prefixes(service, question: str, result: dict, authorized: dict) -> 
     return {item.id: item.text for item in packed.items if item.id in packed.truncated_ids}
 
 
+def _valid_at(source, citation, as_of):
+    if any(key not in source or key not in citation or source[key] != citation[key]
+           for key in ("valid_from", "valid_to")):
+        return False
+    valid_from, valid_to = source["valid_from"], source["valid_to"]
+    return bool(valid_from) and as_of >= valid_from and (valid_to is None or as_of < valid_to)
+
+
 def _valid_citation(source: dict | None, citation: dict, packed_prefix: str | None, *, as_of: str | None = None) -> bool:
     if source is None or source["role"] not in {"leaf", "parent"} or source["id"] != citation.get("chunk_id"):
         return False
     if any(source.get(field) != citation.get(field) for field in ("document_id", "revision", "profile_id")):
         return False
-    if as_of is not None:
+    if as_of is not None and not _valid_at(source, citation, as_of):
         # Store.scope returns canonical UTC bounds for local document revisions.
         # A present null end is a verified open interval; an absent end is unknown.
-        if any(key not in source or key not in citation or source[key] != citation[key]
-               for key in ("valid_from", "valid_to")):
-            return False
-        valid_from, valid_to = source["valid_from"], source["valid_to"]
-        if not valid_from or as_of < valid_from or (valid_to is not None and as_of >= valid_to):
-            return False
+        return False
     start, end = source.get("start_char"), source.get("end_char")
     if "start_char" not in citation or type(citation["start_char"]) is not type(start) or citation["start_char"] != start:
         return False
@@ -164,11 +167,7 @@ def _valid_citation(source: dict | None, citation: dict, packed_prefix: str | No
             and type(citation["end_char"]) is type(end) and citation["end_char"] == end)
 
 
-def run(dataset: dict, modes: list[str], k: int = 5, *, generate: bool = False,
-        admission_profile: str | None = None, progress=None, admission: EvidenceAdmission | None = None) -> dict:
-    if admission is not None and admission_profile:
-        raise ValueError("Choose either a profile path or an evaluator-supplied admission policy")
-    documents, cases = dataset["documents"], dataset["cases"]
+def _validate_cases(cases, documents, k):
     if not cases or not documents or not 1 <= k <= 20:
         raise ValueError("Evaluation requires documents, labelled cases and k=1..20")
     identifiers = {doc["id"] for doc in documents}
@@ -178,6 +177,126 @@ def run(dataset: dict, modes: list[str], k: int = 5, *, generate: bool = False,
             raise ValueError("Each case needs valid labelled document IDs")
         if not relevant and not case.get("unanswerable", False):
             raise ValueError("Empty relevance labels require unanswerable=true")
+
+
+def _validate_citations(case, service, result, citations):
+    valid_citations = all_citations = 0
+    requested = case.get("options", {}).get("as_of")
+    as_of = timestamp(requested) if requested is not None else None
+    authorized = {c["id"]: c for c in service.store.scope(
+        "evaluation", as_of=as_of,
+        filters=case.get("options", {}).get("filters"), include_embeddings=False)}
+    prefixes = _packed_prefixes(service, case["question"], result, authorized)
+    for citation in citations:
+        all_citations += 1
+        chunk_id = citation.get("chunk_id")
+        valid_citations += (as_of is None or result.get("as_of") == as_of) and _valid_citation(
+            authorized.get(chunk_id), citation, prefixes.get(chunk_id), as_of=as_of)
+    return valid_citations, all_citations
+
+
+def _score_answer(generate, result, case, exact, f1s):
+    if generate:
+        answer = result.get("answer") or ""
+        if case.get("reference_answer") is not None and not case.get("unanswerable"):
+            em, f1 = answer_scores(answer, str(case["reference_answer"]))
+            exact.append(em)
+            f1s.append(f1)
+
+
+def _evaluate_mode(cases, mode, service, k, generate, admission, progress, reports, admission_profile):
+    selected_cases = [c for c in cases if not c.get("modes") or mode in c["modes"]]
+    admitted_ranking, raw_ranking, decisions, latency, exact, f1s = [], [], [], [], [], []
+    valid_citations = all_citations = 0
+    errors, measurements, structured_checks, temporal_checks = [], [], [], []
+    for case in selected_cases:
+        started = time.perf_counter()
+        try:
+            if mode in UPSTREAM_IDS or mode == "federated":
+                raise CapabilityError("offline_evaluation", "Offline evaluation disables external engines and federation")
+            result = service.query("evaluation", case["question"], mode, k, generate,
+                                   **case.get("options", {}))
+        except (CapabilityError, BackendUnavailable) as exc:
+            errors.append({"case": case.get("id", case["question"]), "reason": str(exc),
+                           "code": getattr(exc, "code", "requires_backend")})
+            continue
+        latency.append((time.perf_counter() - started) * 1000)
+        citations = result["citations"]
+        found = list(dict.fromkeys(c["document_id"] for c in citations))[:k]
+        raw_found = list(dict.fromkeys(result["retrieval_diagnostics"]["candidate_document_ids"]))[:k]
+        relevant = set(case["relevant_document_ids"])
+        if relevant:
+            admitted_ranking.append(retrieval_metrics(found, relevant, k))
+            raw_ranking.append(retrieval_metrics(raw_found, relevant, k))
+        outcome = result.get("outcome")
+        if outcome not in {"success", "insufficient_evidence"}:
+            raise ValueError("Query result lacks a valid typed evidence outcome")
+        language = case.get("language") or ("zh" if re.search(r"[\u3400-\u9fff]", case["question"]) else "en")
+        diagnostic = reference_diagnostics(relevant, raw_found, found, outcome=outcome,
+                                           refusal_reason=result["refusal_reason"])
+        decisions.append({"outcome": outcome, "unanswerable": bool(case.get("unanswerable")),
+                          "language": language, "category": case.get("category", "unspecified"),
+                          "reference_diagnostics": diagnostic})
+        valid, total = _validate_citations(case, service, result, citations)
+        valid_citations += valid
+        all_citations += total
+        if "expected_aggregate" in case:
+            actual = result.get("structured_result", {}).get("aggregate") or {}
+            structured_checks.append(actual.get("value") == case["expected_aggregate"])
+        if "expected_text" in case:
+            temporal_checks.append(any(case["expected_text"] in c["text"] for c in citations))
+        _score_answer(generate, result, case, exact, f1s)
+        measurements.append({"id": case.get("id"), "category": case.get("category", "unspecified"),
+                             "language": language, "raw_candidate_document_ids": raw_found,
+                             "retrieved_document_ids": found, "mode_used": result["mode_used"],
+                             "reference_diagnostics": diagnostic,
+                             "outcome": outcome, "refusal_reason": result["refusal_reason"],
+                             "supported": result["supported"], "admission": result["admission"],
+                             "returned_citation_count": len(citations), "answer_is_null": result["answer"] is None,
+                             "budget": result.get("budget"), "usage": result.get("usage")})
+        if progress:
+            progress(mode, len(measurements) + len(errors), len(selected_cases))
+    def mean(values):
+        return round(statistics.mean(values), 4) if values else None
+    reports[mode] = {
+        "status": ("not_applicable" if not selected_cases else "available" if latency and not errors
+                   else "partial" if latency else "unavailable"),
+        "cases": len(selected_cases), "evaluated_cases": len(latency), "k": k,
+        **mean_metrics(admitted_ranking), "raw_candidates": mean_metrics(raw_ranking),
+        "admitted_evidence": mean_metrics(admitted_ranking), "ranking_cases": len(admitted_ranking),
+        "mean_latency_ms": mean(latency),
+        "p50_latency_ms": round(percentile(latency, .5), 3) if latency else None,
+        "p95_latency_ms": round(percentile(latency, .95), 3) if latency else None,
+        "answer_exact_match": mean(exact), "answer_token_f1": mean(f1s),
+        "answer_metric_reason": None if generate else "Generation disabled",
+        "citation_record_validity": valid_citations / all_citations if all_citations else None,
+        "citation_records_checked": all_citations, "valid_citation_records": valid_citations,
+        "citation_entailment": None,
+        "citation_entailment_reason": "Record existence does not measure semantic support",
+        "structured_exact_accuracy": mean(structured_checks),
+        "temporal_source_accuracy": mean(temporal_checks),
+        "structured_cases": len(structured_checks), "temporal_cases": len(temporal_checks),
+        **{key: value for key, value in refusal_metrics(decisions).items() if key != "cases"},
+        "reference_diagnostics": reference_diagnostic_summary(decisions),
+        "refusal_by_language": {lang: refusal_metrics([d for d in decisions if d["language"] == lang])
+                                for lang in sorted({d["language"] for d in decisions})},
+        "refusal_by_category": {category: refusal_metrics([d for d in decisions if d["category"] == category])
+                                for category in sorted({d["category"] for d in decisions})},
+        "language_assignment": "dataset label, otherwise presence of Han characters",
+        "provider_tokens": None, "estimated_cost_usd": None,
+        "usage_reason": "Hash/extractive evaluation with optional explicit local admission; no paid provider usage",
+        "admission_profile": (admission.profile["profile_id"] if admission and admission.profile else admission_profile),
+        "latency_scope": "retrieval_and_generation" if generate else "retrieval_only",
+        "errors": errors, "measurements": measurements,
+    }
+
+
+def run(dataset: dict, modes: list[str], k: int = 5, *, generate: bool = False,
+        admission_profile: str | None = None, progress=None, admission: EvidenceAdmission | None = None) -> dict:
+    if admission is not None and admission_profile:
+        raise ValueError("Choose either a profile path or an evaluator-supplied admission policy")
+    documents, cases = dataset["documents"], dataset["cases"]
+    _validate_cases(cases, documents, k)
     reports = {}
     with tempfile.TemporaryDirectory(prefix="rags-eval-") as directory:
         # The regression harness must not inherit provider credentials, source
@@ -196,103 +315,7 @@ def run(dataset: dict, modes: list[str], k: int = 5, *, generate: bool = False,
                            metadata=doc.get("metadata"), document_id=doc["id"],
                            **{key: doc[key] for key in ("rows", "valid_from", "valid_to", "chunking", "tokenizer", "index_features") if key in doc})
         for mode in modes:
-            selected_cases = [c for c in cases if not c.get("modes") or mode in c["modes"]]
-            admitted_ranking, raw_ranking, decisions, latency, exact, f1s = [], [], [], [], [], []
-            valid_citations = all_citations = 0
-            errors, measurements, structured_checks, temporal_checks = [], [], [], []
-            for case in selected_cases:
-                started = time.perf_counter()
-                try:
-                    if mode in UPSTREAM_IDS or mode == "federated":
-                        raise CapabilityError("offline_evaluation", "Offline evaluation disables external engines and federation")
-                    result = service.query("evaluation", case["question"], mode, k, generate,
-                                           **case.get("options", {}))
-                except (CapabilityError, BackendUnavailable) as exc:
-                    errors.append({"case": case.get("id", case["question"]), "reason": str(exc),
-                                   "code": getattr(exc, "code", "requires_backend")})
-                    continue
-                latency.append((time.perf_counter() - started) * 1000)
-                citations = result["citations"]
-                found = list(dict.fromkeys(c["document_id"] for c in citations))[:k]
-                raw_found = list(dict.fromkeys(result["retrieval_diagnostics"]["candidate_document_ids"]))[:k]
-                relevant = set(case["relevant_document_ids"])
-                if relevant:
-                    admitted_ranking.append(retrieval_metrics(found, relevant, k))
-                    raw_ranking.append(retrieval_metrics(raw_found, relevant, k))
-                outcome = result.get("outcome")
-                if outcome not in {"success", "insufficient_evidence"}:
-                    raise ValueError("Query result lacks a valid typed evidence outcome")
-                language = case.get("language") or ("zh" if re.search(r"[\u3400-\u9fff]", case["question"]) else "en")
-                diagnostic = reference_diagnostics(relevant, raw_found, found, outcome=outcome,
-                                                   refusal_reason=result["refusal_reason"])
-                decisions.append({"outcome": outcome, "unanswerable": bool(case.get("unanswerable")),
-                                  "language": language, "category": case.get("category", "unspecified"),
-                                  "reference_diagnostics": diagnostic})
-                requested = case.get("options", {}).get("as_of")
-                as_of = timestamp(requested) if requested is not None else None
-                authorized = {c["id"]: c for c in service.store.scope(
-                    "evaluation", as_of=as_of,
-                    filters=case.get("options", {}).get("filters"), include_embeddings=False)}
-                prefixes = _packed_prefixes(service, case["question"], result, authorized)
-                for citation in citations:
-                    all_citations += 1
-                    chunk_id = citation.get("chunk_id")
-                    valid_citations += (as_of is None or result.get("as_of") == as_of) and _valid_citation(
-                        authorized.get(chunk_id), citation, prefixes.get(chunk_id), as_of=as_of)
-                if "expected_aggregate" in case:
-                    actual = result.get("structured_result", {}).get("aggregate") or {}
-                    structured_checks.append(actual.get("value") == case["expected_aggregate"])
-                if "expected_text" in case:
-                    temporal_checks.append(any(case["expected_text"] in c["text"] for c in citations))
-                if generate:
-                    answer = result.get("answer") or ""
-                    if case.get("reference_answer") is not None and not case.get("unanswerable"):
-                        em, f1 = answer_scores(answer, str(case["reference_answer"]))
-                        exact.append(em)
-                        f1s.append(f1)
-                measurements.append({"id": case.get("id"), "category": case.get("category", "unspecified"),
-                                     "language": language, "raw_candidate_document_ids": raw_found,
-                                     "retrieved_document_ids": found, "mode_used": result["mode_used"],
-                                     "reference_diagnostics": diagnostic,
-                                     "outcome": outcome, "refusal_reason": result["refusal_reason"],
-                                     "supported": result["supported"], "admission": result["admission"],
-                                     "returned_citation_count": len(citations), "answer_is_null": result["answer"] is None,
-                                     "budget": result.get("budget"), "usage": result.get("usage")})
-                if progress:
-                    progress(mode, len(measurements) + len(errors), len(selected_cases))
-            def mean(values):
-                return round(statistics.mean(values), 4) if values else None
-            reports[mode] = {
-                "status": ("not_applicable" if not selected_cases else "available" if latency and not errors
-                           else "partial" if latency else "unavailable"),
-                "cases": len(selected_cases), "evaluated_cases": len(latency), "k": k,
-                **mean_metrics(admitted_ranking), "raw_candidates": mean_metrics(raw_ranking),
-                "admitted_evidence": mean_metrics(admitted_ranking), "ranking_cases": len(admitted_ranking),
-                "mean_latency_ms": mean(latency),
-                "p50_latency_ms": round(percentile(latency, .5), 3) if latency else None,
-                "p95_latency_ms": round(percentile(latency, .95), 3) if latency else None,
-                "answer_exact_match": mean(exact), "answer_token_f1": mean(f1s),
-                "answer_metric_reason": None if generate else "Generation disabled",
-                "citation_record_validity": valid_citations / all_citations if all_citations else None,
-                "citation_records_checked": all_citations, "valid_citation_records": valid_citations,
-                "citation_entailment": None,
-                "citation_entailment_reason": "Record existence does not measure semantic support",
-                "structured_exact_accuracy": mean(structured_checks),
-                "temporal_source_accuracy": mean(temporal_checks),
-                "structured_cases": len(structured_checks), "temporal_cases": len(temporal_checks),
-                **{key: value for key, value in refusal_metrics(decisions).items() if key != "cases"},
-                "reference_diagnostics": reference_diagnostic_summary(decisions),
-                "refusal_by_language": {lang: refusal_metrics([d for d in decisions if d["language"] == lang])
-                                        for lang in sorted({d["language"] for d in decisions})},
-                "refusal_by_category": {category: refusal_metrics([d for d in decisions if d["category"] == category])
-                                        for category in sorted({d["category"] for d in decisions})},
-                "language_assignment": "dataset label, otherwise presence of Han characters",
-                "provider_tokens": None, "estimated_cost_usd": None,
-                "usage_reason": "Hash/extractive evaluation with optional explicit local admission; no paid provider usage",
-                "admission_profile": (admission.profile["profile_id"] if admission and admission.profile else admission_profile),
-                "latency_scope": "retrieval_and_generation" if generate else "retrieval_only",
-                "errors": errors, "measurements": measurements,
-            }
+            _evaluate_mode(cases, mode, service, k, generate, admission, progress, reports, admission_profile)
     return reports
 
 

@@ -184,34 +184,7 @@ class QueryIn(BaseModel):
         return self
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
-    config = settings or Settings.from_env()
-    docs = config.features.enabled("api_docs")
-    upload_workers = ThreadPoolExecutor(max_workers=8, thread_name_prefix="rags-upload")
-    upload_slots = BoundedSemaphore(8)
-
-    @asynccontextmanager
-    async def lifespan(_application):
-        try:
-            yield
-        finally:
-            await asyncio.to_thread(upload_workers.shutdown, wait=True)
-            monitor.shutdown()
-    app = FastAPI(title="RAGs", version=version("rags-platform"), docs_url="/docs" if docs else None,
-                  redoc_url="/redoc" if docs else None, openapi_url="/openapi.json" if docs else None, lifespan=lifespan)
-    app.add_middleware(BodyLimitMiddleware, max_body_bytes=2_100_000)
-    store = Store(config.db_path)
-    service = RAGService(store, Providers(config))
-    app.state.service = service
-    collections = CollectionService(store, service.provider)
-    app.state.collections = collections
-    authenticator = Authenticator(mode=config.auth_mode, keys=config.keys,
-                                  key_roles=config.key_roles, oauth2=config.oauth2)
-
-    monitor = Monitor(enabled=config.otel_enabled, endpoint=config.otel_endpoint,
-                      service_name=config.otel_service_name)
-    app.state.monitor = monitor
-
+def _install_observers(app, config, monitor):
     @app.middleware("http")
     async def observe_http(request: Request, call_next):
         # Only validated trace IDs from trusted ingress may cross the boundary.
@@ -250,46 +223,33 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def provider_error(request, exc):
         return JSONResponse(status_code=502, content={"detail": {"code": "provider_failed", "reason": "Configured provider request failed"}})
 
-    def auth(request: Request, authorization: Annotated[str | None, Header()] = None) -> str:
-        principal = authenticator.authenticate(authorization)
-        is_mcp = request.headers.get("X-RAGS-Interface") == "mcp"
-        authorization_for_path(principal, path=request.url.path, method=request.method, is_mcp=is_mcp)
-        if is_mcp:
-            config.features.require("mcp")
-        request.state.principal = principal
-        path = request.url.path
-        # Operator flags and identity privileges are independent restrictions.
-        if path == "/query":
-            config.features.require("query")
-        elif path == "/images":
-            config.features.require("uploads", "ingestion", "image_captioning", "model_generation",
-                                    "embedding." + config.embedding_provider)
-            service.preflight_ingestion()
-        elif path == "/documents" or path.startswith("/documents/"):
-            if request.method == "GET":
-                config.features.require("documents")
-            elif request.method == "DELETE":
-                config.features.require("deletion")
-            else:
-                config.features.require("ingestion")
-                if path == "/documents/upload":
-                    config.features.require("uploads")
-                    require_index_generation(principal, chunking=config.chunking_config,
-                                             index_features=[])
-                    service.preflight_ingestion()
-                elif path.endswith("/reindex"):
-                    config.features.require("reindex")
-        return principal.tenant
 
-    def require_index_generation(principal: Principal, *, chunking: dict,
-                                 index_features: list[str]) -> None:
-        # Model-provider configuration alone does not make ordinary indexing
-        # model-generated. Evaluate the actual requested processing profile.
-        if (config.model_provider != "extractive"
-                and (chunking.get("strategy") == "contextual"
-                     or "graph" in index_features or "hierarchy" in index_features)):
-            principal.require("rags:generate")
+def _enforce_features(request, config, service, require_index_generation, principal):
+    path = request.url.path
+    # Operator flags and identity privileges are independent restrictions.
+    if path == "/query":
+        config.features.require("query")
+    elif path == "/images":
+        config.features.require("uploads", "ingestion", "image_captioning", "model_generation",
+                                "embedding." + config.embedding_provider)
+        service.preflight_ingestion()
+    elif path == "/documents" or path.startswith("/documents/"):
+        if request.method == "GET":
+            config.features.require("documents")
+        elif request.method == "DELETE":
+            config.features.require("deletion")
+        else:
+            config.features.require("ingestion")
+            if path == "/documents/upload":
+                config.features.require("uploads")
+                require_index_generation(principal, chunking=config.chunking_config,
+                                         index_features=[])
+                service.preflight_ingestion()
+            elif path.endswith("/reindex"):
+                config.features.require("reindex")
 
+
+def _capability_views(config, service):
     def effective_features(principal: Principal) -> dict[str, bool]:
         """Advertise only features the authenticated caller is allowed to use."""
         effective = config.features.as_dict()
@@ -315,9 +275,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             if denied:
                 item.update(status="insufficient_scope", enabled=False, disabled_by=sorted(denied))
         return items
+    return effective_features, effective_catalog
 
-    multimodal = install_multimodal_routes(app, auth, db_path=config.db_path, features=config.features)
 
+def _mount_catalog(app, auth, service, store, config, effective_features, effective_catalog, collections, multimodal):
     @app.get("/live")
     def live() -> dict:
         return {"status": "ok"}
@@ -360,6 +321,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "permissions": sorted(principal.permissions),
                 "capabilities": [*catalog, multimodal.capability()]}
 
+
+def _mount_ingestion(service, app, auth, require_index_generation, config):
     def ingest_source(tenant: str, **document) -> dict:
         try:
             return service.ingest(tenant, **document)
@@ -382,7 +345,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             chunking=data.chunking, tokenizer=data.tokenizer, index_features=data.index_features,
             rows=data.rows, valid_from=data.valid_from, valid_to=data.valid_to, expected_revision=data.expected_revision,
         )
+    return ingest_source
 
+
+def _upload_executor(upload_slots, upload_workers):
     async def run_upload(callback):
         if not upload_slots.acquire(blocking=False):
             raise CapabilityError("ingestion_capacity", "Multipart ingestion capacity exhausted", 503)
@@ -407,7 +373,27 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         except asyncio.CancelledError:
             future.add_done_callback(lambda completed: completed.exception() if not completed.cancelled() else None)
             raise
+    return run_upload
 
+
+def _extract_pdf_text(raw):
+    try:
+        from pypdf import PdfReader
+    except ImportError as exc:
+        raise HTTPException(status_code=501, detail="Install the pdf extra") from exc
+    try:
+        reader = PdfReader(io.BytesIO(raw), strict=False)
+        if len(reader.pages) > 150:
+            raise HTTPException(status_code=413, detail="too many pages")
+        body = "\n".join(p.extract_text() or "" for p in reader.pages)
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=422, detail="Invalid PDF") from exc
+    return body
+
+
+def _mount_upload(ingest_source, app, auth, run_upload):
     def process_upload(tenant: str, raw: bytes, filename: str) -> dict:
         extension = filename.lower().rsplit(".", 1)[-1]
         if extension in {"txt", "md", "csv", "json"}:
@@ -416,19 +402,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             except UnicodeDecodeError as exc:
                 raise HTTPException(status_code=422, detail="UTF-8 file required") from exc
         elif extension == "pdf":
-            try:
-                from pypdf import PdfReader
-            except ImportError as exc:
-                raise HTTPException(status_code=501, detail="Install the pdf extra") from exc
-            try:
-                reader = PdfReader(io.BytesIO(raw), strict=False)
-                if len(reader.pages) > 150:
-                    raise HTTPException(status_code=413, detail="too many pages")
-                body = "\n".join(p.extract_text() or "" for p in reader.pages)
-            except HTTPException:
-                raise
-            except Exception as exc:
-                raise HTTPException(status_code=422, detail="Invalid PDF") from exc
+            body = _extract_pdf_text(raw)
         else:
             raise HTTPException(status_code=415, detail="Unsupported file type")
         if not body.strip():
@@ -449,6 +423,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         filename = os.path.basename(file.filename or "upload")
         return await run_upload(lambda: process_upload(tenant, raw, filename))
 
+
+def _mount_image_upload(config, ingest_source, app, auth, run_upload):
     def process_image(tenant: str, raw: bytes, filename: str) -> dict:
         from rags.vision import describe_image, validate_image
 
@@ -481,6 +457,29 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         filename = os.path.basename(file.filename or "image")
         return await run_upload(lambda: process_image(tenant, raw, filename))
 
+
+def _mount_reindex(app, auth, store, require_index_generation, config, service):
+    @app.post("/documents/{document_id}/reindex")
+    def reindex(document_id: str, data: ReindexIn, request: Request,
+                tenant: Annotated[str, Depends(auth)]) -> dict:
+        existing = store.get_document(tenant, document_id)
+        if existing is not None:
+            profile = existing["index_profile"]
+            require_index_generation(
+                request.state.principal,
+                chunking=data.chunking or profile.get("chunking") or config.chunking_config,
+                index_features=(data.index_features if data.index_features is not None
+                                else profile.get("features", [])),
+            )
+        try:
+            return service.reindex(tenant, document_id, **data.model_dump())
+        except CapabilityError:
+            raise
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+def _mount_documents(app, auth, store, require_index_generation, config, service):
     @app.get("/documents")
     def documents(tenant: Annotated[str, Depends(auth)]) -> list[dict]:
         return store.list_documents(tenant)
@@ -504,25 +503,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(status_code=404, detail="Document not found")
         return store.revisions(tenant, document_id)
 
-    @app.post("/documents/{document_id}/reindex")
-    def reindex(document_id: str, data: ReindexIn, request: Request,
-                tenant: Annotated[str, Depends(auth)]) -> dict:
-        existing = store.get_document(tenant, document_id)
-        if existing is not None:
-            profile = existing["index_profile"]
-            require_index_generation(
-                request.state.principal,
-                chunking=data.chunking or profile.get("chunking") or config.chunking_config,
-                index_features=(data.index_features if data.index_features is not None
-                                else profile.get("features", [])),
-            )
-        try:
-            return service.reindex(tenant, document_id, **data.model_dump())
-        except CapabilityError:
-            raise
-        except ValueError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
+    _mount_reindex(app, auth, store, require_index_generation, config, service)
 
+
+def _mount_query(app, auth, config, service):
     @app.post("/query")
     def query(data: QueryIn, request: Request, tenant: Annotated[str, Depends(auth)]) -> dict:
         if ((data.generate and config.model_provider != "extractive")
@@ -535,6 +519,67 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    config = settings or Settings.from_env()
+    docs = config.features.enabled("api_docs")
+    upload_workers = ThreadPoolExecutor(max_workers=8, thread_name_prefix="rags-upload")
+    upload_slots = BoundedSemaphore(8)
+
+    @asynccontextmanager
+    async def lifespan(_application):
+        try:
+            yield
+        finally:
+            await asyncio.to_thread(upload_workers.shutdown, wait=True)
+            monitor.shutdown()
+    app = FastAPI(title="RAGs", version=version("rags-platform"), docs_url="/docs" if docs else None,
+                  redoc_url="/redoc" if docs else None, openapi_url="/openapi.json" if docs else None, lifespan=lifespan)
+    app.add_middleware(BodyLimitMiddleware, max_body_bytes=2_100_000)
+    store = Store(config.db_path)
+    service = RAGService(store, Providers(config))
+    app.state.service = service
+    collections = CollectionService(store, service.provider)
+    app.state.collections = collections
+    authenticator = Authenticator(mode=config.auth_mode, keys=config.keys,
+                                  key_roles=config.key_roles, oauth2=config.oauth2)
+
+    monitor = Monitor(enabled=config.otel_enabled, endpoint=config.otel_endpoint,
+                      service_name=config.otel_service_name)
+    app.state.monitor = monitor
+
+    _install_observers(app, config, monitor)
+
+    def auth(request: Request, authorization: Annotated[str | None, Header()] = None) -> str:
+        principal = authenticator.authenticate(authorization)
+        is_mcp = request.headers.get("X-RAGS-Interface") == "mcp"
+        authorization_for_path(principal, path=request.url.path, method=request.method, is_mcp=is_mcp)
+        if is_mcp:
+            config.features.require("mcp")
+        request.state.principal = principal
+        _enforce_features(request, config, service, require_index_generation, principal)
+        return principal.tenant
+
+    def require_index_generation(principal: Principal, *, chunking: dict,
+                                 index_features: list[str]) -> None:
+        # Model-provider configuration alone does not make ordinary indexing
+        # model-generated. Evaluate the actual requested processing profile.
+        if (config.model_provider != "extractive"
+                and (chunking.get("strategy") == "contextual"
+                     or "graph" in index_features or "hierarchy" in index_features)):
+            principal.require("rags:generate")
+
+    effective_features, effective_catalog = _capability_views(config, service)
+    multimodal = install_multimodal_routes(app, auth, db_path=config.db_path, features=config.features)
+
+    _mount_catalog(app, auth, service, store, config, effective_features, effective_catalog, collections, multimodal)
+    ingest_source = _mount_ingestion(service, app, auth, require_index_generation, config)
+
+    run_upload = _upload_executor(upload_slots, upload_workers)
+    _mount_upload(ingest_source, app, auth, run_upload)
+    _mount_image_upload(config, ingest_source, app, auth, run_upload)
+    _mount_documents(app, auth, store, require_index_generation, config, service)
+    _mount_query(app, auth, config, service)
     install_admin(app, settings=config, authenticator=authenticator,
                   store=store, service=service, monitor=monitor)
     mount_collection_api(app, service=collections, auth=auth)

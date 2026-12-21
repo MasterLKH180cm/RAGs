@@ -28,7 +28,7 @@ class Template:
 
 EVIDENCE_REVIEW = Template(
     name="evidence_review", title="Evidence review / 證據審核",
-    description="檢索來源、判斷證據、平行檢查，最後交由人工核准。",
+    description="檢索來源、判斷證據、平行檢查\N{FULLWIDTH COMMA}最後交由人工核准。",
     version="v1",
     nodes=(("retrieve", "then", False), ("quality_gate", "branch", False),
            ("cross_checks", "parallel", False), ("human_approval", "then", True),

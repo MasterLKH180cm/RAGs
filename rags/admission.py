@@ -273,6 +273,50 @@ class EvidenceAdmission:
                 "outcome": "insufficient_evidence", "refusal_reason": reason}
 
 
+def _validate_admission_scores(item):
+    if (item["policy_version"] != POLICY_VERSION or item["decision"] not in {"accept", "abstain", "unassessed"}
+            or item["basis"] not in BASES or any(type(item[k]) is not int or not 0 <= item[k] <= 20 for k in ("candidate_count", "accepted_count"))
+            or item["accepted_count"] > item["candidate_count"]
+            or any(item[k] is not None and not finite(item[k]) for k in ("score", "threshold"))):
+        raise ValueError("Invalid federated admission metadata")
+    if item["basis"] in CALIBRATED_BASES:
+        if (not isinstance(item["profile_id"], str) or not _DIGEST.fullmatch(item["profile_id"])
+                or not finite(item["score"]) or not finite(item["threshold"])):
+            raise ValueError("Invalid federated calibrated profile")
+    elif any(item[k] is not None for k in ("profile_id", "score", "threshold")):
+        raise ValueError("Unexpected federated scoring metadata")
+
+
+def _validate_outcome(outcome, supported, reason, item, citation_count):
+    if outcome == "insufficient_evidence":
+        if supported is not False or reason not in REFUSALS or item["decision"] != "abstain" or item["accepted_count"] or citation_count:
+            raise ValueError("Refused federated response contains usable evidence")
+        expected_bases = {"no_candidates": {"no_candidates"}, "below_admission_threshold": CALIBRATED_BASES,
+                          "model_rejected": {"model_review"}, "context_budget_exhausted": {"context_budget"}}[reason]
+        if item["basis"] not in expected_bases or (reason == "no_candidates" and item["candidate_count"] != 0):
+            raise ValueError("Contradictory federated refusal reason")
+        if reason == "below_admission_threshold" and item["score"] >= item["threshold"]:
+            raise ValueError("Federation refused above its calibrated threshold")
+    elif (supported is False or reason is not None or item["decision"] == "abstain"
+          or item["accepted_count"] != citation_count or not citation_count):
+        raise ValueError("Contradictory successful federated response")
+
+
+def _validate_acceptance(item, supported):
+    if item["decision"] == "unassessed" and (item["basis"] != "ranked_unassessed" or supported is not None):
+        raise ValueError("Contradictory unassessed federation")
+    if item["decision"] == "accept" and item["basis"] not in CALIBRATED_BASES | {"model_review", "structured_exact"}:
+        raise ValueError("Unsupported federation acceptance basis")
+    if item["decision"] == "accept" and item["basis"] in CALIBRATED_BASES and item["score"] < item["threshold"]:
+        raise ValueError("Federation accepted below threshold")
+    if item["decision"] == "accept" and item["basis"] in {"model_review", "structured_exact", "calibrated_answerability"} and supported is not True:
+        raise ValueError("Federation lacks the declared supporting assessment")
+    # This caller sends a hybrid text query without a typed aggregation. A remote
+    # must not invent an exact aggregation as justification for its text evidence.
+    if item["basis"] == "structured_exact":
+        raise ValueError("Unexpected structured result for a federated hybrid query")
+
+
 def validate_remote_decision(body: dict, citation_count: int) -> dict:
     """Validate bounded decision metadata before admitting federated evidence."""
     if body.get("supported") is not None and type(body["supported"]) is not bool:
@@ -290,39 +334,7 @@ def validate_remote_decision(body: dict, citation_count: int) -> dict:
     if (outcome not in {"success", "insufficient_evidence"} or (supported is not None and type(supported) is not bool)
             or (reason is not None and reason not in REFUSALS) or not isinstance(item, dict) or set(item) != METADATA_KEYS):
         raise ValueError("Invalid federated decision")
-    if (item["policy_version"] != POLICY_VERSION or item["decision"] not in {"accept", "abstain", "unassessed"}
-            or item["basis"] not in BASES or any(type(item[k]) is not int or not 0 <= item[k] <= 20 for k in ("candidate_count", "accepted_count"))
-            or item["accepted_count"] > item["candidate_count"]
-            or any(item[k] is not None and not finite(item[k]) for k in ("score", "threshold"))):
-        raise ValueError("Invalid federated admission metadata")
-    if item["basis"] in CALIBRATED_BASES:
-        if (not isinstance(item["profile_id"], str) or not _DIGEST.fullmatch(item["profile_id"])
-                or not finite(item["score"]) or not finite(item["threshold"])):
-            raise ValueError("Invalid federated calibrated profile")
-    elif any(item[k] is not None for k in ("profile_id", "score", "threshold")):
-        raise ValueError("Unexpected federated scoring metadata")
-    if outcome == "insufficient_evidence":
-        if supported is not False or reason not in REFUSALS or item["decision"] != "abstain" or item["accepted_count"] or citation_count:
-            raise ValueError("Refused federated response contains usable evidence")
-        expected_bases = {"no_candidates": {"no_candidates"}, "below_admission_threshold": CALIBRATED_BASES,
-                          "model_rejected": {"model_review"}, "context_budget_exhausted": {"context_budget"}}[reason]
-        if item["basis"] not in expected_bases or (reason == "no_candidates" and item["candidate_count"] != 0):
-            raise ValueError("Contradictory federated refusal reason")
-        if reason == "below_admission_threshold" and item["score"] >= item["threshold"]:
-            raise ValueError("Federation refused above its calibrated threshold")
-    elif (supported is False or reason is not None or item["decision"] == "abstain"
-          or item["accepted_count"] != citation_count or not citation_count):
-        raise ValueError("Contradictory successful federated response")
-    if item["decision"] == "unassessed" and (item["basis"] != "ranked_unassessed" or supported is not None):
-        raise ValueError("Contradictory unassessed federation")
-    if item["decision"] == "accept" and item["basis"] not in CALIBRATED_BASES | {"model_review", "structured_exact"}:
-        raise ValueError("Unsupported federation acceptance basis")
-    if item["decision"] == "accept" and item["basis"] in CALIBRATED_BASES and item["score"] < item["threshold"]:
-        raise ValueError("Federation accepted below threshold")
-    if item["decision"] == "accept" and item["basis"] in {"model_review", "structured_exact", "calibrated_answerability"} and supported is not True:
-        raise ValueError("Federation lacks the declared supporting assessment")
-    # This caller sends a hybrid text query without a typed aggregation. A remote
-    # must not invent an exact aggregation as justification for its text evidence.
-    if item["basis"] == "structured_exact":
-        raise ValueError("Unexpected structured result for a federated hybrid query")
+    _validate_admission_scores(item)
+    _validate_outcome(outcome, supported, reason, item, citation_count)
+    _validate_acceptance(item, supported)
     return {"outcome": outcome, "supported": supported, "refusal_reason": reason, "admission": dict(item)}

@@ -95,14 +95,7 @@ class AgentPlatformConfig:
     gateway_ca_pem: str = field(default="", init=False, repr=False)
     gateway_ca_sha256: str = field(default="", init=False)
 
-    def __post_init__(self) -> None:
-        validate_model_auth_mode(self.gateway_auth_mode)
-        ca_pem = _gateway_ca(self.gateway_ca_file)
-        if ca_pem and urlsplit(self.gateway_url).scheme != "https":
-            raise ValueError("Router CA file requires an explicit HTTPS gateway")
-        object.__setattr__(self, "gateway_ca_pem", ca_pem)
-        object.__setattr__(self, "gateway_ca_sha256",
-                           hashlib.sha256(ca_pem.encode("ascii")).hexdigest() if ca_pem else "")
+    def _validate_model_aliases(self):
         if not isinstance(self.gateway_key, str) or len(self.gateway_key) > 4096:
             raise ValueError("Router gateway credential must be a bounded string")
         if self.agent_enabled and not self.router_enabled:
@@ -120,6 +113,8 @@ class AgentPlatformConfig:
                 raise ValueError("Model options support protocol and reasoning_effort only")
             profile = chat_profile(self.models[alias], options.get("protocol", "auto"))
             profile.parameters(max_output_tokens=1, effort=options.get("reasoning_effort"))
+
+    def _validate_gateway(self):
         if self.gateway_auth_mode == "none":
             validate_local_no_auth_endpoint(self.gateway_url)
             if self.gateway_key:
@@ -141,6 +136,17 @@ class AgentPlatformConfig:
                 raise ValueError("Router gateway must use HTTPS without credentials or URL query")
             if (self.gateway_auth_mode == "required" and not self.gateway_key) or len(self.gateway_key) > 4096 or not self.models:
                 raise ValueError("Router requires gateway credentials and approved model aliases")
+
+    def __post_init__(self) -> None:
+        validate_model_auth_mode(self.gateway_auth_mode)
+        ca_pem = _gateway_ca(self.gateway_ca_file)
+        if ca_pem and urlsplit(self.gateway_url).scheme != "https":
+            raise ValueError("Router CA file requires an explicit HTTPS gateway")
+        object.__setattr__(self, "gateway_ca_pem", ca_pem)
+        object.__setattr__(self, "gateway_ca_sha256",
+                           hashlib.sha256(ca_pem.encode("ascii")).hexdigest() if ca_pem else "")
+        self._validate_model_aliases()
+        self._validate_gateway()
         for name, number, low, high in (
             ("max_steps", self.max_steps, 1, 8),
             ("max_tool_calls", self.max_tool_calls, 1, 16),

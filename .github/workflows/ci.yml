@@ -91,7 +91,7 @@ jobs:
       - name: Static analysis
         run: |
           ruff check rags tests scripts conftest.py --select E4,E7,E9,F
-          ruff check rags --select B,RUF021
+          ruff check rags --select B,SIM,C901,PLR0911,PLR0912,PLR0915,PERF,RET,RUF
           for file in frontend/js/*.js; do node --check "$file"; done
           node scripts/test_admin_ui.mjs
       - name: Labelled retrieval evaluation

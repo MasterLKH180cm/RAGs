@@ -27,8 +27,7 @@ def _distinct_object(pairs):
     return result
 
 
-def parse_tokenizer_artifacts(value) -> dict[str, dict[str, str]]:
-    """Return a validated copy of a bounded operator registry, without loading it."""
+def _artifact_mapping(value):
     if value is None:
         value = {}
     if isinstance(value, str):
@@ -40,6 +39,12 @@ def parse_tokenizer_artifacts(value) -> dict[str, dict[str, str]]:
             raise ValueError("Tokenizer registry must be a JSON object") from exc
     if not isinstance(value, Mapping) or len(value) > MAX_TOKENIZER_ARTIFACTS:
         raise ValueError("Tokenizer registry requires at most 16 named artifacts")
+    return value
+
+
+def parse_tokenizer_artifacts(value) -> dict[str, dict[str, str]]:
+    """Return a validated copy of a bounded operator registry, without loading it."""
+    value = _artifact_mapping(value)
     result = {}
     for alias, entry in value.items():
         if not isinstance(alias, str) or not TOKENIZER_ALIAS.fullmatch(alias):

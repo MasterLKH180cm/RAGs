@@ -68,19 +68,7 @@ def _pick(items, title: str, default: str) -> str:
     return answer
 
 
-def selection_environment(args) -> dict[str, str]:
-    if args.embedding:
-        if args.model is not None:
-            raise ValueError("Use --provider with --model for a custom model; presets already select a model")
-        values = embedding_preset(args.embedding).environment()
-    else:
-        if not args.provider or not args.model:
-            raise ValueError("Choose --embedding, or supply both --provider and --model")
-        values = {"RAGS_EMBEDDING_PROVIDER": args.provider, "RAGS_EMBEDDING_MODEL": args.model}
-    # Reset optional vector-space settings when switching overlays. Secrets and
-    # feature policy are deliberately absent and are never copied or overridden.
-    values = {**{key: "" for key in MODEL_ENV_KEYS if key.startswith("RAGS_EMBEDDING_")},
-              "RAGS_EMBEDDING_AUTH_MODE": "required", **values}
+def _embedding_options(args, values):
     fields = {"endpoint": "BASE_URL", "dimensions": "DIMENSIONS", "revision": "REVISION",
               "query_prefix": "QUERY_PREFIX", "document_prefix": "DOCUMENT_PREFIX",
               "query_input_type": "QUERY_INPUT_TYPE", "document_input_type": "DOCUMENT_INPUT_TYPE",
@@ -104,6 +92,10 @@ def selection_environment(args) -> dict[str, str]:
         raise ValueError("Requested dimensions are unavailable for this provider")
     if args.revision and provider != "sentence_transformers":
         raise ValueError("Revision pins currently require sentence_transformers")
+    return provider
+
+
+def _validate_embedding_endpoint(values, provider, args):
     if values["RAGS_EMBEDDING_BASE_URL"]:
         from rags.config import endpoint
         values["RAGS_EMBEDDING_BASE_URL"] = endpoint(values["RAGS_EMBEDDING_BASE_URL"], "Embedding endpoint")
@@ -120,6 +112,9 @@ def selection_environment(args) -> dict[str, str]:
         if args.embedding_tokenizer == "unicode":
             raise ValueError("Unicode code points cannot establish a model embedding window")
         values["RAGS_EMBEDDING_MAX_TOKENS"] = str(args.embedding_max_tokens)
+
+
+def _tokenizer_options(args, values):
     for name, env in (("tokenizer", "RAGS_TOKENIZER_JSON"),
                       ("generation_tokenizer", "RAGS_GENERATION_TOKENIZER_JSON"),
                       ("embedding_tokenizer", "RAGS_EMBEDDING_TOKENIZER_JSON")):
@@ -133,6 +128,9 @@ def selection_environment(args) -> dict[str, str]:
         if path is not None and (path.is_symlink() or not path.is_file()):
             raise ValueError("Tokenizer artifact must be an existing regular, non-symlink file")
         values[env] = json.dumps(config, ensure_ascii=False, separators=(",", ":"))
+
+
+def _validate_profile(values, provider):
     from rags.config import Settings
     optional = {}
     for suffix in ("REVISION", "QUERY_INPUT_TYPE", "DOCUMENT_INPUT_TYPE"):
@@ -152,6 +150,25 @@ def selection_environment(args) -> dict[str, str]:
              anthropic_key="", anthropic_model="unused",
              embedding_base_url=values["RAGS_EMBEDDING_BASE_URL"] or None,
              embedding_auth_mode=values["RAGS_EMBEDDING_AUTH_MODE"], **optional)
+
+
+def selection_environment(args) -> dict[str, str]:
+    if args.embedding:
+        if args.model is not None:
+            raise ValueError("Use --provider with --model for a custom model; presets already select a model")
+        values = embedding_preset(args.embedding).environment()
+    else:
+        if not args.provider or not args.model:
+            raise ValueError("Choose --embedding, or supply both --provider and --model")
+        values = {"RAGS_EMBEDDING_PROVIDER": args.provider, "RAGS_EMBEDDING_MODEL": args.model}
+    # Reset optional vector-space settings when switching overlays. Secrets and
+    # feature policy are deliberately absent and are never copied or overridden.
+    values = {**{key: "" for key in MODEL_ENV_KEYS if key.startswith("RAGS_EMBEDDING_")},
+              "RAGS_EMBEDDING_AUTH_MODE": "required", **values}
+    provider = _embedding_options(args, values)
+    _validate_embedding_endpoint(values, provider, args)
+    _tokenizer_options(args, values)
+    _validate_profile(values, provider)
     return values
 
 
@@ -174,32 +191,27 @@ def write_selection(path: Path, values: dict[str, str]) -> None:
         raise
 
 
-def run(args: argparse.Namespace) -> int:
-    if args.command == "models":
-        if args.model_action == "show":
-            value = embedding_preset(args.preset).public()
-            print(json.dumps(value, ensure_ascii=False, indent=2))
-            return 0
-        values = catalog()["embeddings"]
-        if args.provider:
-            values = [item for item in values if item["provider"] == args.provider]
-        if args.language:
-            values = [item for item in values if args.language in item["languages"].split(",")]
-        if args.json:
-            print(json.dumps(values, ensure_ascii=False, indent=2))
-        else:
-            print(f"{'ID':<28} {'PROVIDER':<23} {'LANGUAGES':<16} MODEL")
-            for item in values:
-                print(f"{item['id']:<28} {item['provider']:<23} {item['languages']:<16} {item['model']}")
-            print("Details: rags models show <ID>\nChoose: rags configure --embedding <ID>")
+def _list_models(args):
+    if args.model_action == "show":
+        value = embedding_preset(args.preset).public()
+        print(json.dumps(value, ensure_ascii=False, indent=2))
         return 0
-    if args.command == "tokenizers":
-        if args.json:
-            print(json.dumps(catalog()["tokenizers"], ensure_ascii=False, indent=2))
-        else:
-            for item in TOKENIZERS:
-                print(f"{item['id']:<18} {item['description']}")
-        return 0
+    values = catalog()["embeddings"]
+    if args.provider:
+        values = [item for item in values if item["provider"] == args.provider]
+    if args.language:
+        values = [item for item in values if args.language in item["languages"].split(",")]
+    if args.json:
+        print(json.dumps(values, ensure_ascii=False, indent=2))
+    else:
+        print(f"{'ID':<28} {'PROVIDER':<23} {'LANGUAGES':<16} MODEL")
+        for item in values:
+            print(f"{item['id']:<28} {item['provider']:<23} {item['languages']:<16} {item['model']}")
+        print("Details: rags models show <ID>\nChoose: rags configure --embedding <ID>")
+    return 0
+
+
+def _prompt_selection(args):
     if not args.embedding and not args.provider:
         if not sys.stdin.isatty():
             raise ValueError("Use --embedding <preset> or --provider <provider> --model <ID>; interactive selection requires a terminal")
@@ -208,6 +220,19 @@ def run(args: argparse.Namespace) -> int:
             args.tokenizer = _pick(TOKENIZERS, "Chunking tokenizer (independent of embedding tokenizer)", "unicode")
         if args.tokenizer in {"huggingface", "sentencepiece"} and args.tokenizer_path is None:
             args.tokenizer_path = Path(input("Local tokenizer artifact path: ").strip())
+
+
+def run(args: argparse.Namespace) -> int:
+    if args.command == "models":
+        return _list_models(args)
+    if args.command == "tokenizers":
+        if args.json:
+            print(json.dumps(catalog()["tokenizers"], ensure_ascii=False, indent=2))
+        else:
+            for item in TOKENIZERS:
+                print(f"{item['id']:<18} {item['description']}")
+        return 0
+    _prompt_selection(args)
     values = selection_environment(args)
     write_selection(args.output, values)
     print("Created " + str(args.output))

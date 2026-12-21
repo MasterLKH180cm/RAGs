@@ -101,13 +101,7 @@ class OAuth2Config:
             raise ValueError("OAuth2 introspection timeout must be 1..10 seconds")
 
 
-def _validate_introspection(raw: object, config: OAuth2Config, now: float) -> Principal:
-    if not isinstance(raw, dict) or raw.get("active") is not True:
-        raise _invalid_token()
-    token_type = raw.get("token_type", "Bearer")
-    if (raw.get("iss") != config.issuer or "cnf" in raw or
-            not isinstance(token_type, str) or token_type.lower() != "bearer"):
-        raise _invalid_token()
+def _validate_audience(raw, config):
     audience = raw.get("aud")
     if (not isinstance(audience, (str, list)) or
             (isinstance(audience, list) and
@@ -115,6 +109,16 @@ def _validate_introspection(raw: object, config: OAuth2Config, now: float) -> Pr
         raise _invalid_token()
     if config.audience not in ([audience] if isinstance(audience, str) else audience):
         raise _invalid_token()
+
+
+def _validate_introspection(raw: object, config: OAuth2Config, now: float) -> Principal:
+    if not isinstance(raw, dict) or raw.get("active") is not True:
+        raise _invalid_token()
+    token_type = raw.get("token_type", "Bearer")
+    if (raw.get("iss") != config.issuer or "cnf" in raw or
+            not isinstance(token_type, str) or token_type.lower() != "bearer"):
+        raise _invalid_token()
+    _validate_audience(raw, config)
     def timestamp_is_valid(value: object) -> bool:
         # Bounds also reject hostile arbitrary-precision ints that overflow float conversion.
         return type(value) in (int, float) and 0 <= value < 1_000_000_000_000
@@ -198,13 +202,22 @@ class Authenticator:
         return Principal(tenant, "api-key:" + digest, permissions, "api_key")
 
 
-def route_permissions(path: str, method: str) -> tuple[str, ...]:
-    """Deny by default; never derive privileges from user-supplied payload."""
-    if method == "GET" and path in {
-        "/health", "/capabilities", "/strategies", "/assets/capabilities",
-        "/documents", "/assets/images", "/v1/models", "/v1/tokenizers",
-    }:
-        return ("rags:read",)
+_READ_PATHS = frozenset({
+    "/health", "/capabilities", "/strategies", "/assets/capabilities",
+    "/documents", "/assets/images", "/v1/models", "/v1/tokenizers",
+})
+_POST_SCOPES = {
+    "/documents": ("rags:write",),
+    "/documents/upload": ("rags:write",),
+    "/images": ("rags:write", "rags:generate"),
+    "/query": ("rags:query",),
+    "/assets/images": ("rags:write",),
+    "/assets/search": ("rags:query",),
+    "/assets/search/image": ("rags:query",),
+}
+
+
+def _agent_permissions(path: str, method: str) -> tuple[str, ...]:
     if path == "/agents/workflows" and method == "GET":
         return ("rags:agent", "rags:query")
     if path.startswith("/agents/workflows/"):
@@ -215,6 +228,10 @@ def route_permissions(path: str, method: str) -> tuple[str, ...]:
             return ("rags:agent", "rags:query")
         if len(rest) == 3 and rest[0] == "runs" and rest[2] in {"resume", "recover"} and method == "POST":
             return ("rags:agent", "rags:query")
+    return _session_permissions(path, method)
+
+
+def _session_permissions(path: str, method: str) -> tuple[str, ...]:
     if path == "/agents/capabilities" and method == "GET":
         return ("rags:agent",)
     if path == "/agents/runs" and method == "POST":
@@ -231,42 +248,38 @@ def route_permissions(path: str, method: str) -> tuple[str, ...]:
         if (len(chunks) == 2 and chunks[0] and chunks[1] in {"messages", "observations"}
                 and (method == "GET" or (method == "POST" and chunks[1] == "observations"))):
             return ("rags:agent", "rags:memory")
+    return ()
+
+
+def _collection_permissions(path: str, method: str) -> tuple[str, ...]:
     if path == "/collections":
         return {"GET": ("rags:read",), "POST": ("rags:write",)}.get(method, ())
-    if path.startswith("/collections/"):
-        parts = path[len("/collections/"):].split("/")
-        if not parts[0]:
-            return ()
-        if len(parts) == 1:
-            return {"GET": ("rags:read",), "PATCH": ("rags:write",),
-                    "DELETE": ("rags:delete",)}.get(method, ())
-        if len(parts) == 2:
-            if parts[1] in {"count", "indexing-status"} and method == "GET":
-                return ("rags:read",)
-            if parts[1] == "fork" and method == "POST":
-                return ("rags:read", "rags:write")
-            if parts[1] in {"search", "ask"} and method == "POST":
-                return ("rags:query",)
-        if len(parts) == 3 and parts[1] == "records" and method == "POST":
-            if parts[2] in {"add", "update", "upsert"}:
-                return ("rags:write",)
-            if parts[2] == "get":
-                return ("rags:read",)
-            if parts[2] == "delete":
-                return ("rags:delete",)
+    if not path.startswith("/collections/"):
         return ()
-    if path == "/documents" and method == "POST":
-        return ("rags:write",)
-    if path == "/documents/upload" and method == "POST":
-        return ("rags:write",)
-    if path == "/images" and method == "POST":
-        return ("rags:write", "rags:generate")
-    if path == "/query" and method == "POST":
-        return ("rags:query",)
-    if path == "/assets/images" and method == "POST":
-        return ("rags:write",)
-    if path in {"/assets/search", "/assets/search/image"} and method == "POST":
-        return ("rags:query",)
+    parts = path.removeprefix("/collections/").split("/")
+    if not parts[0]:
+        return ()
+    if len(parts) == 1:
+        return {"GET": ("rags:read",), "PATCH": ("rags:write",),
+                "DELETE": ("rags:delete",)}.get(method, ())
+    return _COLLECTION_ACTIONS.get((method, *parts[1:]), ())
+
+
+_COLLECTION_ACTIONS = {
+    ("GET", "count"): ("rags:read",),
+    ("GET", "indexing-status"): ("rags:read",),
+    ("POST", "fork"): ("rags:read", "rags:write"),
+    ("POST", "search"): ("rags:query",),
+    ("POST", "ask"): ("rags:query",),
+    ("POST", "records", "add"): ("rags:write",),
+    ("POST", "records", "update"): ("rags:write",),
+    ("POST", "records", "upsert"): ("rags:write",),
+    ("POST", "records", "get"): ("rags:read",),
+    ("POST", "records", "delete"): ("rags:delete",),
+}
+
+
+def _resource_permissions(path: str, method: str) -> tuple[str, ...]:
     if path.startswith("/documents/"):
         suffix = path[len("/documents/"):]
         if "/" not in suffix:
@@ -285,6 +298,19 @@ def route_permissions(path: str, method: str) -> tuple[str, ...]:
         if asset_id and action == "reindex" and method == "POST":
             return ("rags:reindex",)
     return ()
+
+
+def route_permissions(path: str, method: str) -> tuple[str, ...]:
+    """Deny by default. Never derive privileges from user-supplied payload."""
+    if method == "GET" and path in _READ_PATHS:
+        return ("rags:read",)
+    if path.startswith("/agents/"):
+        return _agent_permissions(path, method)
+    if path.startswith("/collections"):
+        return _collection_permissions(path, method)
+    if method == "POST" and path in _POST_SCOPES:
+        return _POST_SCOPES[path]
+    return _resource_permissions(path, method)
 
 
 def authorization_for_path(principal: Principal, *, path: str, method: str,

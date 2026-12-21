@@ -59,8 +59,8 @@ Examples:
 Source: The Elm depot stores 24 crates. Question: What is Alder depot's storage capacity? NO
 Source: Repairs require an inspection, which costs 40 dollars. Question: How long does an inspection take? NO
 Source: Upon discovering a leak, isolate the supply line. Question: What should I do when water is escaping? YES
-Source: 四月一日之後，借用證遺失者可在服務台補辦。 Question: 四月以後弄丟通行卡要去哪裡重新申請？ YES
-Source: 上午九時開放東館。 Question: 西館幾點開門？ NO
+Source: 四月一日之後\N{FULLWIDTH COMMA}借用證遺失者可在服務台補辦。 Question: 四月以後弄丟通行卡要去哪裡重新申請\N{FULLWIDTH QUESTION MARK} YES
+Source: 上午九時開放東館。 Question: 西館幾點開門\N{FULLWIDTH QUESTION MARK} NO
 Output just YES or NO.""",
     "float32_YES_minus_NO_public_system_prefill_bfloat16_v1", True,
 )

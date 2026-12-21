@@ -44,10 +44,42 @@ PROFILE_DISABLED = {
 }
 
 
-def read_env_file(path: str | Path | None) -> dict[str, str]:
-    """Parse a bounded environment file without modifying process state."""
-    if path is None:
-        return {}
+def _scan_quote(value, quote):
+    # Scan boundaries once; invoking shlex on every growing prefix would
+    # make a small many-line quoted value quadratic to parse.
+    escaped = False
+    for character in value:
+        if escaped:
+            escaped = False
+        elif quote == "'":
+            if character == "'":
+                quote = None
+        elif character == "\\":
+            escaped = True
+        elif quote == '"':
+            if character == '"':
+                quote = None
+        elif character == "#":
+            break
+        elif character in {"'", '"'}:
+            quote = character
+    return quote
+
+
+def _store_statement(pending, statement_number, seen, parsed):
+    statement = "\n".join(pending)
+    name, _, value = statement.partition("=")
+    try:
+        tokens = shlex.split(value, comments=True, posix=True)
+    except ValueError as exc:
+        raise ValueError(f"Malformed shell quoting on line {statement_number}") from exc
+    if len(tokens) > 1:
+        raise ValueError(f"Environment line {statement_number} must contain one value")
+    seen.add(name)
+    parsed[name] = tokens[0] if tokens else ""
+
+
+def _read_env_text(path):
     filename = Path(path)
     try:
         raw = read_regular_text(filename, max_bytes=MAX_ENV_SIZE)
@@ -59,6 +91,14 @@ def read_env_file(path: str | Path | None) -> dict[str, str]:
         raise ValueError("Cannot read environment file") from exc
     if "\0" in raw:
         raise ValueError("Environment files cannot contain NUL characters")
+    return raw
+
+
+def read_env_file(path: str | Path | None) -> dict[str, str]:
+    """Parse a bounded environment file without modifying process state."""
+    if path is None:
+        return {}
+    raw = _read_env_text(path)
     seen = set()
     parsed = {}
     pending = []
@@ -78,36 +118,10 @@ def read_env_file(path: str | Path | None) -> dict[str, str]:
         else:
             value = line
         pending.append(line)
-        # Scan boundaries once; invoking shlex on every growing prefix would
-        # make a small many-line quoted value quadratic to parse.
-        escaped = False
-        for character in value:
-            if escaped:
-                escaped = False
-            elif quote == "'":
-                if character == "'":
-                    quote = None
-            elif character == "\\":
-                escaped = True
-            elif quote == '"':
-                if character == '"':
-                    quote = None
-            elif character == "#":
-                break
-            elif character in {"'", '"'}:
-                quote = character
+        quote = _scan_quote(value, quote)
         if quote is not None:
             continue
-        statement = "\n".join(pending)
-        name, _, value = statement.partition("=")
-        try:
-            tokens = shlex.split(value, comments=True, posix=True)
-        except ValueError as exc:
-            raise ValueError(f"Malformed shell quoting on line {statement_number}") from exc
-        if len(tokens) > 1:
-            raise ValueError(f"Environment line {statement_number} must contain one value")
-        seen.add(name)
-        parsed[name] = tokens[0] if tokens else ""
+        _store_statement(pending, statement_number, seen, parsed)
         pending = []
     if pending:
         raise ValueError(f"Malformed shell quoting on line {statement_number}")
@@ -173,41 +187,49 @@ def _check(name: str, status: str, detail: str) -> dict:
     return {"name": name, "status": status, "detail": detail}
 
 
+def _check_vector_columns(types):
+    if ("chunks", "embedding") not in types:
+        return _check("database", "warning", "pgvector is installed; application schema is not initialized")
+    if types[("chunks", "embedding")] != "vector":
+        return _check("database", "error", "chunks.embedding is not a native vector column")
+    if "image_assets" in {key[0] for key in types} and types.get(("image_assets", "vector")) != "vector":
+        return _check("database", "error", "image_assets.vector is not a native vector column")
+    return _check("database", "ok", "PostgreSQL with pgvector native columns is available")
+
+
+def _check_postgres(settings):
+    if "REPLACE_ME" in settings.db_path:
+        return _check("database", "warning", "Replace the PostgreSQL DSN placeholder")
+    try:
+        import psycopg
+    except ImportError:
+        return _check("database", "error", "Install rags-platform[postgres] for PostgreSQL")
+    try:
+        with psycopg.connect(settings.db_path, connect_timeout=3) as connection:
+            connection.execute("SET TRANSACTION READ ONLY")
+            connection.execute("SET LOCAL statement_timeout='3s'")
+            extension = connection.execute(
+                "SELECT extversion FROM pg_extension WHERE extname='vector'"
+            ).fetchone()
+            if extension is None:
+                return _check("database", "error", "PostgreSQL vector extension is missing")
+            rows = connection.execute(
+                "SELECT table_name,column_name,udt_name FROM information_schema.columns "
+                "WHERE table_schema=current_schema() "
+                "AND ((table_name='chunks' AND column_name='embedding') "
+                "OR (table_name='image_assets' AND column_name='vector'))"
+            ).fetchall()
+            types = {(row[0], row[1]): row[2] for row in rows}
+        return _check_vector_columns(types)
+    except Exception:
+        # Psycopg errors can contain credentials, hosts, SQL parameters, etc.
+        return _check("database", "error", "PostgreSQL connection or read-only inspection failed")
+
+
 def database_check(settings: Settings) -> dict:
     """Inspect the selected DB with SELECT only and a bounded connection."""
     if settings.db_path.startswith(("postgresql://", "postgres://")):
-        if "REPLACE_ME" in settings.db_path:
-            return _check("database", "warning", "Replace the PostgreSQL DSN placeholder")
-        try:
-            import psycopg
-        except ImportError:
-            return _check("database", "error", "Install rags-platform[postgres] for PostgreSQL")
-        try:
-            with psycopg.connect(settings.db_path, connect_timeout=3) as connection:
-                connection.execute("SET TRANSACTION READ ONLY")
-                connection.execute("SET LOCAL statement_timeout='3s'")
-                extension = connection.execute(
-                    "SELECT extversion FROM pg_extension WHERE extname='vector'"
-                ).fetchone()
-                if extension is None:
-                    return _check("database", "error", "PostgreSQL vector extension is missing")
-                rows = connection.execute(
-                    "SELECT table_name,column_name,udt_name FROM information_schema.columns "
-                    "WHERE table_schema=current_schema() "
-                    "AND ((table_name='chunks' AND column_name='embedding') "
-                    "OR (table_name='image_assets' AND column_name='vector'))"
-                ).fetchall()
-                types = {(row[0], row[1]): row[2] for row in rows}
-            if ("chunks", "embedding") not in types:
-                return _check("database", "warning", "pgvector is installed; application schema is not initialized")
-            if types[("chunks", "embedding")] != "vector":
-                return _check("database", "error", "chunks.embedding is not a native vector column")
-            if "image_assets" in {key[0] for key in types} and types.get(("image_assets", "vector")) != "vector":
-                return _check("database", "error", "image_assets.vector is not a native vector column")
-            return _check("database", "ok", "PostgreSQL with pgvector native columns is available")
-        except Exception:
-            # Psycopg errors can contain credentials, hosts, SQL parameters, etc.
-            return _check("database", "error", "PostgreSQL connection or read-only inspection failed")
+        return _check_postgres(settings)
     filename = Path(settings.db_path)
     if not filename.is_file():
         return _check("database", "warning", "SQLite file not initialized; serving will create it")
@@ -223,22 +245,7 @@ def database_check(settings: Settings) -> dict:
     return _check("database", "ok", "Existing SQLite application database is readable")
 
 
-def diagnose(*, check_db: bool = True) -> dict:
-    checks = []
-    try:
-        settings = Settings.from_env()
-    except Exception:
-        # Never serialize invalid user-supplied input or a secret path.
-        return {"status": "error", "checks": [
-            _check("configuration", "error", "Settings validation failed; check RAGS_* environment values")
-        ]}
-    storage = "postgresql" if settings.db_path.startswith(("postgresql://", "postgres://")) else "sqlite"
-    checks.append(_check("configuration", "ok", "Validated " + settings.auth_mode + " configuration"))
-    checks.append(_check("storage", "ok", storage))
-    checks.append(_check("features", "ok",
-                         str(len([x for x in settings.features.as_dict().values() if x])) +
-                         " enabled / " +
-                         str(len([x for x in settings.features.as_dict().values() if not x])) + " disabled"))
+def _check_providers(settings, checks):
     from urllib.parse import urlsplit
 
     providers = (
@@ -266,6 +273,9 @@ def diagnose(*, check_db: bool = True) -> dict:
             checks.append(_check(name, "warning", details + "; credentials missing"))
         else:
             checks.append(_check(name, "ok", details))
+
+
+def _check_optional_packages(settings, checks):
     from importlib.util import find_spec
     optional = {"fastembed": ("fastembed", "encoders"),
                 "sentence_transformers": ("sentence_transformers", "sentence-transformers")}
@@ -289,6 +299,26 @@ def diagnose(*, check_db: bool = True) -> dict:
                 checks.append(_check(name, "error", "Install rags-platform[tokenizers]"))
             elif not Path(config["path"]).is_file() or Path(config["path"]).is_symlink():
                 checks.append(_check(name, "error", "Local tokenizer artifact is unavailable or is a symlink"))
+
+
+def diagnose(*, check_db: bool = True) -> dict:
+    checks = []
+    try:
+        settings = Settings.from_env()
+    except Exception:
+        # Never serialize invalid user-supplied input or a secret path.
+        return {"status": "error", "checks": [
+            _check("configuration", "error", "Settings validation failed; check RAGS_* environment values")
+        ]}
+    storage = "postgresql" if settings.db_path.startswith(("postgresql://", "postgres://")) else "sqlite"
+    checks.append(_check("configuration", "ok", "Validated " + settings.auth_mode + " configuration"))
+    checks.append(_check("storage", "ok", storage))
+    checks.append(_check("features", "ok",
+                         str(len([x for x in settings.features.as_dict().values() if x])) +
+                         " enabled / " +
+                         str(len([x for x in settings.features.as_dict().values() if not x])) + " disabled"))
+    _check_providers(settings, checks)
+    _check_optional_packages(settings, checks)
     if settings.model_provider == "router" or settings.embedding_provider == "router":
         from rags.agents.config import AgentPlatformConfig
 
@@ -330,24 +360,7 @@ def _run_serve(args) -> int:
     return 0
 
 
-def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="rags", description="RAGs platform tooling")
-    parser.add_argument("--version", action="version", version="rags-platform " + version("rags-platform"))
-    sub = parser.add_subparsers(dest="command", required=True)
-    init = sub.add_parser("init", help="Create private credentials and a deployment profile")
-    init.add_argument("--profile", choices=PROFILES, default="offline")
-    init.add_argument("--directory", type=Path, default=Path("."))
-    doctor = sub.add_parser("doctor", help="Read-only configuration and storage checks")
-    doctor.add_argument("--env-file", type=Path)
-    doctor.add_argument("--model-config", type=Path, help="Model selection overlay; existing environment wins")
-    doctor.add_argument("--no-db", action="store_true", help="Skip database connection")
-    doctor.add_argument("--json", action="store_true", help="Emit machine-readable results")
-    serve = sub.add_parser("serve", help="Start the existing FastAPI service")
-    serve.add_argument("--env-file", type=Path)
-    serve.add_argument("--model-config", type=Path, help="Model selection overlay; existing environment wins")
-    serve.add_argument("--host", default="127.0.0.1")
-    serve.add_argument("--port", type=int, default=8000)
-    serve.add_argument("--allow-public", action="store_true", help="Explicitly allow non-loopback bind")
+def _add_agent_parser(sub):
     agents = sub.add_parser("agent", help="Inspect and run the opt-in Agent Platform")
     agent_actions = agents.add_subparsers(dest="agent_command", required=True)
     agent_doctor = agent_actions.add_parser("doctor", help="Offline router/agent readiness report")
@@ -367,6 +380,9 @@ def build_parser() -> argparse.ArgumentParser:
     verdict.add_argument("--approve", action="store_true")
     verdict.add_argument("--deny", action="store_true")
     agent_review.add_argument("--port", type=int, default=8000)
+
+
+def _add_workflow_parser(sub):
     workflow = sub.add_parser("workflow", help="Execute registered, human-reviewed workflow graphs")
     wf_actions = workflow.add_subparsers(dest="workflow_command", required=True)
     wf_list = wf_actions.add_parser("list", help="List operator-registered workflow graphs")
@@ -389,6 +405,28 @@ def build_parser() -> argparse.ArgumentParser:
     for command in (wf_list, wf_run, wf_status, wf_review, wf_recover):
         command.add_argument("--env-file", type=Path)
         command.add_argument("--port", type=int, default=8000)
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="rags", description="RAGs platform tooling")
+    parser.add_argument("--version", action="version", version="rags-platform " + version("rags-platform"))
+    sub = parser.add_subparsers(dest="command", required=True)
+    init = sub.add_parser("init", help="Create private credentials and a deployment profile")
+    init.add_argument("--profile", choices=PROFILES, default="offline")
+    init.add_argument("--directory", type=Path, default=Path("."))
+    doctor = sub.add_parser("doctor", help="Read-only configuration and storage checks")
+    doctor.add_argument("--env-file", type=Path)
+    doctor.add_argument("--model-config", type=Path, help="Model selection overlay; existing environment wins")
+    doctor.add_argument("--no-db", action="store_true", help="Skip database connection")
+    doctor.add_argument("--json", action="store_true", help="Emit machine-readable results")
+    serve = sub.add_parser("serve", help="Start the existing FastAPI service")
+    serve.add_argument("--env-file", type=Path)
+    serve.add_argument("--model-config", type=Path, help="Model selection overlay; existing environment wins")
+    serve.add_argument("--host", default="127.0.0.1")
+    serve.add_argument("--port", type=int, default=8000)
+    serve.add_argument("--allow-public", action="store_true", help="Explicitly allow non-loopback bind")
+    _add_agent_parser(sub)
+    _add_workflow_parser(sub)
     bench = sub.add_parser("benchmark", help="Synthetic read-path PostgreSQL comparison (temporary tables)")
     bench.add_argument("--env-file", type=Path)
     bench.add_argument("--documents", type=int, default=200)
@@ -402,6 +440,152 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _run_selection(args):
+    from rags.model_selection import run
+    try:
+        return run(args)
+    except (ValueError, FileExistsError, EOFError) as exc:
+        message = ("Output already exists; choose a new --output path" if isinstance(exc, FileExistsError)
+                   else "Selection cancelled; no configuration was written" if isinstance(exc, EOFError)
+                   else str(exc))
+        print("rags: " + message, file=sys.stderr)
+        return 2
+
+
+def _run_agent(args):
+    from rags.agents.config import AgentPlatformConfig
+    import httpx
+
+    settings = AgentPlatformConfig.from_env()
+    if args.agent_command == "doctor":
+        report = {"router_enabled": settings.router_enabled,
+                  "agent_enabled": settings.agent_enabled,
+                  "memory_enabled": settings.memory_enabled,
+                  "model_aliases": sorted(settings.models),
+                  "gateway_configured": settings.router_ready,
+                  "gateway_auth_mode": settings.gateway_auth_mode,
+                  "status": ("ready" if settings.router_ready else "configuration_required")}
+        if args.json:
+            print(json.dumps(report, sort_keys=True))
+        else:
+            print("Agent Platform: " + report["status"])
+            print("Model aliases: " + ", ".join(sorted(settings.models)))
+        return 0 if settings.agent_enabled and settings.router_ready else 1
+    if not 1 <= args.port <= 65535:
+        raise ValueError("Agent API port must be 1..65535")
+    token = os.getenv("RAGS_API_KEY", "")
+    if not token or len(token) > 4096:
+        raise ValueError("Set RAGS_API_KEY to a scoped local API token")
+    if args.agent_command == "run":
+        try:
+            goal = read_regular_text(args.goal_file, max_bytes=8192).strip()
+        except (OSError, ValueError) as exc:
+            raise ValueError("Provide a regular small goal file") from exc
+        payload = {"goal": goal, "model": args.model, "session_id": args.session}
+        endpoint = "/agents/runs"
+    else:
+        payload = {"expected_revision": args.revision, "approved": args.approve}
+        endpoint = "/agents/runs/" + args.run_id + "/resume"
+    with httpx.Client(timeout=90, follow_redirects=False, trust_env=False) as client:
+        response = client.post(
+            f"http://127.0.0.1:{args.port}" + endpoint,
+            headers={"Authorization": "Bearer " + token}, json=payload)
+        response.raise_for_status()
+        result = response.json()
+    print(json.dumps({key: result.get(key) for key in (
+        "run_id", "status", "revision", "answer", "pending_approval", "stop_reason")},
+        ensure_ascii=False))
+    return 0
+
+
+def _run_workflow(args):
+    from rags.agents.state import _id
+    import httpx
+
+    if not 1 <= args.port <= 65535:
+        raise ValueError("Workflow API port must be 1..65535")
+    token = os.getenv("RAGS_API_KEY", "")
+    if not 1 <= len(token) <= 4096:
+        raise ValueError("Set RAGS_API_KEY to a scoped loopback API token")
+    method = "GET"
+    payload = None
+    if args.workflow_command == "list":
+        route = "/agents/workflows"
+    elif args.workflow_command == "run":
+        try:
+            question = read_regular_text(args.question_file, max_bytes=8192).strip()
+        except (OSError, ValueError) as exc:
+            raise ValueError("Workflow question must be a regular file of at most 8 KiB") from exc
+        if not 2 <= len(question) <= 2000:
+            raise ValueError("Workflow question must be 2..2000 chars")
+        from rags.agents.templates import get_template
+        get_template(args.template)
+        route = "/agents/workflows/" + args.template + "/runs"
+        payload = {"question": question, "mode": args.mode, "top_k": args.top_k}
+        method = "POST"
+    else:
+        run_id = _id(args.run_id, "run")
+        route = "/agents/workflows/runs/" + run_id
+        if args.workflow_command == "review":
+            route += "/resume"
+            payload = {"expected_revision": args.revision, "approved": args.approve}
+            method = "POST"
+        elif args.workflow_command == "recover":
+            route += "/recover"
+            payload = {"expected_revision": args.revision}
+            method = "POST"
+    with httpx.Client(timeout=90, follow_redirects=False, trust_env=False) as client:
+        response = client.request(method, f"http://127.0.0.1:{args.port}" + route,
+            headers={"Authorization": "Bearer " + token},
+            json=payload)
+        response.raise_for_status()
+        result = response.json()
+    print(json.dumps(result, ensure_ascii=False))
+    return 0
+
+
+def _run_benchmark_command(args):
+    from rags.benchmark import benchmark
+    settings = Settings.from_env()
+    result = benchmark(settings.db_path, documents=args.documents,
+                       chunks_per_document=args.chunks_per_document, iterations=args.iterations)
+    if args.json:
+        print(json.dumps(result, indent=2))
+    else:
+        for key, value in result["measurements"].items():
+            print(f"{key}: p50={value['p50_ms']:.3f}ms p95={value['p95_ms']:.3f}ms "
+                  f"rows={value['rows']}")
+    return 0
+
+
+def _run_doctor(args):
+    result = diagnose(check_db=not args.no_db)
+    if args.json:
+        print(json.dumps(result, indent=2))
+    else:
+        for check in result["checks"]:
+            print(f"{check['status'].upper():7s} {check['name']}: {check['detail']}")
+    return 0 if result["status"] == "ok" else 1
+
+
+def _dispatch_command(args, parser):
+    if args.command in {"collection", "records", "search"}:
+        from rags.collections.cli import run
+        return run(args)
+    handlers = {
+        "agent": _run_agent,
+        "workflow": _run_workflow,
+        "doctor": _run_doctor,
+        "benchmark": _run_benchmark_command,
+        "serve": _run_serve,
+    }
+    if args.command == "serve" and not 1 <= args.port <= 65535:
+        raise ValueError("Port must be between 1 and 65535")
+    if args.command not in handlers:
+        parser.error("Unknown command")
+    return handlers[args.command](args)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -413,139 +597,16 @@ def main(argv: list[str] | None = None) -> int:
             print("Start with: rags serve --env-file " + str(paths[0]))
             return 0
         if args.command in {"models", "tokenizers", "configure"}:
-            from rags.model_selection import run
-            try:
-                return run(args)
-            except (ValueError, FileExistsError, EOFError) as exc:
-                message = ("Output already exists; choose a new --output path" if isinstance(exc, FileExistsError)
-                           else "Selection cancelled; no configuration was written" if isinstance(exc, EOFError)
-                           else str(exc))
-                print("rags: " + message, file=sys.stderr)
-                return 2
+            return _run_selection(args)
         load_configuration(args.env_file, getattr(args, "model_config", None))
-        if args.command in {"collection", "records", "search"}:
-            from rags.collections.cli import run
-            return run(args)
-        if args.command == "agent":
-            from rags.agents.config import AgentPlatformConfig
-            import httpx
-
-            settings = AgentPlatformConfig.from_env()
-            if args.agent_command == "doctor":
-                report = {"router_enabled": settings.router_enabled,
-                          "agent_enabled": settings.agent_enabled,
-                          "memory_enabled": settings.memory_enabled,
-                          "model_aliases": sorted(settings.models),
-                          "gateway_configured": settings.router_ready,
-                          "gateway_auth_mode": settings.gateway_auth_mode,
-                          "status": ("ready" if settings.router_ready else "configuration_required")}
-                if args.json:
-                    print(json.dumps(report, sort_keys=True))
-                else:
-                    print("Agent Platform: " + report["status"])
-                    print("Model aliases: " + ", ".join(sorted(settings.models)))
-                return 0 if settings.agent_enabled and settings.router_ready else 1
-            if not 1 <= args.port <= 65535:
-                raise ValueError("Agent API port must be 1..65535")
-            token = os.getenv("RAGS_API_KEY", "")
-            if not token or len(token) > 4096:
-                raise ValueError("Set RAGS_API_KEY to a scoped local API token")
-            if args.agent_command == "run":
-                try:
-                    goal = read_regular_text(args.goal_file, max_bytes=8192).strip()
-                except (OSError, ValueError) as exc:
-                    raise ValueError("Provide a regular small goal file") from exc
-                payload = {"goal": goal, "model": args.model, "session_id": args.session}
-                endpoint = "/agents/runs"
-            else:
-                payload = {"expected_revision": args.revision, "approved": args.approve}
-                endpoint = "/agents/runs/" + args.run_id + "/resume"
-            with httpx.Client(timeout=90, follow_redirects=False, trust_env=False) as client:
-                response = client.post(
-                    f"http://127.0.0.1:{args.port}" + endpoint,
-                    headers={"Authorization": "Bearer " + token}, json=payload)
-                response.raise_for_status()
-                result = response.json()
-            print(json.dumps({key: result.get(key) for key in (
-                "run_id", "status", "revision", "answer", "pending_approval", "stop_reason")},
-                ensure_ascii=False))
-            return 0
-        if args.command == "workflow":
-            from rags.agents.state import _id
-            import httpx
-
-            if not 1 <= args.port <= 65535:
-                raise ValueError("Workflow API port must be 1..65535")
-            token = os.getenv("RAGS_API_KEY", "")
-            if not 1 <= len(token) <= 4096:
-                raise ValueError("Set RAGS_API_KEY to a scoped loopback API token")
-            method = "GET"
-            payload = None
-            if args.workflow_command == "list":
-                route = "/agents/workflows"
-            elif args.workflow_command == "run":
-                try:
-                    question = read_regular_text(args.question_file, max_bytes=8192).strip()
-                except (OSError, ValueError) as exc:
-                    raise ValueError("Workflow question must be a regular file of at most 8 KiB") from exc
-                if not 2 <= len(question) <= 2000:
-                    raise ValueError("Workflow question must be 2..2000 chars")
-                from rags.agents.templates import get_template
-                get_template(args.template)
-                route = "/agents/workflows/" + args.template + "/runs"
-                payload = {"question": question, "mode": args.mode, "top_k": args.top_k}
-                method = "POST"
-            else:
-                run_id = _id(args.run_id, "run")
-                route = "/agents/workflows/runs/" + run_id
-                if args.workflow_command == "review":
-                    route += "/resume"
-                    payload = {"expected_revision": args.revision, "approved": args.approve}
-                    method = "POST"
-                elif args.workflow_command == "recover":
-                    route += "/recover"
-                    payload = {"expected_revision": args.revision}
-                    method = "POST"
-            with httpx.Client(timeout=90, follow_redirects=False, trust_env=False) as client:
-                response = client.request(method, f"http://127.0.0.1:{args.port}" + route,
-                    headers={"Authorization": "Bearer " + token},
-                    json=payload)
-                response.raise_for_status()
-                result = response.json()
-            print(json.dumps(result, ensure_ascii=False))
-            return 0
-        if args.command == "doctor":
-            result = diagnose(check_db=not args.no_db)
-            if args.json:
-                print(json.dumps(result, indent=2))
-            else:
-                for check in result["checks"]:
-                    print(f"{check['status'].upper():7s} {check['name']}: {check['detail']}")
-            return 0 if result["status"] == "ok" else 1
-        if args.command == "serve":
-            if not 1 <= args.port <= 65535:
-                raise ValueError("Port must be between 1 and 65535")
-            return _run_serve(args)
-        if args.command == "benchmark":
-            from rags.benchmark import benchmark
-            settings = Settings.from_env()
-            result = benchmark(settings.db_path, documents=args.documents,
-                               chunks_per_document=args.chunks_per_document, iterations=args.iterations)
-            if args.json:
-                print(json.dumps(result, indent=2))
-            else:
-                for key, value in result["measurements"].items():
-                    print(f"{key}: p50={value['p50_ms']:.3f}ms p95={value['p95_ms']:.3f}ms "
-                          f"rows={value['rows']}")
-            return 0
-        parser.error("Unknown command")
+        return _dispatch_command(args, parser)
     except Exception as exc:
         # CLI failures must not leak credentials embedded in provider/DB exceptions.
         # Never echo arbitrary configuration content from exception strings.
         print("rags: " + (str(exc) if args.command == "init" else
                           "Unable to complete command; validate inputs and selected dependencies"), file=sys.stderr)
         return 1
-    return 2
+
 
 
 if __name__ == "__main__":

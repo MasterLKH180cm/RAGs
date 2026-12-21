@@ -120,15 +120,16 @@ class Options:
                             key_env="LITELLM_BENCHMARK_API_KEY", require_deployment_manifest=True)
         return cls(**(defaults | overrides))
 
-    def __post_init__(self):
-        if not isinstance(self.model, str) or not MODEL.fullmatch(self.model):
-            raise ValueError("Model must be an approved provider/model identifier")
-        if not isinstance(self.key_env, str) or not ENV_PATTERN.fullmatch(self.key_env):
-            raise ValueError("Invalid credential environment variable name")
-        if type(self.allow_loopback_http) is not bool:
-            raise ValueError("Loopback permission must be boolean")
-        if type(self.require_deployment_manifest) is not bool:
-            raise ValueError("Deployment manifest requirement must be boolean")
+    def _validate_pricing(self):
+        if self.prices is not None and not isinstance(self.prices, Prices):
+            raise ValueError("Invalid price schedule")
+        if self.deployment_manifest is not None:
+            if not isinstance(self.deployment_manifest, DeploymentManifest):
+                raise ValueError("Invalid deployment manifest")
+            object.__setattr__(self, "deployment_manifest", DeploymentManifest.model_validate(
+                self.deployment_manifest.model_dump()))
+
+    def _validate_transport(self):
         from rags.agents.config import _gateway_ca
         if _gateway_ca(self.ca_file) and urlsplit(self.base_url).scheme != "https":
             raise ValueError("Custom benchmark CA requires HTTPS")
@@ -144,6 +145,17 @@ class Options:
             validate_local_no_auth_endpoint(self.base_url)
             if self.protocol != "openai" or self.effort is not None:
                 raise ValueError("Unauthenticated local inference requires explicit OpenAI protocol and unset effort")
+
+    def __post_init__(self):
+        if not isinstance(self.model, str) or not MODEL.fullmatch(self.model):
+            raise ValueError("Model must be an approved provider/model identifier")
+        if not isinstance(self.key_env, str) or not ENV_PATTERN.fullmatch(self.key_env):
+            raise ValueError("Invalid credential environment variable name")
+        if type(self.allow_loopback_http) is not bool:
+            raise ValueError("Loopback permission must be boolean")
+        if type(self.require_deployment_manifest) is not bool:
+            raise ValueError("Deployment manifest requirement must be boolean")
+        self._validate_transport()
         if not isinstance(self.concurrency, tuple) or not 1 <= len(self.concurrency) <= 3 or any(
             type(value) is not int or value not in (1, 2, 4) for value in self.concurrency
         ) or len(set(self.concurrency)) != len(self.concurrency):
@@ -156,13 +168,7 @@ class Options:
         _number(self.max_duration_seconds, "run deadline", .05, 3600)
         reasoning_effort(self.effort)
         chat_profile(self.model, self.protocol).parameters(max_output_tokens=self.output_tokens, effort=self.effort)
-        if self.prices is not None and not isinstance(self.prices, Prices):
-            raise ValueError("Invalid price schedule")
-        if self.deployment_manifest is not None:
-            if not isinstance(self.deployment_manifest, DeploymentManifest):
-                raise ValueError("Invalid deployment manifest")
-            object.__setattr__(self, "deployment_manifest", DeploymentManifest.model_validate(
-                self.deployment_manifest.model_dump()))
+        self._validate_pricing()
 
 
 def _hash(value) -> str:
@@ -422,6 +428,18 @@ def run_benchmark(options: Options, cases=None, *, environment=None,
     return report
 
 
+def _validate_deployment(report, target):
+    if "deployment_manifest" not in report or "deployment_sha256" not in report:
+        raise ValueError("Missing deployment provenance fields")
+    deployment = report["deployment_manifest"]
+    if deployment is None:
+        if report["deployment_sha256"] is not None or target["endpoint_kind"] == "loopback":
+            raise ValueError("Missing local deployment manifest")
+    elif (DeploymentManifest.model_validate(deployment).model_dump() != deployment
+          or report["deployment_sha256"] != _hash(deployment)):
+        raise ValueError("Deployment manifest identity is invalid")
+
+
 def _validate_target(report, measurement):
     runtime = report.get("runtime")
     if not isinstance(runtime, dict):
@@ -444,15 +462,7 @@ def _validate_target(report, measurement):
         raise ValueError("Unauthenticated benchmark must use literal loopback")
     if not isinstance(target.get("endpoint_sha256"), str) or not HASH_PATTERN.fullmatch(target["endpoint_sha256"]):
         raise ValueError("Invalid endpoint identity")
-    if "deployment_manifest" not in report or "deployment_sha256" not in report:
-        raise ValueError("Missing deployment provenance fields")
-    deployment = report["deployment_manifest"]
-    if deployment is None:
-        if report["deployment_sha256"] is not None or target["endpoint_kind"] == "loopback":
-            raise ValueError("Missing local deployment manifest")
-    elif (DeploymentManifest.model_validate(deployment).model_dump() != deployment
-          or report["deployment_sha256"] != _hash(deployment)):
-        raise ValueError("Deployment manifest identity is invalid")
+    _validate_deployment(report, target)
     if not isinstance(measurement["concurrency"], list):
         raise ValueError("Invalid benchmark concurrency controls")
     Options(model=target["model"], protocol=target.get("protocol"), effort=measurement["reasoning_effort"],
@@ -464,10 +474,7 @@ def _validate_target(report, measurement):
             timeout_seconds=measurement["request_timeout_seconds"], max_duration_seconds=measurement["max_duration_seconds"])
 
 
-def _validate_phase(phase, measurement, case_ids):
-    if (not isinstance(phase, dict) or type(phase.get("concurrency")) is not int
-            or phase["concurrency"] not in (1, 2, 4)):
-        raise ValueError("Invalid benchmark phase")
+def _validate_phase_summary(phase, measurement):
     summary = phase.get("summary", {})
     if not isinstance(summary, dict):
         raise ValueError("Invalid benchmark summary")
@@ -478,6 +485,14 @@ def _validate_phase(phase, measurement, case_ids):
             or summary["passed"] != expected or summary["planned"] != expected or summary["attempted"] != expected
             or summary.get("failed") != 0 or summary.get("not_run") != 0):
         raise ValueError("Comparison phase has incomplete results")
+    return summary, expected
+
+
+def _validate_phase(phase, measurement, case_ids):
+    if (not isinstance(phase, dict) or type(phase.get("concurrency")) is not int
+            or phase["concurrency"] not in (1, 2, 4)):
+        raise ValueError("Invalid benchmark phase")
+    summary, expected = _validate_phase_summary(phase, measurement)
     samples = phase.get("samples")
     if not isinstance(samples, list) or len(samples) != expected:
         raise ValueError("Benchmark sample evidence is incomplete")
@@ -530,11 +545,7 @@ def _validate_warmup(report, measurement, case_ids):
         raise ValueError("Duplicate warmup evidence")
 
 
-def _validated_comparison_report(report: dict) -> None:
-    if not isinstance(report, dict) or report.get("schema_version") != SCHEMA_VERSION:
-        raise ValueError("Unsupported benchmark report")
-    if report.get("status") != "passed" or report.get("evidence_kind") != "live_model":
-        raise ValueError("Comparison requires two passing live-model reports")
+def _validate_measurement(report):
     measurement = report.get("measurement")
     if not isinstance(measurement, dict) or report.get("measurement_sha256") != _hash(measurement):
         raise ValueError("Benchmark measurement identity is invalid")
@@ -551,6 +562,15 @@ def _validated_comparison_report(report: dict) -> None:
         if not isinstance(measurement.get(key), str) or not HASH_PATTERN.fullmatch(measurement[key]):
             raise ValueError("Missing benchmark source identity")
     _validate_target(report, measurement)
+    return measurement
+
+
+def _validated_comparison_report(report: dict) -> None:
+    if not isinstance(report, dict) or report.get("schema_version") != SCHEMA_VERSION:
+        raise ValueError("Unsupported benchmark report")
+    if report.get("status") != "passed" or report.get("evidence_kind") != "live_model":
+        raise ValueError("Comparison requires two passing live-model reports")
+    measurement = _validate_measurement(report)
     expected_bound = measurement["case_count"] * (
         measurement["warmup_rounds"] + measurement["repetitions"] * len(measurement["concurrency"]))
     if type(report.get("request_upper_bound")) is not int or report["request_upper_bound"] != expected_bound:
@@ -637,7 +657,7 @@ class _SafeArgumentParser(argparse.ArgumentParser):
         raise ValueError("Invalid benchmark arguments")
 
 
-def main(argv: list[str] | None = None) -> int:
+def _benchmark_parser():
     parser = _SafeArgumentParser(description=__doc__)
     subparsers = parser.add_subparsers(dest="command", required=True)
     run = subparsers.add_parser("run", help="Run real model requests; no offline fallback")
@@ -668,6 +688,32 @@ def main(argv: list[str] | None = None) -> int:
     compare.add_argument("--output", type=Path, required=True)
     compare.add_argument("--require-same-deployment", action="store_true",
                          help="Require identical complete deployment manifests for a gateway path comparison")
+    return parser
+
+
+def _benchmark_from_args(args):
+    prices = None
+    if any(p is not None for p in (args.input_price, args.output_price, args.cached_input_price)):
+        prices = Prices(args.input_price, args.output_price, args.cached_input_price)
+    overrides = {key: getattr(args, key) for key in (
+        "model", "base_url", "key_env", "auth_mode", "protocol", "allow_loopback_http")
+        if getattr(args, key) is not None}
+    if args.reasoning_effort is not None:
+        overrides["effort"] = (None if args.reasoning_effort == "unset"
+                               else effort_from_env(args.reasoning_effort))
+    options = Options.for_preset(
+        args.preset, **overrides,
+        concurrency=tuple(args.concurrency), repetitions=args.repetitions,
+        warmup_rounds=args.warmup_rounds, output_tokens=args.output_tokens,
+        timeout_seconds=args.timeout_seconds, max_duration_seconds=args.max_duration_seconds,
+        prices=prices, deployment_manifest=load_deployment_manifest(args.deployment_manifest),
+        ca_file=args.ca_file,
+    )
+    return run_benchmark(options, load_cases(args.dataset))
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = _benchmark_parser()
     try:
         args = parser.parse_args(argv)
         if args.command == "compare":
@@ -679,24 +725,7 @@ def main(argv: list[str] | None = None) -> int:
                     raise ValueError("Gateway comparison requires the same protocol and client runtime")
                 report["comparison_scope"] = "same_deployment_gateway_path"
         else:
-            prices = None
-            if any(p is not None for p in (args.input_price, args.output_price, args.cached_input_price)):
-                prices = Prices(args.input_price, args.output_price, args.cached_input_price)
-            overrides = {key: getattr(args, key) for key in (
-                "model", "base_url", "key_env", "auth_mode", "protocol", "allow_loopback_http")
-                if getattr(args, key) is not None}
-            if args.reasoning_effort is not None:
-                overrides["effort"] = (None if args.reasoning_effort == "unset"
-                                       else effort_from_env(args.reasoning_effort))
-            options = Options.for_preset(
-                args.preset, **overrides,
-                concurrency=tuple(args.concurrency), repetitions=args.repetitions,
-                warmup_rounds=args.warmup_rounds, output_tokens=args.output_tokens,
-                timeout_seconds=args.timeout_seconds, max_duration_seconds=args.max_duration_seconds,
-                prices=prices, deployment_manifest=load_deployment_manifest(args.deployment_manifest),
-                ca_file=args.ca_file,
-            )
-            report = run_benchmark(options, load_cases(args.dataset))
+            report = _benchmark_from_args(args)
         write_report(args.output, report)
         print(json.dumps({"status": report["status"], "block_reason": report.get("block_reason")}, allow_nan=False))
         return 0 if report["status"] in {"passed", "comparable"} else 2 if report["status"] == "blocked" else 1

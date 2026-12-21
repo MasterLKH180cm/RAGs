@@ -257,6 +257,18 @@ class AgentEngine:
                                         stop_reason="checkpoint_budget")
 
     @staticmethod
+    def _tool_result(messages):
+        try:
+            success, value = messages.get_nowait()
+        except Empty as exc:
+            raise CapabilityError("tool_execution_failed", "Tool worker returned no result", 502) from exc
+        if not success:
+            if isinstance(value, Exception):
+                raise value
+            raise CapabilityError("tool_execution_failed", "Tool worker exited", 502)
+        return value
+
+    @staticmethod
     def _invoke_tool(spec: ToolSpec, tenant: str, session: str, args: BaseModel,
                      deadline: float):
         """Bound waiting for read-only tools without interrupting unsafe writes.
@@ -297,72 +309,157 @@ class AgentEngine:
         worker.join(timeout=max(0., deadline - time.monotonic()))
         if worker.is_alive():
             raise CapabilityError("tool_timeout", "Read-only tool deadline exceeded", 504)
-        try:
-            success, value = messages.get_nowait()
-        except Empty as exc:
-            raise CapabilityError("tool_execution_failed", "Tool worker returned no result", 502) from exc
-        if not success:
-            if isinstance(value, Exception):
-                raise value
-            raise CapabilityError("tool_execution_failed", "Tool worker exited", 502)
-        return value
+        return AgentEngine._tool_result(messages)
+
+    def _merge_evidence(self, cp, call, result):
+        evidence = list(cp.state.get("evidence_ids", []))
+        if call.name == "knowledge_search" and isinstance(result, dict):
+            for row in result.get("citations", [])[:5]:
+                # Retain at most five distinct citations per authorized search.
+                if (isinstance(row, dict) and isinstance(row.get("chunk_id"), str)
+                        and row["chunk_id"] not in evidence and len(evidence) < 5 * self.config.max_tool_calls):
+                    evidence.append(row["chunk_id"])
+        return evidence
+
+    def _checked_tool_call(self, spec, call, cp, principal, deadline):
+        args = spec.schema.model_validate(call.arguments)
+        result = self._invoke_tool(
+            spec, cp.tenant,
+            scoped_session(principal.subject, cp.state["session_id"]),
+            args, deadline,
+        )
+        data = json.dumps(result, ensure_ascii=False, allow_nan=False)
+        if len(data.encode("utf-8")) > 8192:
+            raise ValueError("Tool response too long")
+        return result
+
+    def _execute_pending_call(self, cp, principal, deadline):
+        raw = cp.state["pending"][0]
+        call = ToolCall.model_validate(raw)
+        allowed = self.tools.allowed(principal)
+        spec = allowed.get(call.name)
+        if spec is None:
+            return self._step(cp, status="failed", stop_reason="unauthorized_tool")
+        if spec.approval_required and (not cp.state["approval"] or
+                                       cp.state["approval"]["call_id"] != call.id):
+            return self._step(cp, status="waiting_for_approval")
+        approval = cp.state["approval"]
+        if spec.approval_required and not approval["approved"]:
+            result = {"approved": False, "feedback": approval["feedback"]}
+        else:
+            try:
+                result = self._checked_tool_call(spec, call, cp, principal, deadline)
+            except CapabilityError as exc:
+                # Normalize error codes before persisting; provider messages,
+                # URLs, credentials and exception details never enter state.
+                safe_code = exc.code if exc.code in {
+                    "feature_disabled", "requires_provider", "requires_index",
+                    "context_budget_exceeded", "invalid_citation",
+                    "invalid_evidence", "unknown_strategy",
+                    "tool_timeout", "tool_capacity",
+                } else "tool_execution_failed"
+                return self._step(cp, status="failed", stop_reason=safe_code)
+            except Exception:
+                return self._step(cp, status="failed", stop_reason="tool_execution_failed")
+        if time.monotonic() >= deadline:
+            return self._step(cp, status="stopped", stop_reason="wall_time_budget")
+        messages = [*cp.state["messages"], {"role": "tool", "tool_call_id": call.id,
+                   "content": json.dumps(result, ensure_ascii=False, allow_nan=False)}]
+        evidence = self._merge_evidence(cp, call, result)
+        return self._step(cp, status="running", pending=cp.state["pending"][1:],
+                        approval=None, messages=messages, calls=cp.state["calls"] + 1,
+                        evidence_ids=evidence)
 
     def _pending(self, cp: Checkpoint, principal: Principal, *, deadline: float) -> Checkpoint:
         while cp.state["pending"]:
             if time.monotonic() > deadline:
                 return self._step(cp, status="stopped", stop_reason="wall_time_budget")
-            raw = cp.state["pending"][0]
-            call = ToolCall.model_validate(raw)
-            allowed = self.tools.allowed(principal)
-            spec = allowed.get(call.name)
-            if spec is None:
-                return self._step(cp, status="failed", stop_reason="unauthorized_tool")
-            if spec.approval_required and (not cp.state["approval"] or
-                                           cp.state["approval"]["call_id"] != call.id):
-                return self._step(cp, status="waiting_for_approval")
-            approval = cp.state["approval"]
-            if spec.approval_required and not approval["approved"]:
-                result = {"approved": False, "feedback": approval["feedback"]}
-            else:
-                try:
-                    args = spec.schema.model_validate(call.arguments)
-                    result = self._invoke_tool(
-                        spec, cp.tenant,
-                        scoped_session(principal.subject, cp.state["session_id"]),
-                        args, deadline,
-                    )
-                    data = json.dumps(result, ensure_ascii=False, allow_nan=False)
-                    if len(data.encode("utf-8")) > 8192:
-                        raise ValueError("Tool response too long")
-                except CapabilityError as exc:
-                    # Normalize error codes before persisting; provider messages,
-                    # URLs, credentials and exception details never enter state.
-                    safe_code = exc.code if exc.code in {
-                        "feature_disabled", "requires_provider", "requires_index",
-                        "context_budget_exceeded", "invalid_citation",
-                        "invalid_evidence", "unknown_strategy",
-                        "tool_timeout", "tool_capacity",
-                    } else "tool_execution_failed"
-                    return self._step(cp, status="failed", stop_reason=safe_code)
-                except Exception:
-                    return self._step(cp, status="failed", stop_reason="tool_execution_failed")
-            if time.monotonic() >= deadline:
-                return self._step(cp, status="stopped", stop_reason="wall_time_budget")
-            messages = [*cp.state["messages"], {"role": "tool", "tool_call_id": call.id,
-                       "content": json.dumps(result, ensure_ascii=False, allow_nan=False)}]
-            evidence = list(cp.state.get("evidence_ids", []))
-            if call.name == "knowledge_search" and isinstance(result, dict):
-                for row in result.get("citations", [])[:5]:
-                    # Retain at most five distinct citations per authorized search.
-                    if (isinstance(row, dict) and isinstance(row.get("chunk_id"), str)
-                            and row["chunk_id"] not in evidence and len(evidence) < 5 * self.config.max_tool_calls):
-                        evidence.append(row["chunk_id"])
-            cp = self._step(cp, status="running", pending=cp.state["pending"][1:],
-                            approval=None, messages=messages, calls=cp.state["calls"] + 1,
-                            evidence_ids=evidence)
+            cp = self._execute_pending_call(cp, principal, deadline)
             if cp.status != "running":
                 return cp
         return cp
+
+    def _queue_calls(self, cp, reply, steps, principal):
+        if reply.finish_reason != "tool_calls":
+            return self._step(cp, status="failed", steps=steps,
+                              stop_reason="invalid_model_output")
+        if cp.state["calls"] + len(reply.tool_calls) > self.config.max_tool_calls:
+            return self._step(cp, status="stopped", steps=steps, stop_reason="tool_budget")
+        allowed = self.tools.allowed(principal)
+        signatures = list(cp.state["seen"])
+        for call in reply.tool_calls:
+            spec = allowed.get(call.name)
+            if spec is None:
+                return self._step(cp, status="failed", steps=steps,
+                                  stop_reason="unauthorized_tool")
+            try:
+                spec.schema.model_validate(call.arguments)
+            except Exception:
+                return self._step(cp, status="failed", steps=steps,
+                                  stop_reason="invalid_tool_arguments")
+            signature = hashlib.sha256(
+                json.dumps([call.name, call.arguments], sort_keys=True).encode()
+            ).hexdigest()
+            if signatures.count(signature) >= 2:
+                return self._step(cp, status="stopped", steps=steps,
+                                  stop_reason="repeated_tool_loop")
+            signatures.append(signature)
+        assistant = {"role": "assistant", "content": reply.content, "tool_calls": [
+            {"id": c.id, "type": "function",
+             "function": {"name": c.name, "arguments": json.dumps(c.arguments)}}
+            for c in reply.tool_calls]}
+        if reply.reasoning_content is not None:
+            # Tinker recommends replaying the preceding reasoning on
+            # tool continuation. Keep it in this private run only;
+            # summaries and conversation history never expose it.
+            assistant["reasoning_content"] = reply.reasoning_content
+        return self._step(cp, status="running", steps=steps,
+                        seen=signatures, messages=[*cp.state["messages"], assistant],
+                        pending=[c.model_dump() for c in reply.tool_calls])
+
+    def _finish_answer(self, reply, cp, steps, principal):
+        answer = reply.content.strip()
+        if not answer:
+            return self._step(cp, status="failed", steps=steps,
+                              stop_reason="empty_model_answer")
+        from rags.retrieval import _answer_citations
+
+        evidence = set(cp.state.get("evidence_ids", []))
+        previous = set(cp.state.get("prior_evidence_ids", []))
+        references = set(re.findall(r"\[([^\]\n]+)\]", answer))
+        if references:
+            try:
+                _answer_citations(answer, evidence | previous)
+            except CapabilityError as error:
+                return self._step(cp, status="failed", steps=steps, stop_reason=error.code)
+        elif evidence:
+            return self._step(cp, status="failed", steps=steps, stop_reason="missing_citation")
+        turn = None
+        if self.config.memory_enabled and "rags:memory" in principal.permissions:
+            memory_id = scoped_session(principal.subject, cp.state["session_id"])
+            retained = set(re.findall(r"\[([^\]\n]+)\]", answer[:4000]))
+            turn = HistoryTurn(memory_id, cp.state["goal"], answer[:4000],
+                               tuple(sorted(references & retained)))
+        return self._step(cp, status="completed", steps=steps, answer=answer, history_turn=turn)
+
+    def _request_reply(self, cp, principal, deadline):
+        try:
+            reply = self.router.complete(
+                model=cp.state["model"], messages=cp.state["messages"],
+                tools=self.tools.declarations(principal),
+                timeout_seconds=max(0.05, deadline - time.monotonic()),
+            )
+        except CapabilityError as error:
+            if error.code == "context_budget_exceeded":
+                return self._step(cp, status="stopped", stop_reason="context_budget"), None
+            return self._step(cp, status="failed", stop_reason=error.code), None
+        if time.monotonic() >= deadline:
+            return self._step(cp, status="stopped", stop_reason="wall_time_budget"), None
+        steps = cp.state["steps"] + 1
+        if reply.finish_reason == "length":
+            return self._step(cp, status="stopped", steps=steps,
+                              stop_reason="model_output_limit"), None
+        return cp, reply
 
     def _advance(self, cp: Checkpoint, principal: Principal) -> Checkpoint:
         if cp.fingerprint != self._fingerprint:
@@ -372,88 +469,19 @@ class AgentEngine:
             if cp.state["pending"]:
                 cp = self._pending(cp, principal, deadline=deadline)
                 if cp.status != "running":
-                    return cp
+                    break
             if cp.state["steps"] >= self.config.max_steps:
                 return self._step(cp, status="stopped", stop_reason="step_budget")
             if cp.state["calls"] >= self.config.max_tool_calls:
                 return self._step(cp, status="stopped", stop_reason="tool_budget")
             if time.monotonic() >= deadline:
                 return self._step(cp, status="stopped", stop_reason="wall_time_budget")
-            try:
-                reply = self.router.complete(
-                    model=cp.state["model"], messages=cp.state["messages"],
-                    tools=self.tools.declarations(principal),
-                    timeout_seconds=max(0.05, deadline - time.monotonic()),
-                )
-            except CapabilityError as error:
-                if error.code == "context_budget_exceeded":
-                    return self._step(cp, status="stopped", stop_reason="context_budget")
-                return self._step(cp, status="failed", stop_reason=error.code)
-            if time.monotonic() >= deadline:
-                return self._step(cp, status="stopped", stop_reason="wall_time_budget")
+            cp, reply = self._request_reply(cp, principal, deadline)
+            if reply is None:
+                break
             steps = cp.state["steps"] + 1
-            if reply.finish_reason == "length":
-                return self._step(cp, status="stopped", steps=steps,
-                                  stop_reason="model_output_limit")
             if reply.tool_calls:
-                if reply.finish_reason != "tool_calls":
-                    return self._step(cp, status="failed", steps=steps,
-                                      stop_reason="invalid_model_output")
-                if cp.state["calls"] + len(reply.tool_calls) > self.config.max_tool_calls:
-                    return self._step(cp, status="stopped", steps=steps, stop_reason="tool_budget")
-                allowed = self.tools.allowed(principal)
-                signatures = list(cp.state["seen"])
-                for call in reply.tool_calls:
-                    spec = allowed.get(call.name)
-                    if spec is None:
-                        return self._step(cp, status="failed", steps=steps,
-                                          stop_reason="unauthorized_tool")
-                    try:
-                        spec.schema.model_validate(call.arguments)
-                    except Exception:
-                        return self._step(cp, status="failed", steps=steps,
-                                          stop_reason="invalid_tool_arguments")
-                    signature = hashlib.sha256(
-                        json.dumps([call.name, call.arguments], sort_keys=True).encode()
-                    ).hexdigest()
-                    if signatures.count(signature) >= 2:
-                        return self._step(cp, status="stopped", steps=steps,
-                                          stop_reason="repeated_tool_loop")
-                    signatures.append(signature)
-                assistant = {"role": "assistant", "content": reply.content, "tool_calls": [
-                    {"id": c.id, "type": "function",
-                     "function": {"name": c.name, "arguments": json.dumps(c.arguments)}}
-                    for c in reply.tool_calls]}
-                if reply.reasoning_content is not None:
-                    # Tinker recommends replaying the preceding reasoning on
-                    # tool continuation. Keep it in this private run only;
-                    # summaries and conversation history never expose it.
-                    assistant["reasoning_content"] = reply.reasoning_content
-                cp = self._step(cp, status="running", steps=steps,
-                                seen=signatures, messages=[*cp.state["messages"], assistant],
-                                pending=[c.model_dump() for c in reply.tool_calls])
+                cp = self._queue_calls(cp, reply, steps, principal)
                 continue
-            answer = reply.content.strip()
-            if not answer:
-                return self._step(cp, status="failed", steps=steps,
-                                  stop_reason="empty_model_answer")
-            from rags.retrieval import _answer_citations
-
-            evidence = set(cp.state.get("evidence_ids", []))
-            previous = set(cp.state.get("prior_evidence_ids", []))
-            references = set(re.findall(r"\[([^\]\n]+)\]", answer))
-            if references:
-                try:
-                    _answer_citations(answer, evidence | previous)
-                except CapabilityError as error:
-                    return self._step(cp, status="failed", steps=steps, stop_reason=error.code)
-            elif evidence:
-                return self._step(cp, status="failed", steps=steps, stop_reason="missing_citation")
-            turn = None
-            if self.config.memory_enabled and "rags:memory" in principal.permissions:
-                memory_id = scoped_session(principal.subject, cp.state["session_id"])
-                retained = set(re.findall(r"\[([^\]\n]+)\]", answer[:4000]))
-                turn = HistoryTurn(memory_id, cp.state["goal"], answer[:4000],
-                                   tuple(sorted(references & retained)))
-            return self._step(cp, status="completed", steps=steps, answer=answer, history_turn=turn)
+            return self._finish_answer(reply, cp, steps, principal)
         return cp

@@ -210,6 +210,27 @@ def validate_diagnostics(value) -> dict:
     return value
 
 
+def _validated_runtime(value, request):
+    implementation = validate_implementation(value.get("implementation"), request.engine)
+    diagnostics = validate_diagnostics(value.get("diagnostics", {}))
+    if diagnostics.get("source_count") != len(request.passages):
+        raise ValueError("Research source count does not match the request")
+    if diagnostics.get("engine_executed") is not bool(request.passages or request.external_hosts):
+        raise ValueError("Research execution state does not match the request")
+    return implementation, diagnostics
+
+
+def _attach_grounded_answer(value, identifiers, hits, result, external):
+    answer = value.get("grounded_answer")
+    if answer is not None:
+        answer = GroundedAnswer.model_validate(answer).model_dump()
+        if not set(answer["cited_ids"]) <= set(identifiers):
+            raise ValueError("Grounded answer references unselected sources")
+    if hits and answer is None:
+        raise ValueError("A trained/corrective answer cannot be replaced by ordinary generation")
+    result.update(grounded_answer=answer, external_sources=external)
+
+
 def validate_result(value, request: ResearchRequest) -> dict:
     allowed = {"hits", "implementation", "diagnostics", "usage"}
     if request.protocol == "authorized-evidence-v2":
@@ -226,24 +247,12 @@ def validate_result(value, request: ResearchRequest) -> dict:
         raise ValueError("Research results must identify supplied original sources")
     if not {p["id"] for p in external} <= set(identifiers):
         raise ValueError("Unselected external source content cannot cross the research boundary")
-    implementation = validate_implementation(value.get("implementation"), request.engine)
-    diagnostics = validate_diagnostics(value.get("diagnostics", {}))
-    if diagnostics.get("source_count") != len(request.passages):
-        raise ValueError("Research source count does not match the request")
-    if diagnostics.get("engine_executed") is not bool(request.passages or request.external_hosts):
-        raise ValueError("Research execution state does not match the request")
+    implementation, diagnostics = _validated_runtime(value, request)
     usage = value.get("usage")
     if usage is not None and (not isinstance(usage, dict) or set(usage) - {"input_tokens", "output_tokens"}
                               or any(type(n) is not int or not 0 <= n <= 10_000_000 for n in usage.values())):
         raise ValueError("Invalid research usage")
     result = {"hits": hits, "implementation": implementation, "diagnostics": diagnostics, "usage": usage}
     if request.protocol == "authorized-evidence-v2":
-        answer = value.get("grounded_answer")
-        if answer is not None:
-            answer = GroundedAnswer.model_validate(answer).model_dump()
-            if not set(answer["cited_ids"]) <= set(identifiers):
-                raise ValueError("Grounded answer references unselected sources")
-        if hits and answer is None:
-            raise ValueError("A trained/corrective answer cannot be replaced by ordinary generation")
-        result.update(grounded_answer=answer, external_sources=external)
+        _attach_grounded_answer(value, identifiers, hits, result, external)
     return result

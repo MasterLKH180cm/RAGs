@@ -436,6 +436,15 @@ class SearchQuery(RecordSelection):
     def uses_sparse(self) -> bool:
         return self.mode == "sparse" or (self.mode == "hybrid" and self.sparse_weight > 0)
 
+    def _validate_hybrid(self):
+        if self.mode == "hybrid":
+            if self.dense_weight == self.sparse_weight == 0:
+                raise ValueError("At least one hybrid leg must have positive weight")
+            if self.uses_dense and self.query_text is None and self.query_embedding is None:
+                raise ValueError("Active dense leg requires a text or vector query")
+            if self.uses_sparse and self.query_text is None and self.query_sparse is None:
+                raise ValueError("Active sparse leg requires text or a sparse query")
+
     @model_validator(mode="after")
     def inputs(self):
         if self.offset + self.limit > self.candidate_limit:
@@ -450,13 +459,7 @@ class SearchQuery(RecordSelection):
             raise ValueError("Sparse search requires only a sparse query")
         if self.mode == "dense" and self.query_sparse is not None:
             raise ValueError("Dense search does not accept sparse queries")
-        if self.mode == "hybrid":
-            if self.dense_weight == self.sparse_weight == 0:
-                raise ValueError("At least one hybrid leg must have positive weight")
-            if self.uses_dense and self.query_text is None and self.query_embedding is None:
-                raise ValueError("Active dense leg requires a text or vector query")
-            if self.uses_sparse and self.query_text is None and self.query_sparse is None:
-                raise ValueError("Active sparse leg requires text or a sparse query")
+        self._validate_hybrid()
         return self
 
 
