@@ -343,7 +343,7 @@ performance result.
 The optional vision and encoder extras build Pillow from a [pinned upstream fix](docs/OPTIONAL_RUNTIME_SECURITY.md).
 For native builds on Ubuntu or Debian, install `build-essential libjpeg-dev zlib1g-dev libwebp-dev` first.
 The Docker build supplies these dependencies. The single-file launcher only needs the base packages.
- New model environments use Transformers 5.27.1. The [frozen Qwen environment](docs/OPTIONAL_RUNTIME_SECURITY.md) keeps 5.15.1 for reproducible scoring with the upstream serving endpoints removed. When enabling calibrated evidence admission, select a profile whose checkpoint, prompt and runtime match the installation. Review its measured retention, refusal and paraphrase results for your workload. [Profile setup, evaluation and research runtime versions](docs/RESEARCH_REMEDIATION_RESULTS.md)
+New model environments use Transformers 5.27.1. The [frozen Qwen environment](docs/OPTIONAL_RUNTIME_SECURITY.md) keeps 5.15.1 for reproducible scoring with the upstream serving endpoints removed. When enabling calibrated evidence admission, select a profile whose checkpoint, prompt and runtime match the installation. Review its measured retention, refusal and paraphrase results for your workload. [Profile setup, evaluation and research runtime versions](docs/RESEARCH_REMEDIATION_RESULTS.md)
 
 For answers drafted by a research engine, RAGs checks the sources named by that answer. Each must fit intact in the generation budget. The evaluator reconstructs a budget-shortened citation from the authorized document and checks its exact excerpt and offsets. [Citation and generation contract](docs/ARCHITECTURE.md#evidence-used-by-calibrated-generation)
 

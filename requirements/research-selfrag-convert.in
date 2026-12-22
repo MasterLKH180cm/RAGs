@@ -5,3 +5,5 @@ numpy==2.5.5
 sentencepiece==0.2.1
 safetensors==0.8.0
 protobuf==7.36.2
+# The parity check imports the same HTTP helpers as the asset preparer.
+httpx==0.28.1
