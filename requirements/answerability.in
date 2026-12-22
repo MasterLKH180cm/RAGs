@@ -1,4 +1,3 @@
-# CPU/Python 3.12 validation of the public answerability extra.
-# Compile alongside pyproject.toml so both resolvers use the same inference pins.
-torch==2.15.0+cpu
+# Dedicated CPU verification of previously calibrated profiles only.
+-r frozen-inference.in
 pytest==9.2.0

@@ -16,6 +16,15 @@ LOCKS = Path(__file__).resolve().parents[1] / "requirements"
 OSV_BATCH = "https://api.osv.dev/v1/querybatch"
 
 
+# The upstream archive is named after a commit. Only this exact hash is mapped
+# to the release declared by src/PIL/_version.py in the reviewed source.
+PILLOW_SOURCE = (
+    "https://github.com/python-pillow/Pillow/archive/f1d7ae17507a9131ee5f7599dd045a6ef4d40e08.tar.gz"
+    "#sha256=df52016021bf423b62e56a09d5feb303d3ff429c320df4b2dbe7dff6bff25e05"
+)
+PILLOW_VERSION = "13.1.0.dev0"
+
+
 REQUIRED_LOCKS = {"crag", "full_graphrag", "hipporag", "lightrag", "raptor", "selfrag-convert"}
 
 
@@ -36,7 +45,9 @@ def releases(path):
             continue
         req = Requirement(value)
         name = canonicalize_name(req.name)
-        if req.url:
+        if name == "pillow" and req.url == PILLOW_SOURCE:
+            version = Version(PILLOW_VERSION)
+        elif req.url:
             filename = Path(unquote(urlsplit(req.url).path)).name
             wheel_name, version, _, _ = parse_wheel_filename(filename)
             if wheel_name != name:

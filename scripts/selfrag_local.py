@@ -52,7 +52,7 @@ SOURCE_FILES = {
     "tokenizer.model": (499723, "9e556afd44213b6bd1be2b850ebbbd98f5481437a8021afaf58ee7fb1818d347"),
     "tokenizer_config.json": (855, "e5ad35cc8dd767a57020a885f2e2687c65912203566625f188a46af7eab789be"),
 }
-CONVERSION_VERSIONS = {"torch": "2.15.0+cpu", "transformers": "5.15.1", "numpy": "2.5.5",
+CONVERSION_VERSIONS = {"torch": "2.15.0+cpu", "transformers": "5.27.1", "numpy": "2.5.5",
                        "sentencepiece": "0.2.1", "safetensors": "0.8.0"}
 
 

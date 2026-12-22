@@ -1,5 +1,8 @@
 # CPU embedding verification, separate from the frozen answerability profile.
--c answerability.txt
+torch==2.15.0+cpu
+transformers==5.27.1
+tokenizers==0.23.3
+huggingface-hub==2.4.0
 sentence-transformers==5.7.0
 sentencepiece==0.2.3
 pytest==9.2.0
