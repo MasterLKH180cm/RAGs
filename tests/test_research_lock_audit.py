@@ -41,3 +41,24 @@ def test_missing_research_environment_fails_inventory_check(tmp_path):
     (tmp_path / "research-crag.txt").write_text("pytest==9.2.0")
     with pytest.raises(ValueError, match="Missing research locks: .*selfrag-convert"):
         research_locks(tmp_path)
+
+
+def test_pillow_source_has_one_verified_identity_across_locks(tmp_path):
+    import tomllib
+    from scripts.audit_research_locks import LOCKS, PILLOW_SOURCE, PILLOW_VERSION
+
+    source, digest = PILLOW_SOURCE.split("#sha256=")
+    app = tomllib.loads((LOCKS.parent / "uv.lock").read_text())
+    pillow, = [item for item in app["package"] if item["name"] == "pillow"]
+    assert pillow["version"] == PILLOW_VERSION
+    assert pillow["source"] == {"url": source}
+    assert pillow["sdist"]["hash"] == "sha256:" + digest
+    for lock in research_locks(LOCKS):
+        pinned = releases(lock)
+        if "pillow" in pinned:
+            assert pinned["pillow"] == PILLOW_VERSION
+            assert PILLOW_SOURCE in lock.read_text()
+    other = tmp_path / "research-other.txt"
+    other.write_text("pillow @ " + PILLOW_SOURCE.replace(digest, "0" * 64))
+    with pytest.raises(ValueError):
+        releases(other)

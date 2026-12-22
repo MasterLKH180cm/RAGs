@@ -1,11 +1,17 @@
 # syntax=docker/dockerfile:1
-FROM python:3.12-slim
+FROM python:3.12-slim AS base
+RUN apt-get update && apt-get install -y --no-install-recommends libjpeg62-turbo libwebp7 libwebpdemux2 libwebpmux3 \
+    && rm -rf /var/lib/apt/lists/*
 COPY --from=ghcr.io/astral-sh/uv:0.13.9 /uv /uvx /bin/
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 RAGS_ENV=production \
     UV_LINK_MODE=copy UV_COMPILE_BYTECODE=1 UV_PYTHON_DOWNLOADS=never \
     PATH="/app/.venv/bin:$PATH"
 WORKDIR /app
+FROM base AS build
+RUN apt-get update && apt-get install -y --no-install-recommends build-essential libjpeg-dev zlib1g-dev libwebp-dev \
+    && rm -rf /var/lib/apt/lists/*
 COPY pyproject.toml uv.lock ./
+COPY scripts/restrict_frozen_inference.py /tmp/
 COPY requirements/torch-cpu.txt /tmp/rags-torch-cpu.txt
 ARG RAGS_EXTRAS=postgres,pdf,mcp,vision
 RUN --mount=type=cache,target=/root/.cache/uv \
@@ -16,11 +22,13 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     done; \
     if [ "$cpu_admission" = true ]; then \
       test "$(uname -m)" = x86_64 || { echo "The CPU answerability image requires Linux x86-64" >&2; exit 1; }; \
-      uv export --locked --no-dev --no-emit-project --no-annotate --prune torch "$@" \
+      uv export --locked --no-dev --no-emit-project --no-annotate --prune torch \
+        --prune transformers --prune tokenizers --prune huggingface-hub "$@" \
         --output-file /tmp/rags-image-deps.txt --quiet; \
       uv venv .venv; \
       uv pip sync --python .venv/bin/python --torch-backend cpu --require-hashes \
         /tmp/rags-image-deps.txt /tmp/rags-torch-cpu.txt; \
+      .venv/bin/python -I /tmp/restrict_frozen_inference.py; \
     else \
       uv sync --locked --no-dev --no-install-project "$@"; \
     fi
@@ -33,8 +41,11 @@ RUN --mount=type=cache,target=/root/.cache/uv \
       uv pip install --python .venv/bin/python --no-deps . && uv pip check --python .venv/bin/python; \
     else \
       uv sync --locked --no-dev --no-editable "$@"; \
-    fi \
-    && useradd --uid 10001 --create-home appuser \
+    fi
+
+FROM base
+COPY --from=build /app/.venv /app/.venv
+RUN useradd --uid 10001 --create-home appuser \
     && mkdir -p /app/data && chown appuser:appuser /app/data
 USER appuser
 EXPOSE 8000

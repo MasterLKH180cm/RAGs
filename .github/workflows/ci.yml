@@ -78,6 +78,7 @@ jobs:
             requirements/*.txt
       - name: Install locked development dependencies
         run: |
+          bash scripts/ci_image_headers.sh
           uv sync --locked --extra dev --extra pdf --extra mcp --extra vision --extra postgres --extra tokenizers
           echo "$GITHUB_WORKSPACE/.venv/bin" >> "$GITHUB_PATH"
       - name: Bootstrap the vector extension before application connections
@@ -377,6 +378,8 @@ jobs:
         with:
           path: /tmp/rags-model-cache
           key: rags-onnx-colbert-clip-v02-${{ runner.os }}
+      - name: Prepare native image codecs
+        run: bash scripts/ci_image_headers.sh
       - name: Install locked encoder dependencies
         run: |
           uv sync --locked --extra dev --extra encoders --extra vision
@@ -495,6 +498,8 @@ jobs:
             /tmp/rags-research-models
             /tmp/rags-research-tokenizers
           key: rags-research-bge-v03-${{ runner.os }}
+      - name: Prepare native image codecs
+        run: bash scripts/ci_image_headers.sh
       - name: Install isolated pinned CPU dependencies
         run: bash scripts/install_research.sh "${{ matrix.engine }}" "$RUNNER_TEMP/research-venv"
       - name: Execute actual upstream algorithm and trained BGE
@@ -545,6 +550,8 @@ jobs:
           key: qwen-1.7b-70d244cc-v03-${{ runner.os }}
       - name: Verify the CPU admission image and offline HTTP query
         run: bash scripts/ci_admission_image.sh
+      - name: Prepare native image codecs
+        run: bash scripts/ci_image_headers.sh
       - name: Install reproduced CPU answerability runtime
         run: bash scripts/install-answerability.sh "$RUNNER_TEMP/admission-venv"
       - name: Compare resident and mapped Qwen weights on two tiny CPU checkpoints
@@ -640,6 +647,8 @@ jobs:
         with:
           path: /tmp/rags-answerability-models
           key: qwen-1.7b-70d244cc-v03-${{ runner.os }}
+      - name: Prepare native image codecs
+        run: bash scripts/ci_image_headers.sh
       - name: Install reproduced CPU answerability runtime
         run: bash scripts/install-answerability.sh "$RUNNER_TEMP/admission-venv"
       - name: Fetch and verify the pinned public checkpoint
@@ -801,6 +810,8 @@ jobs:
           uv venv --python python3.12 "$RUNNER_TEMP/selfrag-convert"
           uv pip sync --python "$RUNNER_TEMP/selfrag-convert/bin/python" --torch-backend cpu --require-hashes \
             requirements/research-selfrag-convert.txt
+          # Validate the isolated CLI imports before downloading the full checkpoint.
+          "$RUNNER_TEMP/selfrag-convert/bin/python" tests/e2e_selfrag_conversion.py --help
       - name: Measure cold-conversion storage and archive headroom
         if: steps.selfrag-cache.outputs.cache-hit != 'true'
         run: |

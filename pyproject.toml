@@ -24,11 +24,11 @@ rags = "rags.cli:main"
 mcp = ["mcp>=1.19,<2"]
 postgres = ["psycopg[binary]>=3.2,<4"]
 pdf = ["pypdf>=5,<7"]
-vision = ["pillow>=13,<14"]
-encoders = ["fastembed>=0.9.1,<0.10", "pillow>=13,<14"]
-tokenizers = ["tokenizers>=0.22.2,<0.23", "sentencepiece>=0.2,<0.3"]
-sentence-transformers = ["sentence-transformers>=5.7,<6", "transformers>=5.15.1,<6"]
-answerability = ["torch==2.15.0", "transformers==5.15.1", "tokenizers==0.22.2", "safetensors==0.8.0", "huggingface-hub==1.33.0"]
+vision = ["pillow @ https://github.com/python-pillow/Pillow/archive/f1d7ae17507a9131ee5f7599dd045a6ef4d40e08.tar.gz#sha256=df52016021bf423b62e56a09d5feb303d3ff429c320df4b2dbe7dff6bff25e05"]
+encoders = ["fastembed>=0.10.0,<0.11", "pillow @ https://github.com/python-pillow/Pillow/archive/f1d7ae17507a9131ee5f7599dd045a6ef4d40e08.tar.gz#sha256=df52016021bf423b62e56a09d5feb303d3ff429c320df4b2dbe7dff6bff25e05"]
+tokenizers = ["tokenizers>=0.23.3,<0.24", "sentencepiece>=0.2,<0.3"]
+sentence-transformers = ["sentence-transformers>=5.7,<6", "transformers>=5.27.1,<6"]
+answerability = ["torch==2.15.0", "transformers==5.27.1", "tokenizers==0.23.3", "safetensors==0.8.0", "huggingface-hub==2.4.0"]
 dev = ["pytest-cov>=7.1,<8", "pytest>=8,<10", "ruff>=0.8,<1"]
 e2e = ["playwright==1.62.0"]
 
@@ -65,3 +65,7 @@ minimum_branches = 72
 [tool.ruff.lint.flake8-bugbear]
 # FastAPI File is a declarative request-field descriptor.
 extend-immutable-calls = ["fastapi.File"]
+
+# Temporary immutable Pillow security backport pending the next release.
+[tool.hatch.metadata]
+allow-direct-references = true

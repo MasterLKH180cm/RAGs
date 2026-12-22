@@ -7,11 +7,11 @@ scikit-learn>=1.6,<2
 sentence-transformers==5.7.0
 tenacity>=8.2,<10
 torch==2.15.0
-transformers==5.15.1
+transformers==5.27.1
 umap-learn>=0.5.5,<0.6
 sentencepiece>=0.2,<0.3
-fastembed==0.9.1
-pillow>=13,<14
+fastembed==0.10.0
+pillow @ https://github.com/python-pillow/Pillow/archive/f1d7ae17507a9131ee5f7599dd045a6ef4d40e08.tar.gz#sha256=df52016021bf423b62e56a09d5feb303d3ff429c320df4b2dbe7dff6bff25e05
 httpx[socks]>=0.27,<1
 requests[socks]
 pytest>=8,<10

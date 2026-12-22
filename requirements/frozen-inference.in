@@ -1,0 +1,7 @@
+# Frozen Qwen only. Keep the calibrated CPU runtime separate from new profiles.
+# In the dedicated environment, disable the upstream serving CLI before use.
+torch==2.15.0+cpu
+transformers==5.15.1
+tokenizers==0.22.2
+huggingface-hub==1.33.0
+safetensors==0.8.0
