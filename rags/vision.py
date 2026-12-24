@@ -9,7 +9,7 @@ import warnings
 
 from rags import provider_transport
 from rags.agents.deadline import remaining_timeout
-from rags.model_profiles import chat_profile
+from rags.model_profiles import NEUTRINO_MODEL, NEUTRINO_SERVED_ID, chat_profile
 
 from rags.config import Settings
 from rags.providers import response_object, response_text
@@ -41,6 +41,8 @@ def describe_image(raw: bytes, media_type: str, settings: Settings) -> str:
     settings.features.require("image_captioning", "model_generation")
     if settings.model_provider not in {"openai", "anthropic"}:
         raise ValueError("Configure a vision-capable model provider")
+    if settings.model_provider == "openai" and settings.chat_model in (NEUTRINO_MODEL, NEUTRINO_SERVED_ID):
+        raise ValueError("Neutrino-2 accepts text only")
     encoded = base64.b64encode(raw).decode("ascii")
     instruction = (
         "Describe this image factually for a document retrieval index. "

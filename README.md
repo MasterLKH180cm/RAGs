@@ -27,6 +27,9 @@ and evaluate it on your data.
 
 ## Start both apps locally
 
+For local generation with a shared Fermion server, follow the
+[Neutrino-2 setup](docs/NEUTRINO_2.md). The default launcher stays offline.
+
 The [shared launcher](https://github.com/MasterLKH180cm/agentic-system/blob/master/scripts/ai-start.py) starts RAGs, the Agent API and a worker with
 SQLite and offline models. It serves both frontends. No Node.js, GPU or model
 account is required. Allow network access for the first install and leave
@@ -323,6 +326,7 @@ weights. Stop the first server before using the same port.
 | OpenAI-compatible hosted models | `openai` | Separate embedding/generation credentials and endpoint/model settings. |
 | Anthropic generation | `anthropic` | Generation credential; embeddings remain local unless changed separately. |
 | Self-hosted Qwen | [Qwen setup and benchmark](docs/SELF_HOSTED_QWEN_SPEC.md) | Pinned runtime and Qwen3-1.7B Q8_0 weights; hardware preflight. |
+| Neutrino-2 | [`neutrino-2-local`](docs/NEUTRINO_2.md) | Local Fermion text server, separate local embeddings and optional tool calling. |
 | Inkling 2 Mini | `inkling` or `inkling-local`; [setup](docs/README_REFERENCE.md#inkling-2-mini) | Tinker credential, or a compatible self-hosted runtime and weights. |
 | Shared model routing | `litellm`; [gateway guide](docs/LITELLM.md) | Running gateway, verified HTTPS, credential and approved immutable aliases. |
 

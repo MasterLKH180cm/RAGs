@@ -27,7 +27,8 @@ from pydantic import ValidationError
 from rags.agents.config import AgentPlatformConfig, MODEL
 from rags.agents.router import ModelReply, ModelRouter
 from rags.model_profiles import (
-    INKLING_MODEL, TINKER_BASE_URL, chat_profile, effort_from_env, reasoning_effort, strict_json,
+    INKLING_MODEL, NEUTRINO_BASE_URL, NEUTRINO_MODEL, TINKER_BASE_URL,
+    chat_profile, effort_from_env, reasoning_effort, strict_json, validate_keyless_chat,
     validate_local_no_auth_endpoint, validate_model_auth_mode,
 )
 from rags.registry import CapabilityError
@@ -111,6 +112,12 @@ class Options:
             "base_url": LOCAL_BASE_URL, "auth_mode": "none", "protocol": "openai",
             "effort": None, "allow_loopback_http": True, "key_env": "INKLING_LOCAL_API_KEY",
         }
+        if preset == "neutrino-2-local":
+            defaults.update(model=NEUTRINO_MODEL, base_url=NEUTRINO_BASE_URL, protocol="fermion",
+                            effort="low", key_env="FERMION_API_KEY", require_deployment_manifest=True)
+            if (overrides.get("model", NEUTRINO_MODEL) != NEUTRINO_MODEL
+                    or overrides.get("protocol", "fermion") != "fermion"):
+                raise ValueError("Neutrino-2 preset requires the Fermion model and protocol")
         if preset.startswith("qwen-"):
             defaults.update(model="qwen/Qwen3-1.7B", key_env="QWEN_LOCAL_API_KEY")
         if preset.endswith("-litellm"):
@@ -128,6 +135,9 @@ class Options:
                 raise ValueError("Invalid deployment manifest")
             object.__setattr__(self, "deployment_manifest", DeploymentManifest.model_validate(
                 self.deployment_manifest.model_dump()))
+            if (self.protocol == "fermion"
+                    and self.deployment_manifest.model_repository.lower() != "fermionresearch/neutrino-2"):
+                raise ValueError("Neutrino-2 measurements require the matching model repository")
 
     def _validate_transport(self):
         from rags.agents.config import _gateway_ca
@@ -141,10 +151,10 @@ class Options:
                 or url.query or url.fragment or (url.scheme == "http" and not (local and self.allow_loopback_http))):
             raise ValueError("Endpoint requires clean HTTPS or explicitly allowed loopback HTTP")
         validate_model_auth_mode(self.auth_mode)
-        if self.auth_mode == "none":
+        if self.auth_mode == "none" or self.protocol == "fermion":
             validate_local_no_auth_endpoint(self.base_url)
-            if self.protocol != "openai" or self.effort is not None:
-                raise ValueError("Unauthenticated local inference requires explicit OpenAI protocol and unset effort")
+        if self.auth_mode == "none":
+            validate_keyless_chat(self.protocol, self.effort)
 
     def __post_init__(self):
         if not isinstance(self.model, str) or not MODEL.fullmatch(self.model):
@@ -453,13 +463,13 @@ def _validate_target(report, measurement):
             or not isinstance(target.get("model"), str) or not MODEL.fullmatch(target["model"])):
         raise ValueError("Invalid benchmark target")
     validate_model_auth_mode(target["auth_mode"])
-    if not isinstance(target["protocol"], str) or target["protocol"] not in {"openai", "tinker"}:
+    if not isinstance(target["protocol"], str) or target["protocol"] not in {"openai", "fermion", "tinker"}:
         raise ValueError("Benchmark target must record a resolved protocol")
     if (not isinstance(target["endpoint_kind"], str)
             or target["endpoint_kind"] not in {"tinker_sampling", "loopback", "operator_endpoint"}):
         raise ValueError("Invalid endpoint category")
-    if target["auth_mode"] == "none" and target["endpoint_kind"] != "loopback":
-        raise ValueError("Unauthenticated benchmark must use literal loopback")
+    if (target["auth_mode"] == "none" or target["protocol"] == "fermion") and target["endpoint_kind"] != "loopback":
+        raise ValueError("Local benchmark must use literal loopback")
     if not isinstance(target.get("endpoint_sha256"), str) or not HASH_PATTERN.fullmatch(target["endpoint_sha256"]):
         raise ValueError("Invalid endpoint identity")
     _validate_deployment(report, target)
@@ -467,8 +477,10 @@ def _validate_target(report, measurement):
         raise ValueError("Invalid benchmark concurrency controls")
     Options(model=target["model"], protocol=target.get("protocol"), effort=measurement["reasoning_effort"],
             auth_mode=target["auth_mode"],
-            base_url=LOCAL_BASE_URL if target["auth_mode"] == "none" else TINKER_BASE_URL,
-            allow_loopback_http=target["auth_mode"] == "none",
+            deployment_manifest=(DeploymentManifest.model_validate(report["deployment_manifest"])
+                                 if report["deployment_manifest"] is not None else None),
+            base_url=LOCAL_BASE_URL if target["endpoint_kind"] == "loopback" else TINKER_BASE_URL,
+            allow_loopback_http=target["endpoint_kind"] == "loopback",
             concurrency=tuple(measurement["concurrency"]), repetitions=measurement["repetitions"],
             warmup_rounds=measurement["warmup_rounds"], output_tokens=measurement["max_output_tokens"],
             timeout_seconds=measurement["request_timeout_seconds"], max_duration_seconds=measurement["max_duration_seconds"])
@@ -666,7 +678,7 @@ def _benchmark_parser():
     run.add_argument("--base-url")
     run.add_argument("--key-env", help="Credential variable name; defaults to the selected preset's dedicated key")
     run.add_argument("--auth-mode", choices=("required", "none"))
-    run.add_argument("--protocol", choices=("auto", "openai", "tinker"))
+    run.add_argument("--protocol", choices=("auto", "openai", "tinker", "fermion"))
     run.add_argument("--reasoning-effort", help="Supported name, 0..0.99, or unset; preset supplies the default")
     run.add_argument("--concurrency", nargs="+", type=int, default=[1, 2, 4])
     run.add_argument("--repetitions", type=int, default=2)

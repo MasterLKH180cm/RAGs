@@ -202,7 +202,10 @@ class ModelRouter:
             raise ValueError("Invalid model output token limit")
         options = self.config.model_options.get(model, {})
         profile = chat_profile(selected, options.get("protocol", "auto"))
-        request = {"model": selected, "messages": normalized,
+        if profile.protocol == "fermion":
+            for message in normalized:
+                message.pop("reasoning_content", None)
+        request = {"model": profile.wire_model(selected), "messages": normalized,
                    **profile.parameters(max_output_tokens=tokens, effort=options.get("reasoning_effort"))}
         if tools:
             request["tools"] = tools
@@ -215,7 +218,7 @@ class ModelRouter:
             raise CapabilityError("context_budget_exceeded", "Router request budget exceeded", 422)
         if type(timeout_seconds) not in (int, float) or not 0.05 <= timeout_seconds <= 90.:
             raise ValueError("Model request timeout must be 0.05..90 seconds")
-        return request
+        return request, profile
 
     @staticmethod
     def _parse_calls(message):
@@ -256,8 +259,9 @@ class ModelRouter:
             raise ValueError("Undeclared tool call")
         return reason
 
-    def _chat_response(self, data, tools, selected):
+    def _chat_response(self, data, tools, selected, profile):
         try:
+            profile.validate_completion(data)
             choices = data["choices"]
             if not isinstance(choices, list) or len(choices) != 1 or not isinstance(choices[0], dict):
                 raise ValueError("Expected one completion result")
@@ -273,7 +277,7 @@ class ModelRouter:
                 content = ""
             if not isinstance(content, str) or len(content) > 30000:
                 raise ValueError("Invalid message content")
-            reasoning = message.get("reasoning_content")
+            reasoning = None if profile.protocol == "fermion" else message.get("reasoning_content")
             if reasoning is not None and (not isinstance(reasoning, str) or len(reasoning) > 30000):
                 raise ValueError("Invalid reasoning continuation")
             report = normalized_usage(data)
@@ -295,7 +299,7 @@ class ModelRouter:
         # turns + 8 assistant steps + up to 16 tool results, including one
         # observation context block. Reserve slack for interrupted runs.
         normalized, tools = self._validate_chat_input(messages, tools)
-        request = self._chat_request(max_output_tokens, model, selected, normalized, tools, timeout_seconds)
+        request, profile = self._chat_request(max_output_tokens, model, selected, normalized, tools, timeout_seconds)
         try:
             response = self._post("/chat/completions", request, timeout_seconds)
             if response.status_code != 200:
@@ -310,4 +314,4 @@ class ModelRouter:
         except (httpx.HTTPError, UnicodeError, ValueError, RecursionError) as exc:
             raise CapabilityError("model_gateway_failed",
                                   "Model gateway is unavailable or returned invalid JSON", 502) from exc
-        return self._chat_response(data, tools, selected)
+        return self._chat_response(data, tools, selected, profile)

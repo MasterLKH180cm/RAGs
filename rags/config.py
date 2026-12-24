@@ -14,7 +14,7 @@ from rags.embeddings.profiles import EmbeddingProfile, parse_embedding_profiles
 from rags.tokenizer_artifacts import parse_tokenizer_artifacts
 from rags.model_profiles import (
     MAX_EMBEDDING_DIMENSIONS, TINKER_BASE_URL, chat_profile, effort_from_env,
-    validate_local_no_auth_endpoint, validate_model_auth_mode,
+    validate_keyless_chat, validate_local_no_auth_endpoint, validate_model_auth_mode,
 )
 from rags.tokenization import TokenizerConfig
 
@@ -174,11 +174,21 @@ class Settings:
         self._validate_model_settings(registry)
         self._validate_embedding_auth()
         self._validate_embedding_tokenization()
+        self._validate_generation_auth()
+
+    def _validate_generation_auth(self) -> None:
         validate_model_auth_mode(self.generation_auth_mode)
-        if self.generation_auth_mode == "none":
+        if self.generation_protocol == "fermion":
+            if self.model_provider != "openai" or not self.generation_base_url:
+                raise ValueError("Fermion requires an explicit OpenAI-compatible generation endpoint")
+            chat_profile(self.chat_model, self.generation_protocol).parameters(
+                max_output_tokens=self.output_budget, effort=self.reasoning_effort)
+        if self.generation_auth_mode == "none" or self.generation_protocol == "fermion":
             validate_local_no_auth_endpoint(self.generation_base_url)
-            if self.model_provider != "openai" or self.generation_protocol != "openai" or self.reasoning_effort is not None:
-                raise ValueError("Unauthenticated generation requires explicit OpenAI protocol without reasoning effort")
+        if self.generation_auth_mode == "none":
+            if self.model_provider != "openai":
+                raise ValueError("Unauthenticated generation requires an OpenAI-compatible provider")
+            validate_keyless_chat(self.generation_protocol, self.reasoning_effort)
             if self.generation_api_key is not None and self.generation_api_key != "":
                 raise ValueError("Unauthenticated generation cannot configure a generation credential")
 
@@ -212,7 +222,7 @@ class Settings:
         if self.generation_auth_mode == "none":
             return ""
         if (self.generation_api_key is None and self.model_provider == "openai"
-                and chat_profile(self.chat_model, self.generation_protocol).protocol == "tinker"):
+                and chat_profile(self.chat_model, self.generation_protocol).protocol in ("tinker", "fermion")):
             return ""
         return self.generation_api_key if self.generation_api_key is not None else (
             self.openai_key if self.model_provider == "openai" else self.anthropic_key)
@@ -280,7 +290,7 @@ class Settings:
     def _text_processing(protocol: str, model_provider: str, chat_model: str) -> tuple[dict, dict, dict]:
         tokenizer = object_env("RAGS_TOKENIZER_JSON", '{"backend":"unicode"}')
         generation_default = (json.dumps({"backend": "utf8_bytes"})
-                              if protocol == "tinker" else
+                              if protocol in ("tinker", "fermion") else
                               json.dumps({"backend": "tiktoken", "model": chat_model})
                               if model_provider == "openai" else '{"backend":"unicode"}')
         generation_tokenizer = object_env("RAGS_GENERATION_TOKENIZER_JSON", generation_default)
@@ -345,8 +355,9 @@ class Settings:
             raise ValueError("RAGS_MAX_ITERATIONS must be 1..3")
         admission_policy = cls._admission_policy(features)
         local_generation = generation_auth_mode == "none"
+        isolated_generation = local_generation or generation_protocol == "fermion"
         embedding_key, openai_key = cls._provider_keys(
-            embedding_auth_mode, embedding_provider, model_provider, local_generation,
+            embedding_auth_mode, embedding_provider, model_provider, isolated_generation,
         )
         return cls(
             db_path=db_path,
@@ -357,7 +368,7 @@ class Settings:
             openai_base_url=openai_base,
             embedding_model=cls._embedding_model(embedding_provider),
             chat_model=chat_model,
-            anthropic_key=secret("ANTHROPIC_API_KEY") if not local_generation and (embedding_auth_mode != "none" or model_provider == "anthropic") else "",
+            anthropic_key=secret("ANTHROPIC_API_KEY") if not isolated_generation and (embedding_auth_mode != "none" or model_provider == "anthropic") else "",
             anthropic_model=os.getenv("RAGS_GENERATION_MODEL") or os.getenv("ANTHROPIC_CHAT_MODEL") or "claude-sonnet-4-5",
             tokenizer_config=tokenizer,
             embedding_profiles=os.getenv("RAGS_EMBEDDING_PROFILES_JSON") or "{}",

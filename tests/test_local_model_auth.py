@@ -15,7 +15,8 @@ from rags.agents.config import AgentPlatformConfig
 from rags.agents.router import ModelRouter
 from rags.api import create_app
 from rags.config import Settings
-from rags.model_profiles import INKLING_MODEL, TINKER_BASE_URL
+from rags.features import FeatureFlags
+from rags.model_profiles import INKLING_MODEL, NEUTRINO_BASE_URL, NEUTRINO_MODEL, TINKER_BASE_URL
 from rags.providers import Providers
 from rags.registry import CapabilityError
 from rags.vision import describe_image
@@ -198,8 +199,13 @@ def local_model_fixture():
                 citation = " [" + identifiers[0] + "]" if identifiers else ""
                 message = {"content": "Local fixture answer" + citation}
                 reason = state["finish_reason"]
-            raw = json.dumps({"choices": [{"finish_reason": reason, "message": message}],
-                              "usage": {"prompt_tokens": 8, "completion_tokens": 4}}).encode()
+            reply = {"choices": [{"finish_reason": reason, "message": message}],
+                     "usage": {"prompt_tokens": 8, "completion_tokens": 4}}
+            if "served_id" in state:
+                reply["model"] = state["served_id"]
+                message["reasoning_content"] = "private scratchpad"
+                reply["usage"]["prompt_tokens_details"] = {"cached_tokens": 5}
+            raw = json.dumps(reply).encode()
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(raw)))
@@ -271,3 +277,112 @@ class TestActualLocalModelTransport:
                 assert authorized.status_code == 200 and authorized.json()["citations"]
                 assert authorized.json()["citations"][0]["document_id"] == record.json()["id"]
             assert len(calls) == 1 and calls[0]["authorization"] is None
+
+
+def neutrino_config(tmp_path, monkeypatch):
+    for key in ("OPENAI_API_KEY_FILE", "ANTHROPIC_API_KEY_FILE", "TINKER_API_KEY_FILE"):
+        monkeypatch.setenv(key, "/unselected/credential")
+    env, _ = cli.init_config(tmp_path, "neutrino-2-local")
+    cli.load_env_file(env)
+    return Settings.from_env(), AgentPlatformConfig.from_env()
+
+
+@pytest.mark.unit
+def test_neutrino_profile_uses_one_local_text_server(tmp_path, monkeypatch):
+    settings, router = neutrino_config(tmp_path, monkeypatch)
+    assert settings.generation_endpoint == router.gateway_url == NEUTRINO_BASE_URL
+    assert settings.chat_model == router.models["neutrino"] == NEUTRINO_MODEL
+    assert settings.generation_credential == router.gateway_key == settings.openai_key == ""
+    assert settings.generation_tokenizer_config == {"backend": "utf8_bytes"}
+    assert settings.embedding_provider == "local"
+    assert settings.output_budget == router.max_output_tokens == 2048
+    assert settings.context_budget == 24576 and router.router_ready
+    assert not settings.features.enabled("image_captioning")
+    with pytest.raises(CapabilityError, match="embeddings"):
+        ModelRouter(router).embedding(model="neutrino", text="never sent")
+    with pytest.raises(ValueError, match="text only"):
+        describe_image(b"pixels", "image/png", replace(settings, features=FeatureFlags()))
+    assert not replace(settings, generation_auth_mode="required", openai_key="unrelated").generation_credential
+    with monkeypatch.context() as patch:
+        patch.setenv("RAGS_GENERATION_AUTH_MODE", "required")
+        patch.setenv("RAGS_GENERATION_API_KEY", "dedicated")
+        assert Settings.from_env().generation_credential == "dedicated"
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("change,options", [
+    ({"chat_model": "openai/other"}, {"protocol": "fermion"}),
+    ({"generation_base_url": "https://example.invalid/v1"}, {"protocol": "fermion"}),
+    ({"reasoning_effort": "max"}, {"protocol": "fermion", "reasoning_effort": "max"}),
+    ({"reasoning_effort": 0.3}, {"protocol": "fermion", "reasoning_effort": 0.3}),
+    ({"generation_protocol": "openai"}, {"protocol": "openai", "reasoning_effort": "low"}),
+])
+def test_neutrino_configuration_fails_before_dispatch(tmp_path, monkeypatch, change, options):
+    settings, router = neutrino_config(tmp_path, monkeypatch)
+    with pytest.raises(ValueError):
+        replace(settings, **change)
+    with pytest.raises(ValueError):
+        replace(router, gateway_url=change.get("generation_base_url", router.gateway_url),
+                models={"neutrino": change.get("chat_model", NEUTRINO_MODEL)},
+                model_options={"neutrino": options})
+
+
+@pytest.mark.integration
+def test_neutrino_retrieval_is_authorized_and_tool_turns_exclude_reasoning(tmp_path, monkeypatch):
+    settings, router_config = neutrino_config(tmp_path, monkeypatch)
+    for name in ("HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy"):
+        monkeypatch.setenv(name, "http://127.0.0.1:1")
+    for name in ("NO_PROXY", "no_proxy"):
+        monkeypatch.setenv(name, "")
+    with local_model_fixture() as (url, calls, state):
+        state["served_id"] = "neutrino-2"
+        settings = replace(settings, generation_base_url=url, keys={"one": "a", "two": "b"})
+        with TestClient(create_app(settings)) as client:
+            owner = {"Authorization": "Bearer one"}
+            record = client.post("/documents", headers=owner, json={
+                "document_id": "policy", "title": "Policy", "text": "Files have a 30 day retention period."})
+            assert record.status_code == 201
+            query = {"question": "retention period", "mode": "sparse", "generate": True}
+            assert client.post("/query", json=query).status_code == 401
+            other = client.post("/query", json=query, headers={"Authorization": "Bearer two"})
+            assert other.status_code == 200 and other.json()["citations"] == [] and not calls
+            answer = client.post("/query", json=query, headers=owner)
+            assert answer.status_code == 200 and answer.json()["citations"][0]["document_id"] == "policy"
+            assert "Local fixture answer" in answer.json()["answer"] and "private scratchpad" not in answer.text
+        router = ModelRouter(replace(router_config, gateway_url=url))
+        turns = [{"role": "user", "content": "Look up retention"}]
+        tools = [{"type": "function", "function": {"name": "lookup", "parameters": {"type": "object"}}}]
+        result = router.complete(model="neutrino", messages=turns, tools=tools)
+        assert result.tool_calls[0].arguments == {"query": "retention"}
+        assert result.usage["cached_prompt_tokens"] == 5 and result.reasoning_content is None
+        turns += [{"role": "assistant", "content": "", "reasoning_content": "private scratchpad",
+                   "tool_calls": [{"id": "lookup_1", "type": "function", "function": {
+                       "name": "lookup", "arguments": '{"query":"retention"}'}}]},
+                  {"role": "tool", "tool_call_id": "lookup_1", "content": "Authorized result"}]
+        final = router.complete(model="neutrino", messages=turns)
+        assert final.content == "Local fixture answer" and final.reasoning_content is None
+        assert len(calls) == 3 and "private scratchpad" not in json.dumps(calls)
+        for call in calls:
+            body = call["body"]
+            assert call["authorization"] is None and body["model"] == "neutrino-2"
+            assert body["reasoning_effort"] == "low" and body["max_tokens"] == 2048
+            assert "max_completion_tokens" not in body
+        assert calls[1]["body"]["tool_choice"] == "auto"
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("served_id,finish", [("wrong", "stop"), ("neutrino-2", None), ("neutrino-2", "length")])
+def test_neutrino_rejects_wrong_model_and_incomplete_answers(tmp_path, monkeypatch, served_id, finish):
+    settings, config = neutrino_config(tmp_path, monkeypatch)
+    with local_model_fixture() as (url, _, state):
+        state.update(served_id=served_id, finish_reason=finish)
+        with pytest.raises(CapabilityError) as error:
+            Providers(replace(settings, generation_base_url=url)).complete("test", "test")
+        assert error.value.code == "invalid_model_output"
+        router = ModelRouter(replace(config, gateway_url=url))
+        if finish == "length":
+            assert router.complete(model="neutrino", messages=[{"role": "user", "content": "test"}]).finish_reason == "length"
+        else:
+            with pytest.raises(CapabilityError) as error:
+                router.complete(model="neutrino", messages=[{"role": "user", "content": "test"}])
+            assert error.value.code == "invalid_model_output"

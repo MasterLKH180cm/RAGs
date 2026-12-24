@@ -154,3 +154,36 @@ def test_bridge_reports_only_safe_upstream_error_codes(bridge, code):
         bridge._read_query(response)
     assert exc.value.code == ("gateway_error" if code == "untrusted" else code)
     assert "private diagnostics" not in str(exc.value)
+
+
+@pytest.mark.parametrize("enabled", [False, True])
+def test_search_default_tracks_generation_permission_at_registration(bridge, monkeypatch, enabled):
+    import asyncio
+    import importlib.util
+
+    from rags.registry import CapabilityError
+
+    monkeypatch.delenv("RAGS_FEATURES_FILE", raising=False)
+    monkeypatch.setenv("RAGS_FEATURES_JSON", json.dumps({"model_generation": enabled}))
+    spec = importlib.util.spec_from_file_location("isolated_bridge", bridge.__file__)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    tools = asyncio.run(module.mcp.list_tools())
+    search = next(t for t in tools if t.name == "search_knowledge")
+    assert search.inputSchema["properties"]["generate"]["default"] is enabled
+    bodies = []
+
+    def respond(request):
+        if request.url.path.endswith("/capabilities"):
+            return httpx.Response(200, json={"features": FEATURES, "generation": {"provider": "openai"}})
+        bodies.append(json.loads(request.content))
+        return httpx.Response(200, json={"citations": []})
+
+    monkeypatch.setattr(module, "_client", lambda _: httpx.Client(
+        base_url="http://127.0.0.1:8000", transport=httpx.MockTransport(respond), trust_env=False,
+    ))
+    module.search_knowledge("paper ordering")
+    if not enabled:
+        with pytest.raises(CapabilityError, match="model_generation"):
+            module.search_knowledge("paper ordering", generate=True)
+    assert [body["generate"] for body in bodies] == [enabled]

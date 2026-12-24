@@ -21,7 +21,8 @@ from rags.features import MANIFEST
 from rags.file_io import BoundedFileError, read_regular_text
 
 
-PROFILES = ("offline", "postgres", "openai", "ollama", "anthropic", "inkling", "inkling-local", "litellm")
+PROFILES = ("offline", "postgres", "openai", "ollama", "anthropic", "inkling", "inkling-local",
+            "neutrino-2-local", "litellm")
 ENV_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\Z")
 MAX_ENV_SIZE = 65_536
 PROFILE_DISABLED = {
@@ -39,6 +40,8 @@ PROFILE_DISABLED = {
                 "multimodal", "image_captioning", "original_images"),
     "inkling-local": ("embedding.openai", "embedding.fastembed", "research", "federation",
                       "multimodal", "image_captioning", "original_images"),
+    "neutrino-2-local": ("embedding.openai", "embedding.fastembed", "research", "federation",
+                         "multimodal", "image_captioning", "original_images"),
     "litellm": ("embedding.openai", "embedding.fastembed", "research", "federation",
                 "multimodal", "image_captioning", "original_images"),
 }

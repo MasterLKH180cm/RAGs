@@ -569,7 +569,7 @@ class Providers:
                 headers={} if self.settings.generation_auth_mode == "none" else {
                     "Authorization": "Bearer " + self.settings.generation_credential},
                 json={
-                    "model": self.settings.chat_model,
+                    "model": profile.wire_model(self.settings.chat_model),
                     "messages": [
                         {"role": "system", "content": system},
                         {"role": "user", "content": user},
@@ -578,9 +578,13 @@ class Providers:
                                          effort=self.settings.reasoning_effort),
                 },
                 timeout=remaining_timeout(90),
-                trust_env=self.settings.generation_auth_mode != "none",
+                trust_env=self.settings.generation_auth_mode != "none" and profile.protocol != "fermion",
             )
             payload = response_object(response, "invalid_model_output", "Generation provider returned an invalid response")
+            try:
+                profile.validate_completion(payload)
+            except ValueError as exc:
+                raise CapabilityError("invalid_model_output", "Unexpected model or completion", 502) from exc
             self.record("generation", self.model_identity, payload)
             return response_text(payload, self.settings.model_provider)
         response = provider_transport.post(

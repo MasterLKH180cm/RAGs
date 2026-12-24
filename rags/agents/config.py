@@ -9,7 +9,7 @@ import stat
 from urllib.parse import urlsplit
 
 from rags.model_profiles import (
-    chat_profile, strict_json, validate_local_no_auth_endpoint, validate_model_auth_mode,
+    chat_profile, strict_json, validate_keyless_chat, validate_local_no_auth_endpoint, validate_model_auth_mode,
 )
 
 
@@ -113,18 +113,19 @@ class AgentPlatformConfig:
                 raise ValueError("Model options support protocol and reasoning_effort only")
             profile = chat_profile(self.models[alias], options.get("protocol", "auto"))
             profile.parameters(max_output_tokens=1, effort=options.get("reasoning_effort"))
+            if profile.protocol == "fermion" and self.gateway_auth_mode != "none":
+                validate_local_no_auth_endpoint(self.gateway_url)
 
     def _validate_gateway(self):
         if self.gateway_auth_mode == "none":
             validate_local_no_auth_endpoint(self.gateway_url)
             if self.gateway_key:
                 raise ValueError("Unauthenticated router cannot configure a gateway credential")
-            if not self.models or any(
-                self.model_options.get(alias, {}).get("protocol") != "openai"
-                or self.model_options.get(alias, {}).get("reasoning_effort") is not None
-                for alias in self.models
-            ):
-                raise ValueError("Unauthenticated router requires explicit OpenAI protocol without reasoning effort")
+            if not self.models:
+                raise ValueError("Unauthenticated router requires approved models")
+            for alias in self.models:
+                options = self.model_options.get(alias, {})
+                validate_keyless_chat(options.get("protocol", "auto"), options.get("reasoning_effort"))
         # A default-on interface is not permission to invent an external model
         # endpoint or secret. Until configured, Gateway calls fail closed.
         supplied = bool(self.gateway_url or self.gateway_key or self.models)

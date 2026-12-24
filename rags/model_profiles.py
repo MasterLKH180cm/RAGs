@@ -10,6 +10,10 @@ import math
 from urllib.parse import urlsplit
 
 
+NEUTRINO_MODEL = "fermion/neutrino-2"
+NEUTRINO_SERVED_ID = "neutrino-2"
+NEUTRINO_BASE_URL = "http://127.0.0.1:18082/v1"
+FERMION_EFFORTS = frozenset({"none", "low", "medium", "high", "xhigh"})
 INKLING_MODEL = "thinkingmachines/Inkling-2-Mini"
 TINKER_BASE_URL = "https://tinker.thinkingmachines.dev/services/tinker-prod/oai/api/v1"
 EFFORTS = {"none", "minimal", "low", "medium", "high", "xhigh", "max"}
@@ -97,27 +101,62 @@ class ChatProfile:
     supports_embeddings: bool
     supports_json_schema: bool
 
+    def wire_model(self, configured: str) -> str:
+        # The router requires a qualified ID. Fermion advertises a bare ID.
+        return NEUTRINO_SERVED_ID if self.protocol == "fermion" else configured
+
+    def validate_completion(self, payload: dict) -> None:
+        # A single-resident Fermion server accepts arbitrary request model labels.
+        if self.protocol != "fermion":
+            return
+        if not isinstance(payload, dict) or payload.get("model") != NEUTRINO_SERVED_ID:
+            raise ValueError("Unexpected Fermion model identity")
+        choices = payload.get("choices")
+        if (not isinstance(choices, list) or len(choices) != 1 or not isinstance(choices[0], dict)
+                or choices[0].get("finish_reason") not in ("stop", "tool_calls", "length")):
+            raise ValueError("Incomplete Fermion completion")
+        message = choices[0].get("message")
+        if (not isinstance(message, dict) or message.get("role", "assistant") != "assistant"
+                or message.get("refusal") or message.get("function_call") is not None):
+            raise ValueError("Invalid Fermion message")
+        content = message.get("content")
+        if choices[0]["finish_reason"] == "stop" and (not isinstance(content, str) or not content.strip()):
+            raise ValueError("Fermion returned no final answer")
+
     def parameters(self, *, max_output_tokens: int, effort=None) -> dict:
         if type(max_output_tokens) is not int or not 1 <= max_output_tokens <= 16_000:
             raise ValueError("Invalid model output token limit")
         result = {self.token_limit_field: max_output_tokens, "temperature": 0}
         selected = reasoning_effort(effort)
         if selected is not None:
-            if self.protocol != "tinker":
+            if self.protocol == "fermion" and selected not in FERMION_EFFORTS:
+                raise ValueError("Unsupported Fermion reasoning effort")
+            if self.protocol not in ("tinker", "fermion"):
                 raise ValueError("Reasoning effort requires an explicitly supported protocol")
             result["reasoning_effort"] = selected
         return result
 
 
 def chat_profile(model: str, protocol: str = "auto") -> ChatProfile:
+    if protocol == "fermion":
+        if model != NEUTRINO_MODEL:
+            raise ValueError("Fermion protocol requires fermion/neutrino-2")
+        return ChatProfile("fermion", "max_tokens", False, True)
     if not isinstance(protocol, str) or protocol not in {"auto", "openai", "tinker"}:
-        raise ValueError("Chat protocol must be auto, openai or tinker")
+        raise ValueError("Chat protocol must be auto, openai, fermion or tinker")
     selected = "tinker" if protocol == "auto" and model == INKLING_MODEL else protocol
     if selected == "tinker":
         return ChatProfile("tinker", "max_completion_tokens", False, False)
     # Existing compatible endpoints retain the previously supported field.
     # JSON-schema capability is unknown unless a future profile verifies it.
-    return ChatProfile("openai", "max_tokens", model != INKLING_MODEL, False)
+    text_only = model in (INKLING_MODEL, NEUTRINO_MODEL, NEUTRINO_SERVED_ID)
+    return ChatProfile("openai", "max_tokens", not text_only, False)
+
+
+def validate_keyless_chat(protocol: str, effort) -> None:
+    """Only accept explicit local wire formats. Profiles validate effort values separately."""
+    if protocol != "fermion" and (protocol != "openai" or effort is not None):
+        raise ValueError("Keyless chat requires explicit OpenAI protocol without effort or the Fermion profile")
 
 
 def normalized_usage(payload: dict) -> dict[str, int]:

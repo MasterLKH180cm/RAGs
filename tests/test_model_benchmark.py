@@ -866,3 +866,31 @@ def test_runtime_digest_includes_extracted_contracts(monkeypatch):
     changed = benchmark._runtime()
     assert changed["harness_sha256"] != runtime["harness_sha256"]
     assert changed["adapter_sha256"] == runtime["adapter_sha256"]
+
+
+def test_neutrino_preset_preserves_live_provenance_and_six_case_contract(monkeypatch):
+    options = benchmark.Options.for_preset("neutrino-2-local", concurrency=(1,), repetitions=1, warmup_rounds=0)
+    with pytest.raises(ValueError, match="matching model repository"):
+        replace(options, deployment_manifest=deployment_manifest())
+    assert options.auth_mode == "none" and options.protocol == "fermion"
+    assert options.base_url == "http://127.0.0.1:18082/v1" and options.key_env == "FERMION_API_KEY"
+    assert benchmark.run_benchmark(options, environment={})["block_reason"] == "missing_deployment_manifest"
+    cases = {case.request: case for case in benchmark.default_cases()}
+    seen = []
+
+    def respond(request):
+        body = json.loads(request.content)
+        assert "authorization" not in request.headers and body["model"] == "neutrino-2"
+        assert body["reasoning_effort"] == "low"
+        case = cases[body["messages"][-1]["content"]]
+        seen.append(case.id)
+        return httpx.Response(200, json={**envelope(case), "model": "neutrino-2"})
+
+    install_transport(monkeypatch, respond)
+    report = benchmark.run_benchmark(options, environment={}, evidence_kind="http_contract_fixture")
+    assert len(set(seen)) == len(cases) == 6
+    assert report["status"] == "passed" and report["target"]["model"] == "fermion/neutrino-2"
+    for override in ({"model": "openai/other"}, {"protocol": "openai"}, {"effort": "minimal"},
+                     {"base_url": "https://example.invalid/v1", "auth_mode": "required"}):
+        with pytest.raises(ValueError):
+            benchmark.Options.for_preset("neutrino-2-local", **override)

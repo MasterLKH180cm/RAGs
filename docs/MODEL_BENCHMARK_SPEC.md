@@ -66,8 +66,14 @@ synthetic cases with explicit CLI controls and an optional validated dataset.
 The hosted default key environment name is `TINKER_API_KEY`; literal secrets are
 never CLI arguments. `--model` and `--base-url` allow a baseline through the same
 adapter. `--reasoning-effort` is explicit and `--protocol` selects an approved
-request profile (`auto`, `openai`, or `tinker`). Plain HTTP requires an explicit
+request profile (`auto`, `openai`, `fermion` or `tinker`). Plain HTTP requires an explicit
 loopback development flag and cannot target arbitrary remote plaintext hosts.
+
+[`--preset neutrino-2-local`](NEUTRINO_2.md) selects the loopback endpoint
+`http://127.0.0.1:18082/v1`, `fermion/neutrino-2`, the `fermion` protocol,
+low effort and explicit keyless access. Required authentication uses
+`FERMION_API_KEY` by default. The model and protocol are fixed for this preset.
+Live runs require a `FermionResearch/Neutrino-2` deployment manifest.
 
 `--preset inkling-local` selects `http://127.0.0.1:8080/v1`, the canonical model
 identifier, `--auth-mode none`, explicit `--protocol openai`, unset reasoning

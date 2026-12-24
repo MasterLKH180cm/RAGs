@@ -13,6 +13,9 @@ from rags.features import FeatureFlags, strategy_features
 from rags.registry import CapabilityError
 
 FEATURES = FeatureFlags.from_env()
+# FastMCP derives the tool schema at registration. Retrieval-only clients
+# must be able to omit the generation argument with an mcp_reader key.
+DEFAULT_GENERATE = FEATURES.enabled("model_generation")
 if __name__ == "__main__":
     FEATURES.require("mcp")
 
@@ -80,7 +83,7 @@ def _read_query(response: httpx.Response) -> dict:
 
 
 @mcp.tool()
-def search_knowledge(question: str, mode: str = "hybrid", top_k: int = 5, generate: bool = True,
+def search_knowledge(question: str, mode: str = "hybrid", top_k: int = 5, generate: bool = DEFAULT_GENERATE,
                      as_of: str | None = None) -> dict:
     """Retrieve tenant-authorized documents, optionally at a timezone-aware ISO timestamp."""
     body = {"question": question, "mode": mode, "top_k": top_k, "generate": generate}
